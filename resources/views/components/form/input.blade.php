@@ -4,6 +4,10 @@
     'type' => 'text',
     'hint' => null,
     'ltr' => false,
+    // Send each change to the server at once (filters), instead of on submit.
+    'live' => false,
+    // Smaller field, for filter bars.
+    'compact' => false,
 ])
 
 @php
@@ -14,17 +18,19 @@
 @endphp
 
 <div class="flex flex-col gap-2">
-    <label for="{{ $id }}" class="font-medium">{{ $label }}</label>
+    <label for="{{ $id }}" @class(['font-medium', 'text-sm' => $compact])>{{ $label }}</label>
 
     <input
         id="{{ $id }}"
         type="{{ $type }}"
-        wire:model="{{ $name }}"
+        @if ($live) wire:model.live="{{ $name }}" @else wire:model="{{ $name }}" @endif
         @if ($ltr) dir="ltr" @endif
         @if ($hasError) aria-invalid="true" @endif
         @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif
         {{ $attributes->class([
-            'rounded-md border bg-surface px-4 py-3 transition-[border-color,box-shadow] duration-150 placeholder:text-ink-muted/50',
+            'rounded-md border bg-surface transition-[border-color,box-shadow] duration-150 placeholder:text-ink-muted/50',
+            'px-4 py-3' => ! $compact,
+            'px-3 py-2.5' => $compact,
             // A soft ring replaces the outline on focus: visible, but calmer inside forms.
             'focus:ring-3 focus:outline-none focus-visible:outline-none',
             'text-end tabular-nums' => $ltr,

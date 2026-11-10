@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Livewire\Activity;
 use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Home;
@@ -36,5 +37,9 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/roles/create', Roles\Editor::class)->name('roles.create');
             Route::livewire('/roles/{role}/edit', Roles\Editor::class)->name('roles.edit');
         });
+
+        Route::livewire('/activity', Activity\Index::class)
+            ->middleware('can:'.Permission::ViewActivityLog->value)
+            ->name('activity.index');
     });
 });

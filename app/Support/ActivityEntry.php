@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\ActivityDescription;
+use App\Enums\ActivityLogName;
+use App\Enums\DefaultRole;
+use App\Enums\Permission;
+use App\Models\Activity;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Spatie\Permission\Models\Role;
+
+/**
+ * Turns a raw activity-log row into what the log screen shows:
+ * a sentence ("أبو خالد عدّل بيانات مستخدم: سامي"), a status tone, and the
+ * changed fields with Arabic names and readable values.
+ *
+ * Kept apart from the Blade view so the wording rules can be tested.
+ */
+class ActivityEntry
+{
+    /** Fields stored as lists, shown as what was added and what was removed. */
+    private const array LIST_FIELDS = ['roles', 'permissions'];
+
+    private const array FIELD_LABELS = [
+        'name' => 'الاسم',
+        'username' => 'اسم المستخدم',
+        'phone' => 'الجوال',
+        'max_discount_percent' => 'أقصى خصم',
+        'is_active' => 'حالة الحساب',
+        'must_change_password' => 'يجب تغيير كلمة المرور',
+        'roles' => 'الأدوار',
+        'permissions' => 'الصلاحيات',
+    ];
+
+    public function __construct(public readonly Activity $activity) {}
+
+    public function id(): int
+    {
+        return $this->activity->id;
+    }
+
+    public function time(): Carbon
+    {
+        return $this->activity->created_at;
+    }
+
+    /**
+     * The sentence's verb: the action's Arabic label.
+     */
+    public function label(): string
+    {
+        return $this->activity->action()?->label() ?? $this->activity->description;
+    }
+
+    /**
+     * Who did it. Null for a failed or locked sign-in: no one was signed in,
+     * and the typed username is shown as the subject instead.
+     */
+    public function actorName(): ?string
+    {
+        if ($this->activity->causer instanceof User) {
+            return $this->activity->causer->name;
+        }
+
+        return $this->isAnonymousAttempt() ? null : 'النظام';
+    }
+
+    /**
+     * What it was done to, or null when the subject is the actor
+     * ("سامي سجّل الدخول", not "سامي سجّل الدخول: سامي").
+     */
+    public function subjectName(): ?string
+    {
+        if ($this->isAnonymousAttempt()) {
+            $username = (string) $this->activity->getProperty('username', '');
+
+            return $username === '' ? null : "«{$username}»";
+        }
+
+        $subject = $this->activity->subject;
+
+        if ($subject instanceof User) {
+            return $subject->is($this->activity->causer) ? null : $subject->name;
+        }
+
+        if ($subject instanceof Role) {
+            return DefaultRole::labelFor($subject->name);
+        }
+
+        // A deleted role: its name survives in the entry's snapshot.
+        $snapshotName = $this->changesOf('old')['name'] ?? null;
+
+        return is_string($snapshotName) ? DefaultRole::labelFor($snapshotName) : null;
+    }
+
+    /**
+     * Status color: red for what deserves attention, amber for warnings.
+     */
+    public function tone(): string
+    {
+        return match ($this->activity->action()) {
+            ActivityDescription::LockedOut, ActivityDescription::RoleDeleted => 'danger',
+            ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
+            ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
+            default => 'neutral',
+        };
+    }
+
+    public function ip(): ?string
+    {
+        return $this->activity->getProperty('ip');
+    }
+
+    public function userAgent(): ?string
+    {
+        return $this->activity->getProperty('user_agent');
+    }
+
+    /**
+     * The changed fields, ready to display.
+     *
+     * Each row is one of:
+     *  - change:  a value replaced            (old → new)
+     *  - value:   a value set or remembered   (on creation, or a snapshot of something deleted)
+     *  - list:    items added to / removed from a list (roles, permissions)
+     *
+     * @return list<array{label: string, kind: 'change'|'value'|'list', old: ?string, new: ?string, added: list<string>, removed: list<string>}>
+     */
+    public function changes(): array
+    {
+        $old = $this->changesOf('old');
+        $new = $this->changesOf('attributes');
+        $rows = [];
+
+        foreach (array_unique([...array_keys($new), ...array_keys($old)]) as $field) {
+            $hasOld = array_key_exists($field, $old);
+            $hasNew = array_key_exists($field, $new);
+            $row = [
+                'label' => self::FIELD_LABELS[$field] ?? $field,
+                'kind' => 'value',
+                'old' => null,
+                'new' => null,
+                'added' => [],
+                'removed' => [],
+            ];
+
+            if (in_array($field, self::LIST_FIELDS, true)) {
+                $before = $hasOld ? (array) $old[$field] : [];
+                $after = $hasNew ? (array) $new[$field] : [];
+
+                // A snapshot (deleted role) lists what it had, rather than "removed".
+                if ($hasOld && ! $hasNew) {
+                    $row['new'] = $this->formatList($field, $before);
+                } else {
+                    $row['kind'] = 'list';
+                    $row['added'] = $this->labels($field, array_values(array_diff($after, $before)));
+                    $row['removed'] = $this->labels($field, array_values(array_diff($before, $after)));
+                }
+            } elseif ($hasOld && $hasNew) {
+                $row['kind'] = 'change';
+                $row['old'] = $this->formatValue($field, $old[$field]);
+                $row['new'] = $this->formatValue($field, $new[$field]);
+            } else {
+                $row['new'] = $this->formatValue($field, $hasNew ? $new[$field] : $old[$field]);
+            }
+
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    private function isRoleEntry(): bool
+    {
+        return $this->activity->action()?->logName() === ActivityLogName::Roles;
+    }
+
+    private function isAnonymousAttempt(): bool
+    {
+        return in_array($this->activity->action(), [ActivityDescription::SignInFailed, ActivityDescription::LockedOut], true);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function changesOf(string $side): array
+    {
+        return (array) ($this->activity->attribute_changes?->get($side) ?? []);
+    }
+
+    private function formatValue(string $field, mixed $value): string
+    {
+        // A one-item list (e.g. a role's name before and after a rename) reads as its item.
+        if (is_array($value) && count($value) <= 1) {
+            $value = $value[0] ?? null;
+        }
+
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        return match ($field) {
+            'is_active' => $value ? 'فعّال' : 'موقوف',
+            'must_change_password' => $value ? 'نعم' : 'لا',
+            'max_discount_percent' => $value.'%',
+            // A role's stored name is a key ("cashier"); a person's name is shown as typed.
+            'name' => $this->isRoleEntry() ? DefaultRole::labelFor((string) $value) : (string) $value,
+            default => is_array($value) ? implode('، ', $value) : (string) $value,
+        };
+    }
+
+    /**
+     * @param  list<string>  $items
+     */
+    private function formatList(string $field, array $items): string
+    {
+        return $items === [] ? '—' : implode('، ', $this->labels($field, $items));
+    }
+
+    /**
+     * @param  list<string>  $items
+     * @return list<string>
+     */
+    private function labels(string $field, array $items): array
+    {
+        return array_map(fn (string $item): string => match ($field) {
+            'roles' => DefaultRole::labelFor($item),
+            'permissions' => Permission::tryFrom($item)?->label() ?? $item,
+            default => $item,
+        }, $items);
+    }
+}

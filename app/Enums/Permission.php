@@ -53,6 +53,7 @@ enum Permission: string
     case ManageSettings = 'settings.manage';
     case ManageUsers = 'users.manage';
     case ManageRoles = 'roles.manage';
+    case ViewActivityLog = 'activity-log.view';
 
     /**
      * Permissions that may be granted to one user directly, on top of roles.
@@ -85,7 +86,7 @@ enum Permission: string
             self::ViewOrders, self::UpdateOrderStatus => 'الإنتاج والطلبات',
             self::GiveDiscount, self::CancelInvoices, self::ManagePrices, self::ApproveStockCount,
             self::ConfirmTransfers, self::ViewProfit => 'صلاحيات حساسة',
-            self::ViewReports, self::ManageSettings, self::ManageUsers, self::ManageRoles => 'الإدارة',
+            self::ViewReports, self::ManageSettings, self::ManageUsers, self::ManageRoles, self::ViewActivityLog => 'الإدارة',
         };
     }
 
@@ -119,6 +120,7 @@ enum Permission: string
             self::ManageSettings => 'الإعدادات',
             self::ManageUsers => 'إدارة المستخدمين',
             self::ManageRoles => 'إدارة الأدوار والصلاحيات',
+            self::ViewActivityLog => 'رؤية سجل النشاطات',
         };
     }
 }

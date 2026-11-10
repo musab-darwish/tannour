@@ -57,6 +57,12 @@
                 الأدوار والصلاحيات
             </x-layout.nav-link>
         @endcan
+
+        @can(\App\Enums\Permission::ViewActivityLog->value)
+            <x-layout.nav-link :href="route('activity.index')" :active="request()->routeIs('activity.*')">
+                سجل النشاطات
+            </x-layout.nav-link>
+        @endcan
     </nav>
 
     {{-- Account, for screens where the header has no room for it (below lg). --}}
