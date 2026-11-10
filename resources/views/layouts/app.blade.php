@@ -4,14 +4,40 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-        <title>{{ $title ?? config('app.name') }}</title>
+        <title>{{ isset($title) ? $title.' — '.config('app.name') : config('app.name') }}</title>
 
+        @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
         @livewireStyles
     </head>
-    <body class="bg-stone-50 text-stone-900 antialiased">
-        {{ $slot }}
+    <body class="bg-dough font-sans text-ink antialiased">
+        <div x-data="{ navOpen: false }" x-on:keydown.escape.window="navOpen = false" class="flex min-h-screen">
+            <x-layout.sidebar />
+
+            <div class="flex min-w-0 flex-1 flex-col">
+                <header class="flex h-16 items-center gap-3 border-b border-line bg-surface px-4 lg:px-8">
+                    <button
+                        type="button"
+                        x-on:click="navOpen = true"
+                        class="rounded-sm p-2 text-ink hover:bg-wheat-soft lg:hidden"
+                        aria-label="فتح القائمة"
+                    >
+                        <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <path d="M4 7h16M4 12h16M4 17h16" />
+                        </svg>
+                    </button>
+
+                    <h1 class="truncate text-2xl font-bold">{{ $title ?? config('app.name') }}</h1>
+
+                    <p class="ms-auto shrink-0 text-sm text-ink-muted">{{ now()->translatedFormat('l j F Y') }}</p>
+                </header>
+
+                <main class="flex-1 p-4 lg:p-8">
+                    {{ $slot }}
+                </main>
+            </div>
+        </div>
 
         @livewireScripts
     </body>
