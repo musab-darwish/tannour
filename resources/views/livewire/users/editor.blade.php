@@ -5,13 +5,24 @@
         <x-form.input name="form.name" label="الاسم" autocomplete="off" />
 
         <x-form.input
+            name="form.username"
+            label="اسم المستخدم"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="sami"
+            hint="يكتبه للدخول. حروف إنجليزية صغيرة وأرقام، من 3 إلى 30 خانة."
+            ltr
+        />
+
+        <x-form.input
             name="form.phone"
-            label="رقم الجوال"
+            label="رقم الجوال (اختياري)"
             type="tel"
             inputmode="numeric"
             autocomplete="off"
             placeholder="0599000000"
-            hint="يستخدمه للدخول إلى النظام."
+            hint="للتواصل فقط، ولا يُستخدم في الدخول."
             ltr
         />
 

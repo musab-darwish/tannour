@@ -18,6 +18,10 @@ class UserForm extends Form
 
     public string $name = '';
 
+    /** What the user types to sign in. */
+    public string $username = '';
+
+    /** Optional contact number; not used to sign in. */
     public string $phone = '';
 
     /** Required for a new user; on edit, fill it only to reset the password. */
@@ -42,7 +46,8 @@ class UserForm extends Form
     {
         $this->user = $user;
         $this->name = $user->name;
-        $this->phone = $user->phone;
+        $this->username = $user->username;
+        $this->phone = (string) $user->phone;
         $this->roles = $user->getRoleNames()->all();
         // The screen only manages the sensitive permissions; any other direct grant is left alone.
         $this->permissions = $user->getDirectPermissions()
@@ -61,11 +66,13 @@ class UserForm extends Form
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'phone' => [
+            'username' => [
                 'required',
-                'digits_between:9,15',
-                Rule::unique('users', 'phone')->ignore($this->user),
+                // Latin letters, digits, dot, dash, underscore: easy to type on any keyboard.
+                'regex:/^[a-z0-9][a-z0-9._-]{2,29}$/',
+                Rule::unique('users', 'username')->ignore($this->user),
             ],
+            'phone' => ['nullable', 'digits_between:9,15'],
             'password' => [
                 $this->user ? 'nullable' : 'required',
                 Password::defaults(),
@@ -83,6 +90,7 @@ class UserForm extends Form
     public function save(UserService $users, User $actor): User
     {
         // Normalize first, so the uniqueness check compares like with like.
+        $this->username = User::normalizeUsername($this->username);
         $this->phone = User::normalizePhone($this->phone);
         $this->max_discount_percent = trim($this->max_discount_percent);
 
@@ -90,7 +98,8 @@ class UserForm extends Form
 
         $attributes = [
             'name' => trim($this->name),
-            'phone' => $this->phone,
+            'username' => $this->username,
+            'phone' => $this->phone === '' ? null : $this->phone,
             'max_discount_percent' => $this->max_discount_percent === '' ? null : $this->max_discount_percent,
             'is_active' => $this->is_active,
         ];

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'phone', 'password', 'max_discount_percent', 'is_active'])]
+#[Fillable(['name', 'username', 'phone', 'password', 'max_discount_percent', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -18,8 +18,17 @@ class User extends Authenticatable
     use HasFactory, HasRoles;
 
     /**
+     * Usernames are case-insensitive: "Sami" and "sami" are the same account,
+     * both when it is stored and when someone signs in.
+     */
+    public static function normalizeUsername(string $username): string
+    {
+        return mb_strtolower(trim($username));
+    }
+
+    /**
      * Reduce a phone number to its digits, so "059-900 0001" and "0599000001"
-     * are the same number both when it is stored and when someone signs in.
+     * are stored the same way.
      */
     public static function normalizePhone(string $phone): string
     {
@@ -41,14 +50,26 @@ class User extends Authenticatable
     }
 
     /**
-     * Always store the phone number in its normalized form.
+     * Always store the username in its normalized form.
      *
      * @return Attribute<string, string>
+     */
+    protected function username(): Attribute
+    {
+        return Attribute::make(
+            set: fn (string $value): string => self::normalizeUsername($value),
+        );
+    }
+
+    /**
+     * Always store the phone number in its normalized form (or null when empty).
+     *
+     * @return Attribute<?string, ?string>
      */
     protected function phone(): Attribute
     {
         return Attribute::make(
-            set: fn (string $value): string => self::normalizePhone($value),
+            set: fn (?string $value): ?string => self::normalizePhone($value ?? '') ?: null,
         );
     }
 }

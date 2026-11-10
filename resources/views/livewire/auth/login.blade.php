@@ -1,24 +1,24 @@
 <form wire:submit="login" class="flex flex-col gap-5" novalidate>
     <div class="flex flex-col gap-2">
-        <label for="phone" class="font-medium">رقم الجوال</label>
+        <label for="username" class="font-medium">اسم المستخدم</label>
         <input
-            id="phone"
-            type="tel"
-            wire:model="phone"
-            inputmode="numeric"
+            id="username"
+            type="text"
+            wire:model="username"
+            autocapitalize="none"
+            spellcheck="false"
             autocomplete="username"
             autofocus
             dir="ltr"
-            placeholder="0599000000"
             @class([
-                'rounded-md border bg-surface px-4 py-3 text-end text-lg tabular-nums placeholder:text-ink-muted/50',
-                'border-danger' => $errors->has('phone'),
-                'border-line' => ! $errors->has('phone'),
+                'rounded-md border bg-surface px-4 py-3 text-end text-lg',
+                'border-danger' => $errors->has('username'),
+                'border-line' => ! $errors->has('username'),
             ])
-            @error('phone') aria-invalid="true" aria-describedby="phone-error" @enderror
+            @error('username') aria-invalid="true" aria-describedby="username-error" @enderror
         >
-        @error('phone')
-            <p id="phone-error" class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+        @error('username')
+            <p id="username-error" class="text-sm font-medium text-danger-ink">{{ $message }}</p>
         @enderror
     </div>
 

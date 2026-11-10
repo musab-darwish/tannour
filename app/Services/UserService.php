@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 class UserService
 {
     /**
-     * @param  array{name: string, phone: string, password: string, max_discount_percent: ?string, is_active: bool}  $attributes
+     * @param  array{name: string, username: string, phone: ?string, password: string, max_discount_percent: ?string, is_active: bool}  $attributes
      * @param  list<string>  $roles
      * @param  list<string>  $permissions  permissions granted to this user directly
      */
@@ -40,7 +40,7 @@ class UserService
     }
 
     /**
-     * @param  array{name: string, phone: string, password?: string, max_discount_percent: ?string, is_active: bool}  $attributes
+     * @param  array{name: string, username: string, phone: ?string, password?: string, max_discount_percent: ?string, is_active: bool}  $attributes
      * @param  list<string>  $roles
      * @param  list<string>  $permissions  permissions granted to this user directly
      */

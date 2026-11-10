@@ -28,12 +28,14 @@ return [
         'letters' => ':attribute يجب أن تحتوي حرفاً واحداً على الأقل.',
         'numbers' => ':attribute يجب أن تحتوي رقماً واحداً على الأقل.',
     ],
+    'regex' => 'صيغة :attribute غير صحيحة.',
     'required' => 'حقل :attribute مطلوب.',
     'string' => 'حقل :attribute يجب أن يكون نصاً.',
     'unique' => ':attribute مستخدم من قبل.',
 
     'attributes' => [
         'name' => 'الاسم',
+        'username' => 'اسم المستخدم',
         'phone' => 'رقم الجوال',
         'password' => 'كلمة المرور',
         'roles' => 'الأدوار',

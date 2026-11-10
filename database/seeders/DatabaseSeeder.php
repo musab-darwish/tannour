@@ -15,7 +15,7 @@ class DatabaseSeeder extends Seeder
      * Development sign-in for the seeded bakery owner.
      * These are demo values for local use only — never seed them in production.
      */
-    public const string OWNER_PHONE = '0599000001';
+    public const string OWNER_USERNAME = 'owner';
 
     public const string OWNER_PASSWORD = 'password';
 
@@ -28,7 +28,7 @@ class DatabaseSeeder extends Seeder
 
         User::factory()->create([
             'name' => 'صاحب المخبز',
-            'phone' => self::OWNER_PHONE,
+            'username' => self::OWNER_USERNAME,
             'password' => self::OWNER_PASSWORD,
         ])->assignRole(DefaultRole::Owner);
     }

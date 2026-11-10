@@ -26,7 +26,8 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
-            'phone' => fake()->unique()->numerify('059#######'),
+            'username' => fake()->unique()->numerify('user####'),
+            'phone' => fake()->numerify('059#######'),
             'password' => static::$password ??= Hash::make('password'),
             'max_discount_percent' => null,
             'is_active' => true,

@@ -65,6 +65,7 @@ class UserManagementTest extends TestCase
         Livewire::actingAs($this->owner)
             ->test(Editor::class)
             ->set('form.name', 'سامي الكاشير')
+            ->set('form.username', 'Sami')
             ->set('form.phone', '059-912 3456')
             ->set('form.password', 'secret-pass1')
             ->set('form.roles', [DefaultRole::Cashier->value, DefaultRole::Accountant->value])
@@ -73,9 +74,10 @@ class UserManagementTest extends TestCase
             ->assertHasNoErrors()
             ->assertRedirect(route('users.index'));
 
-        $user = User::where('phone', '0599123456')->firstOrFail();
+        $user = User::where('username', 'sami')->firstOrFail();
 
         $this->assertSame('سامي الكاشير', $user->name);
+        $this->assertSame('0599123456', $user->phone);
         $this->assertSame('5.50', $user->max_discount_percent);
         $this->assertTrue($user->is_active);
         $this->assertTrue(Hash::check('secret-pass1', $user->password));
@@ -85,26 +87,62 @@ class UserManagementTest extends TestCase
 
     public function test_new_user_fields_are_validated(): void
     {
-        User::factory()->create(['phone' => '0599123456']);
+        User::factory()->create(['username' => 'sami']);
 
         Livewire::actingAs($this->owner)
             ->test(Editor::class)
             ->set('form.name', '')
-            ->set('form.phone', '0599 123 456')
+            ->set('form.username', 'SAMI')
+            ->set('form.phone', '12345')
             ->set('form.password', 'short')
             ->set('form.roles', [])
             ->set('form.max_discount_percent', '150')
             ->call('save')
             ->assertHasErrors([
                 'form.name' => 'required',
-                'form.phone' => 'unique',
+                'form.username' => 'unique',
+                'form.phone' => 'digits_between',
                 'form.password',
                 'form.roles' => 'required',
                 'form.max_discount_percent' => 'max',
             ])
-            ->assertSee('رقم الجوال مستخدم من قبل.');
+            ->assertSee('اسم المستخدم مستخدم من قبل.');
 
         $this->assertSame(2, User::count());
+    }
+
+    public function test_badly_formed_usernames_are_rejected(): void
+    {
+        foreach (['ab', 'سامي', 'sami ali', '.sami', 'sami@bakery', str_repeat('a', 31)] as $username) {
+            Livewire::actingAs($this->owner)
+                ->test(Editor::class)
+                ->set('form.name', 'سامي')
+                ->set('form.username', $username)
+                ->set('form.password', 'secret-pass1')
+                ->set('form.roles', [DefaultRole::Cashier->value])
+                ->call('save')
+                ->assertHasErrors(['form.username' => 'regex']);
+        }
+
+        $this->assertSame(1, User::count());
+    }
+
+    public function test_phone_is_optional_and_two_users_may_share_one(): void
+    {
+        foreach (['sami' => '', 'ali' => '0599123456', 'omar' => '0599123456'] as $username => $phone) {
+            Livewire::actingAs($this->owner)
+                ->test(Editor::class)
+                ->set('form.name', 'موظف')
+                ->set('form.username', $username)
+                ->set('form.phone', $phone)
+                ->set('form.password', 'secret-pass1')
+                ->set('form.roles', [DefaultRole::Cashier->value])
+                ->call('save')
+                ->assertHasNoErrors();
+        }
+
+        $this->assertNull(User::where('username', 'sami')->firstOrFail()->phone);
+        $this->assertSame('0599123456', User::where('username', 'omar')->firstOrFail()->phone);
     }
 
     public function test_a_role_that_does_not_exist_is_rejected(): void
@@ -112,7 +150,7 @@ class UserManagementTest extends TestCase
         Livewire::actingAs($this->owner)
             ->test(Editor::class)
             ->set('form.name', 'سامي')
-            ->set('form.phone', '0599123456')
+            ->set('form.username', 'sami')
             ->set('form.password', 'secret-pass1')
             ->set('form.roles', ['super-admin'])
             ->call('save')
@@ -154,9 +192,9 @@ class UserManagementTest extends TestCase
         $this->assertTrue(Hash::check('brand-new-pass2', $user->refresh()->password));
     }
 
-    public function test_editing_keeps_the_users_own_phone_valid(): void
+    public function test_editing_keeps_the_users_own_username_valid(): void
     {
-        $user = User::factory()->create(['phone' => '0599123456'])->assignRole(DefaultRole::Cashier);
+        $user = User::factory()->create(['username' => 'sami'])->assignRole(DefaultRole::Cashier);
 
         Livewire::actingAs($this->owner)
             ->test(Editor::class, ['user' => $user])

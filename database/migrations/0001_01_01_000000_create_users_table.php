@@ -14,8 +14,10 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            // Staff sign in with their mobile number; there is no email in the system.
-            $table->string('phone', 20)->unique();
+            // Staff sign in with a username chosen by the owner; there is no email in the system.
+            $table->string('username', 30)->unique();
+            // Contact detail only — never used to sign in.
+            $table->string('phone', 20)->nullable();
             $table->string('password');
             // Highest discount this user may give, as a percentage of the invoice. The owner has no limit.
             $table->decimal('max_discount_percent', 5, 2)->nullable();

@@ -196,13 +196,13 @@ class RoleManagementTest extends TestCase
         Livewire::actingAs($this->manager())
             ->test(UserEditor::class)
             ->set('form.name', 'سامي')
-            ->set('form.phone', '0599123456')
+            ->set('form.username', 'sami')
             ->set('form.password', 'secret-pass1')
             ->set('form.roles', [DefaultRole::Cashier->value])
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertTrue(User::where('phone', '0599123456')->firstOrFail()->hasRole(DefaultRole::Cashier));
+        $this->assertTrue(User::where('username', 'sami')->firstOrFail()->hasRole(DefaultRole::Cashier));
     }
 
     public function test_a_manager_cannot_hand_out_the_owner_role(): void
@@ -218,7 +218,7 @@ class RoleManagementTest extends TestCase
         Livewire::actingAs($this->manager())
             ->test(UserEditor::class)
             ->set('form.name', 'شريك')
-            ->set('form.phone', '0599123456')
+            ->set('form.username', 'partner')
             ->set('form.password', 'secret-pass1')
             ->set('form.roles', [DefaultRole::Owner->value])
             ->call('save')

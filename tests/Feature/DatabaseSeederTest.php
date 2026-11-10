@@ -22,7 +22,7 @@ class DatabaseSeederTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        $owner = User::where('phone', DatabaseSeeder::OWNER_PHONE)->firstOrFail();
+        $owner = User::where('username', DatabaseSeeder::OWNER_USERNAME)->firstOrFail();
 
         $this->assertTrue($owner->hasRole(DefaultRole::Owner));
         $this->assertTrue($owner->can(Permission::ManagePrices->value));

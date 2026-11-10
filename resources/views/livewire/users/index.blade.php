@@ -25,6 +25,7 @@
             <thead class="border-b border-line text-sm text-ink-muted">
                 <tr>
                     <th scope="col" class="px-4 py-3 text-start font-medium">الاسم</th>
+                    <th scope="col" class="px-4 py-3 text-start font-medium">اسم المستخدم</th>
                     <th scope="col" class="px-4 py-3 text-start font-medium">الجوال</th>
                     <th scope="col" class="px-4 py-3 text-start font-medium">الأدوار</th>
                     <th scope="col" class="px-4 py-3 text-start font-medium">الحالة</th>
@@ -35,7 +36,8 @@
                 @foreach ($users as $user)
                     <tr wire:key="user-{{ $user->id }}">
                         <td class="px-4 py-3 font-medium">{{ $user->name }}</td>
-                        <td class="px-4 py-3 tabular-nums" dir="ltr">{{ $user->phone }}</td>
+                        <td class="px-4 py-3" dir="ltr">{{ $user->username }}</td>
+                        <td class="px-4 py-3 tabular-nums" dir="ltr">{{ $user->phone ?? "—" }}</td>
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap gap-1.5">
                                 @forelse ($user->roles as $role)
