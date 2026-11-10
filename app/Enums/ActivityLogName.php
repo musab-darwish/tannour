@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Groups of the activity log, used to filter it by area.
+ */
+enum ActivityLogName: string
+{
+    case Users = 'users';
+    case Roles = 'roles';
+    case Auth = 'auth';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Users => 'المستخدمون',
+            self::Roles => 'الأدوار والصلاحيات',
+            self::Auth => 'الدخول والخروج',
+        };
+    }
+}

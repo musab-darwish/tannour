@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\ActivityDescription;
+use App\Enums\ActivityLogName;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'username', 'phone', 'password', 'must_change_password', 'max_discount_percent', 'is_active'])]
@@ -15,7 +19,39 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles;
+    use HasFactory, HasRoles, LogsActivity;
+
+    /**
+     * What the activity log records when a user is created or changed.
+     * The password is never among them (not even its hash): a password
+     * change is logged as an action of its own, without the value.
+     */
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName(ActivityLogName::Users)
+            ->logOnly(['name', 'username', 'phone', 'max_discount_percent', 'is_active', 'must_change_password'])
+            ->logOnlyDirty()
+            ->dontLogIfAttributesChangedOnly(['password', 'remember_token', 'updated_at'])
+            ->dontLogEmptyChanges()
+            ->setDescriptionForEvent(fn (string $event): string => match ($event) {
+                'created' => ActivityDescription::UserCreated->value,
+                default => ActivityDescription::UserUpdated->value,
+            });
+    }
+
+    /**
+     * Role and direct-permission names, the way the activity log records access.
+     *
+     * @return array{roles: list<string>, permissions: list<string>}
+     */
+    public function accessSnapshot(): array
+    {
+        return [
+            'roles' => $this->getRoleNames()->values()->all(),
+            'permissions' => $this->getDirectPermissions()->pluck('name')->values()->all(),
+        ];
+    }
 
     /**
      * Usernames are case-insensitive: "Sami" and "sami" are the same account,

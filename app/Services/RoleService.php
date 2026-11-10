@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Models\User;
+use App\Support\ActivityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
@@ -17,6 +19,8 @@ use Spatie\Permission\Models\Role;
  *    but their permissions are the owner's to change;
  *  - a role still held by users cannot be deleted;
  *  - someone who is not an owner cannot edit a role they hold themselves.
+ *
+ * Every change is written to the activity log with the permissions before and after.
  */
 class RoleService
 {
@@ -28,6 +32,10 @@ class RoleService
         return DB::transaction(function () use ($name, $permissions): Role {
             $role = Role::create(['name' => $name]);
             $role->syncPermissions($permissions);
+
+            ActivityLog::record(ActivityDescription::RoleCreated, $role, [
+                'attributes' => ['name' => $role->name, 'permissions' => $this->permissionNames($role)],
+            ]);
 
             return $role;
         });
@@ -42,12 +50,23 @@ class RoleService
             $this->ensureNotOwnerRole($role);
             $this->ensureActorDoesNotHold($role, $actor);
 
+            $before = ['name' => [$role->name], 'permissions' => $this->permissionNames($role)];
+
             // The stored name of a default role is its key in code; only custom roles are renamed.
             if (! $this->isDefault($role)) {
                 $role->update(['name' => $name]);
             }
 
             $role->syncPermissions($permissions);
+
+            $changes = ActivityLog::listChanges($before, [
+                'name' => [$role->name],
+                'permissions' => $this->permissionNames($role->load('permissions')),
+            ]);
+
+            if ($changes !== []) {
+                ActivityLog::record(ActivityDescription::RoleUpdated, $role, $changes);
+            }
 
             return $role;
         });
@@ -68,8 +87,21 @@ class RoleService
                 ]);
             }
 
+            $snapshot = ['name' => $role->name, 'permissions' => $this->permissionNames($role)];
+
             $role->delete();
+
+            // The role row is gone; the log keeps what it was.
+            ActivityLog::record(ActivityDescription::RoleDeleted, $role, ['old' => $snapshot]);
         });
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function permissionNames(Role $role): array
+    {
+        return $role->permissions()->pluck('name')->sort()->values()->all();
     }
 
     public function isDefault(Role $role): bool

@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
 use App\Models\User;
+use App\Support\ActivityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +19,10 @@ use Illuminate\Validation\ValidationException;
  *  - nobody locks themselves out;
  *  - nobody raises their own privileges or reaches above their own level
  *    (see authorizeChange()).
+ *
+ * Every change lands in the activity log: field changes through the User
+ * model itself, roles, permissions and passwords from here (a model event
+ * cannot see pivot tables, and a password value is never written down).
  */
 class UserService
 {
@@ -35,6 +41,8 @@ class UserService
             $user = User::create([...$attributes, 'must_change_password' => true]);
             $user->syncRoles($roles);
             $user->syncPermissions($this->sensitiveOnly($permissions));
+
+            $this->logAccessChange($user, ['roles' => [], 'permissions' => []]);
 
             return $user;
         });
@@ -55,8 +63,11 @@ class UserService
             $this->ensureNotDeactivatingSelf($user, $actor, $willBeActive);
             $this->ensureAnOwnerRemains($user, $willBeActive && $willBeOwner);
 
+            $passwordChanged = isset($attributes['password']);
+            $accessBefore = $user->accessSnapshot();
+
             // A password reset by someone else is temporary: its owner must replace it.
-            if (isset($attributes['password']) && ! $user->is($actor)) {
+            if ($passwordChanged && ! $user->is($actor)) {
                 $attributes['must_change_password'] = true;
             }
 
@@ -67,6 +78,15 @@ class UserService
             $otherGrants = array_diff($this->directPermissions($user), $this->sensitiveNames());
             $user->syncPermissions([...$otherGrants, ...$this->sensitiveOnly($permissions)]);
 
+            $this->logAccessChange($user, $accessBefore);
+
+            if ($passwordChanged) {
+                ActivityLog::record(
+                    $user->is($actor) ? ActivityDescription::UserPasswordChanged : ActivityDescription::UserPasswordReset,
+                    $user,
+                );
+            }
+
             return $user;
         });
     }
@@ -76,10 +96,14 @@ class UserService
      */
     public function changeOwnPassword(User $user, string $newPassword): void
     {
-        $user->update([
-            'password' => $newPassword,
-            'must_change_password' => false,
-        ]);
+        DB::transaction(function () use ($user, $newPassword): void {
+            $user->update([
+                'password' => $newPassword,
+                'must_change_password' => false,
+            ]);
+
+            ActivityLog::record(ActivityDescription::UserPasswordChanged, $user);
+        });
     }
 
     public function setActive(User $user, bool $active, User $actor): User
@@ -181,6 +205,23 @@ class UserService
             throw ValidationException::withMessages([
                 'roles' => 'يجب أن يبقى للمخبز صاحب واحد فعّال على الأقل.',
             ]);
+        }
+    }
+
+    /**
+     * Log the roles and direct permissions that differ from $before.
+     *
+     * @param  array{roles: list<string>, permissions: list<string>}  $before
+     */
+    private function logAccessChange(User $user, array $before): void
+    {
+        // Spatie caches relations; read the stored state afresh.
+        $user->unsetRelation('roles')->unsetRelation('permissions');
+
+        $changes = ActivityLog::listChanges($before, $user->accessSnapshot());
+
+        if ($changes !== []) {
+            ActivityLog::record(ActivityDescription::UserAccessChanged, $user, $changes);
         }
     }
 

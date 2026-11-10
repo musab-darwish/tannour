@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
+use App\Models\Activity;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -31,6 +33,13 @@ class CreateOwnerCommandTest extends TestCase
         $this->assertTrue(Hash::check('real-secret-1', $owner->password));
         // They typed it themselves, so there is nothing to force.
         $this->assertFalse($owner->must_change_password);
+
+        // Both the account and its owner role are in the activity log, with no actor (the system).
+        $entries = Activity::forSubject($owner)->pluck('causer_id', 'description');
+        $this->assertSame(
+            [ActivityDescription::UserCreated->value => null, ActivityDescription::UserAccessChanged->value => null],
+            $entries->all(),
+        );
     }
 
     public function test_it_refuses_weak_mismatched_or_duplicate_input(): void

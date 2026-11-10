@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Auth;
 
+use App\Enums\ActivityDescription;
 use App\Models\User;
+use App\Support\ActivityLog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -54,6 +56,8 @@ class Login extends Component
             RateLimiter::hit($this->deviceKey(), self::DEVICE_LOCKOUT_SECONDS);
             RateLimiter::hit($this->accountKey(), self::ACCOUNT_LOCKOUT_SECONDS);
 
+            $this->logLockoutIfItJustStarted();
+
             $this->reset('password');
 
             // One message for every failure: never reveal whether the username exists.
@@ -94,6 +98,30 @@ class Login extends Component
                 'seconds' => RateLimiter::availableIn($lockedKey),
             ]),
         ]);
+    }
+
+    /**
+     * Log a lock once, on the failure that triggers it — not on every
+     * attempt refused while it lasts. An account lock (attempts from many
+     * devices) is the stronger sign of an attack, so it is checked first.
+     */
+    private function logLockoutIfItJustStarted(): void
+    {
+        $scope = match (true) {
+            RateLimiter::attempts($this->accountKey()) === self::MAX_ATTEMPTS_PER_ACCOUNT => 'account',
+            RateLimiter::attempts($this->deviceKey()) === self::MAX_ATTEMPTS_PER_DEVICE => 'device',
+            default => null,
+        };
+
+        if ($scope === null) {
+            return;
+        }
+
+        ActivityLog::record(
+            ActivityDescription::LockedOut,
+            User::where('username', User::normalizeUsername($this->username))->first(),
+            properties: ['username' => User::normalizeUsername($this->username), 'scope' => $scope],
+        );
     }
 
     private function accountKey(): string

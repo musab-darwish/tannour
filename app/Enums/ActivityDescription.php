@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * What an activity log entry records.
+ *
+ * The stored value is a stable key, not a sentence: the wording can change
+ * (or be translated) later without rewriting history. label() is what the
+ * log screen shows.
+ */
+enum ActivityDescription: string
+{
+    case UserCreated = 'user.created';
+    case UserUpdated = 'user.updated';
+    case UserAccessChanged = 'user.access_changed';
+    case UserPasswordChanged = 'user.password_changed';
+    case UserPasswordReset = 'user.password_reset';
+
+    case RoleCreated = 'role.created';
+    case RoleUpdated = 'role.updated';
+    case RoleDeleted = 'role.deleted';
+
+    case SignedIn = 'auth.signed_in';
+    case SignedOut = 'auth.signed_out';
+    case SignInFailed = 'auth.sign_in_failed';
+    case LockedOut = 'auth.locked_out';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::UserCreated => 'أنشأ مستخدماً',
+            self::UserUpdated => 'عدّل بيانات مستخدم',
+            self::UserAccessChanged => 'غيّر أدوار مستخدم أو صلاحياته',
+            self::UserPasswordChanged => 'غيّر كلمة مروره',
+            self::UserPasswordReset => 'أعاد ضبط كلمة مرور مستخدم',
+            self::RoleCreated => 'أنشأ دوراً',
+            self::RoleUpdated => 'عدّل دوراً',
+            self::RoleDeleted => 'حذف دوراً',
+            self::SignedIn => 'سجّل الدخول',
+            self::SignedOut => 'سجّل الخروج',
+            self::SignInFailed => 'محاولة دخول فاشلة',
+            self::LockedOut => 'قُفل الدخول بعد محاولات فاشلة',
+        };
+    }
+
+    public function logName(): ActivityLogName
+    {
+        return match ($this) {
+            self::UserCreated, self::UserUpdated, self::UserAccessChanged,
+            self::UserPasswordChanged, self::UserPasswordReset => ActivityLogName::Users,
+            self::RoleCreated, self::RoleUpdated, self::RoleDeleted => ActivityLogName::Roles,
+            self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
+        };
+    }
+}

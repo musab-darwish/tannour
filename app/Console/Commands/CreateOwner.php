@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Models\User;
 use App\Rules\Username;
+use App\Support\ActivityLog;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -53,11 +55,17 @@ class CreateOwner extends Command
             // Make sure the roles exist (first run on a fresh database).
             $this->callSilently('db:seed', ['--class' => RolesAndPermissionsSeeder::class, '--force' => true]);
 
-            User::create([
+            $owner = User::create([
                 'name' => $input['name'],
                 'username' => $input['username'],
                 'password' => $input['password'],
             ])->assignRole(DefaultRole::Owner);
+
+            // No one is signed in on the command line: the log shows "the system" as the actor.
+            ActivityLog::record(ActivityDescription::UserAccessChanged, $owner, ActivityLog::listChanges(
+                ['roles' => []],
+                ['roles' => [DefaultRole::Owner->value]],
+            ));
         });
 
         $this->info("أُنشئ حساب صاحب المخبز: {$input['username']}");
