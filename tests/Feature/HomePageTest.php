@@ -3,11 +3,22 @@
 namespace Tests\Feature;
 
 use App\Livewire\Home;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
 
 class HomePageTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->actingAs(User::factory()->create(['name' => 'أحمد الكاشير']));
+    }
+
     public function test_home_page_renders_inside_the_rtl_app_layout(): void
     {
         $this->get(route('home'))
@@ -16,6 +27,7 @@ class HomePageTest extends TestCase
             ->assertSee('lang="ar"', escape: false)
             ->assertSee('aria-label="القائمة الرئيسية"', escape: false)
             ->assertSee('دليل الهوية — '.config('app.name'))
+            ->assertSee('أحمد الكاشير')
             ->assertSeeLivewire(Home::class);
     }
 

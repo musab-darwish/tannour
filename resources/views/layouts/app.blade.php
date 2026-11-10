@@ -30,7 +30,19 @@
 
                     <h1 class="truncate text-2xl font-bold">{{ $title ?? config('app.name') }}</h1>
 
-                    <p class="ms-auto shrink-0 text-sm text-ink-muted">{{ now()->translatedFormat('l j F Y') }}</p>
+                    <p class="ms-auto hidden shrink-0 text-sm text-ink-muted sm:block">{{ now()->translatedFormat('l j F Y') }}</p>
+
+                    @auth
+                        <div class="ms-auto flex shrink-0 items-center gap-3 border-line sm:ms-0 sm:border-s sm:ps-4">
+                            <span class="hidden font-medium sm:inline" data-test="current-user">{{ auth()->user()->name }}</span>
+
+                            {{-- Signing out changes state, so it is a POST with a CSRF token, never a link. --}}
+                            <form method="POST" action="{{ route('logout') }}">
+                                @csrf
+                                <x-button type="submit" variant="secondary" class="px-3 py-2 text-sm">خروج</x-button>
+                            </form>
+                        </div>
+                    @endauth
                 </header>
 
                 <main class="flex-1 p-4 lg:p-8">
