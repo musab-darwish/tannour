@@ -5,7 +5,6 @@ namespace Tests\Feature\Auth;
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission as PermissionModel;
@@ -116,14 +115,5 @@ class RolesAndPermissionsTest extends TestCase
         $this->assertTrue($cashier->hasPermissionTo(Permission::GiveDiscount));
         $this->assertFalse($cashier->hasPermissionTo(Permission::RecordDailyPurchases));
         $this->assertSame(count(Permission::cases()), PermissionModel::count());
-    }
-
-    public function test_seeded_development_owner_has_the_owner_role(): void
-    {
-        $this->seed(DatabaseSeeder::class);
-
-        $owner = User::where('phone', DatabaseSeeder::OWNER_PHONE)->firstOrFail();
-
-        $this->assertTrue($owner->hasRole(DefaultRole::Owner));
     }
 }

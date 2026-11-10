@@ -27,6 +27,11 @@ class RolesAndPermissionsSeeder extends Seeder
             PermissionModel::findOrCreate($permission->value);
         }
 
+        // Spatie normally refreshes its cache through model events, but
+        // DatabaseSeeder runs with events off (WithoutModelEvents). Clear the
+        // cache by hand so the roles below can see the new permissions.
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
         foreach (DefaultRole::cases() as $defaultRole) {
             $role = Role::findOrCreate($defaultRole->value);
 
