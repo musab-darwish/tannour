@@ -13,7 +13,7 @@
         @endif
 
         @error('role')
-            <p role="alert" class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+            <p role="alert" class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
         @enderror
     </section>
 
@@ -24,7 +24,7 @@
         </div>
 
         @error('form.permissions')
-            <p role="alert" class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+            <p role="alert" class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
         @enderror
 
         @foreach ($permissionGroups as $groupLabel => $permissions)
@@ -48,11 +48,6 @@
 
     <div class="flex flex-wrap gap-3">
         <x-button type="submit" wire:loading.attr="disabled" wire:target="save">حفظ</x-button>
-        <a
-            href="{{ route('roles.index') }}"
-            class="inline-flex items-center justify-center rounded-md border border-line bg-surface px-5 py-3 font-medium text-ink transition-colors hover:bg-wheat-soft"
-        >
-            رجوع
-        </a>
+        <x-button-link :href="route('roles.index')" variant="secondary">رجوع</x-button-link>
     </div>
 </form>

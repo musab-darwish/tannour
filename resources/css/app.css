@@ -44,6 +44,39 @@
     --radius-sm: 6px;
     --radius-md: 10px;
     --radius-lg: 16px;
+
+    /*
+     * Motion. Short and calm: movement explains what changed, it is never
+     * decoration. Every animation is switched off for people who ask their
+     * system for reduced motion (see the end of this file).
+     */
+    --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    --animate-toast-in: toast-in 260ms var(--ease-out-soft);
+    --animate-toast-timer: toast-timer 4s linear forwards;
+    --animate-fade-in: fade-in 180ms ease-out;
+
+    @keyframes toast-in {
+        from {
+            opacity: 0;
+            transform: translateY(-8px) scale(0.97);
+        }
+    }
+
+    @keyframes toast-timer {
+        from {
+            transform: scaleX(1);
+        }
+        to {
+            transform: scaleX(0);
+        }
+    }
+
+    @keyframes fade-in {
+        from {
+            opacity: 0;
+        }
+    }
 }
 
 /*
@@ -72,5 +105,128 @@
     :focus-visible {
         outline: 2px solid var(--color-crust);
         outline-offset: 2px;
+    }
+}
+
+@layer components {
+    /*
+     * Modal dialog (components/confirm.blade.php), built on the native
+     * <dialog> element: the browser handles focus, Escape and the top layer.
+     * `@starting-style` gives the opening its first frame; `allow-discrete`
+     * lets `display` and `overlay` wait for the closing fade to finish.
+     */
+    .dialog {
+        margin: auto;
+        width: min(28rem, calc(100vw - 2rem));
+        border-radius: var(--radius-lg);
+        background: var(--color-surface);
+        color: var(--color-ink);
+        box-shadow: 0 24px 48px -12px color-mix(in oklab, var(--color-ink) 30%, transparent);
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
+        transition:
+            opacity 180ms ease-out,
+            transform 220ms var(--ease-out-soft),
+            overlay 220ms allow-discrete,
+            display 220ms allow-discrete;
+    }
+
+    .dialog[open] {
+        opacity: 1;
+        transform: none;
+    }
+
+    @starting-style {
+        .dialog[open] {
+            opacity: 0;
+            transform: translateY(8px) scale(0.97);
+        }
+    }
+
+    .dialog::backdrop {
+        background: color-mix(in oklab, var(--color-ink) 0%, transparent);
+        transition:
+            background-color 220ms ease-out,
+            overlay 220ms allow-discrete,
+            display 220ms allow-discrete;
+    }
+
+    .dialog[open]::backdrop {
+        background: color-mix(in oklab, var(--color-ink) 45%, transparent);
+    }
+
+    @starting-style {
+        .dialog[open]::backdrop {
+            background: color-mix(in oklab, var(--color-ink) 0%, transparent);
+        }
+    }
+}
+
+/*
+ * Page changes through `wire:navigate` use the browser's View Transitions
+ * (Livewire names the elements marked `wire:transition.navigate="…"`):
+ *  - page:       the content fades out, the next page rises in;
+ *  - page-title: the header title cross-fades;
+ *  - nav-active: the highlighted menu item slides to the new one.
+ * The rest of the page (sidebar, header) changes without movement.
+ */
+::view-transition-group(page) {
+    /* No size morph between pages of different heights: only the fade below. */
+    animation: none;
+}
+
+::view-transition-old(page) {
+    animation: 120ms ease-in both page-out;
+}
+
+::view-transition-new(page) {
+    animation: 240ms var(--ease-out-soft) both page-in;
+}
+
+::view-transition-group(page-title) {
+    animation-duration: 200ms;
+}
+
+::view-transition-group(nav-active) {
+    animation-duration: 260ms;
+    animation-timing-function: var(--ease-out-soft);
+}
+
+@keyframes page-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes page-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+}
+
+/*
+ * Respect the system setting "reduce motion": everything appears in place.
+ * Loading spinners keep turning (slower) because they carry meaning.
+ */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .animate-spin {
+        animation-duration: 1.5s !important;
+        animation-iteration-count: infinite !important;
+    }
+
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
     }
 }

@@ -14,17 +14,19 @@
     <body class="bg-dough font-sans text-ink antialiased">
         {{-- Layout for signed-out pages: a single centered card, no navigation. --}}
         <main class="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-            <div class="text-center">
+            <div class="animate-fade-in text-center">
                 <p class="font-display text-6xl font-black text-crust">{{ config('app.name') }}</p>
                 <p class="mt-2 text-ink-muted">نظام إدارة المخبز البلدي</p>
             </div>
 
-            <div class="w-full max-w-sm rounded-lg border border-line bg-surface p-6">
+            <div class="w-full max-w-sm animate-toast-in rounded-lg border border-line bg-surface p-6 shadow-sm shadow-ink/5">
                 <h1 class="mb-5 text-2xl font-bold">{{ $title ?? '' }}</h1>
 
                 {{ $slot }}
             </div>
         </main>
+
+        <x-toasts />
 
         @livewireScripts
     </body>

@@ -12,7 +12,13 @@
         @livewireStyles
     </head>
     <body class="bg-dough font-sans text-ink antialiased">
-        <div x-data="{ navOpen: false }" x-on:keydown.escape.window="navOpen = false" class="flex min-h-screen">
+        <div
+            x-data="{ navOpen: false }"
+            x-on:keydown.escape.window="navOpen = false"
+            {{-- The page behind the open drawer must not scroll. --}}
+            x-effect="document.documentElement.classList.toggle('max-lg:overflow-hidden', navOpen)"
+            class="flex min-h-screen"
+        >
             <x-layout.sidebar />
 
             <div class="flex min-w-0 flex-1 flex-col">
@@ -20,7 +26,7 @@
                     <button
                         type="button"
                         x-on:click="navOpen = true"
-                        class="rounded-sm p-2 text-ink hover:bg-wheat-soft lg:hidden"
+                        class="rounded-sm p-2 text-ink transition-colors hover:bg-wheat-soft lg:hidden"
                         aria-label="فتح القائمة"
                     >
                         <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -28,7 +34,9 @@
                         </svg>
                     </button>
 
-                    <h1 class="truncate text-2xl font-bold">{{ $title ?? config('app.name') }}</h1>
+                    <h1 wire:transition.navigate="page-title" class="truncate text-2xl font-bold">
+                        {{ $title ?? config('app.name') }}
+                    </h1>
 
                     <p class="ms-auto hidden shrink-0 text-sm text-ink-muted sm:block">{{ now()->translatedFormat('l j F Y') }}</p>
 
@@ -36,6 +44,7 @@
                         <div class="ms-auto flex shrink-0 items-center gap-3 border-line sm:ms-0 sm:border-s sm:ps-4">
                             <a
                                 href="{{ route('password.edit') }}"
+                                wire:navigate
                                 class="hidden rounded-sm font-medium underline-offset-4 hover:underline sm:inline"
                                 title="تغيير كلمة المرور"
                                 data-test="current-user"
@@ -44,24 +53,22 @@
                             {{-- Signing out changes state, so it is a POST with a CSRF token, never a link. --}}
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf
-                                <x-button type="submit" variant="secondary" class="px-3 py-2 text-sm">خروج</x-button>
+                                <x-button type="submit" variant="secondary" size="sm">خروج</x-button>
                             </form>
                         </div>
                     @endauth
                 </header>
 
                 <main class="flex-1 p-4 lg:p-8">
-                    {{-- One-time success message left by the previous action. --}}
-                    @if (session('status'))
-                        <p role="status" class="mx-auto mb-5 max-w-5xl rounded-md bg-success-soft px-4 py-3 font-medium text-success-ink">
-                            {{ session('status') }}
-                        </p>
-                    @endif
-
-                    {{ $slot }}
+                    {{-- Named for the page-change transition (see app.css). --}}
+                    <div wire:transition.navigate="page">
+                        {{ $slot }}
+                    </div>
                 </main>
             </div>
         </div>
+
+        <x-toasts />
 
         @livewireScripts
     </body>

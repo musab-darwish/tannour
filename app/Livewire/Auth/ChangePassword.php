@@ -3,6 +3,7 @@
 namespace App\Livewire\Auth;
 
 use App\Services\UserService;
+use App\Support\Toast;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
@@ -43,8 +44,9 @@ class ChangePassword extends Component
         session()->forget('password_hash_'.Auth::getDefaultDriver());
         session()->regenerate();
 
-        session()->flash('status', 'تغيّرت كلمة المرور.');
+        Toast::flash('تغيّرت كلمة المرور. أُغلقت جلساتك على الأجهزة الأخرى.');
 
+        // A full page load (not wire:navigate): the session was just regenerated.
         $this->redirectRoute('home');
     }
 

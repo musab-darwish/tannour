@@ -4,6 +4,7 @@ namespace App\Livewire\Roles;
 
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
+use App\Livewire\Concerns\ShowsToasts;
 use App\Services\RoleService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -14,6 +15,8 @@ use Spatie\Permission\Models\Role;
 #[Title('الأدوار والصلاحيات')]
 class Index extends Component
 {
+    use ShowsToasts;
+
     public function mount(): void
     {
         Gate::authorize(Permission::ManageRoles->value);
@@ -24,13 +27,11 @@ class Index extends Component
         Gate::authorize(Permission::ManageRoles->value);
 
         $role = Role::findOrFail($roleId);
+        $label = DefaultRole::labelFor($role->name);
 
-        $roles->delete($role);
-
-        session()->flash('status', "حُذف دور {$role->name}.");
-
-        // Reload the page so the layout shows the message.
-        $this->redirectRoute('roles.index');
+        if ($this->attempt(fn () => $roles->delete($role))) {
+            $this->toast("حُذف دور {$label}.");
+        }
     }
 
     public function render(RoleService $roles): View

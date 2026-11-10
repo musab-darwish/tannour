@@ -4,6 +4,7 @@ namespace App\Livewire\Users;
 
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
+use App\Livewire\Concerns\ShowsToasts;
 use App\Livewire\Forms\UserForm;
 use App\Models\User;
 use App\Services\UserService;
@@ -17,6 +18,8 @@ use Spatie\Permission\Models\Role;
  */
 class Editor extends Component
 {
+    use ShowsToasts;
+
     public UserForm $form;
 
     public function mount(?User $user = null): void
@@ -37,11 +40,11 @@ class Editor extends Component
 
         $user = $this->form->save($users, auth()->user());
 
-        session()->flash('status', $isNew
+        $this->toastAfterRedirect($isNew
             ? "أُضيف المستخدم {$user->name}."
             : "حُفظت بيانات {$user->name}.");
 
-        $this->redirectRoute('users.index');
+        $this->redirectRoute('users.index', navigate: true);
     }
 
     public function render(): View

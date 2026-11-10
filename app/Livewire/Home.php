@@ -2,6 +2,8 @@
 
 namespace App\Livewire;
 
+use App\Enums\ToastType;
+use App\Livewire\Concerns\ShowsToasts;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -13,6 +15,8 @@ use Livewire\Component;
 #[Title('دليل الهوية')]
 class Home extends Component
 {
+    use ShowsToasts;
+
     /**
      * Quick-weight buttons, in kilograms. Kept as strings: weights never pass through floats.
      *
@@ -28,6 +32,22 @@ class Home extends Component
         if (in_array($weight, self::WEIGHTS, true)) {
             $this->selectedWeight = $weight;
         }
+    }
+
+    /**
+     * Demonstrates a toast sent from the server after an action.
+     */
+    public function saveDemo(): void
+    {
+        $this->toast("حُفظ الوزن {$this->selectedWeight} كغ.");
+    }
+
+    /**
+     * Demonstrates an action behind a confirmation dialog.
+     */
+    public function cancelDemo(): void
+    {
+        $this->toast('أُلغيت الفاتورة التجريبية.', ToastType::Warning);
     }
 
     public function render(): View

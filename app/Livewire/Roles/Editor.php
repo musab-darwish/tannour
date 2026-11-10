@@ -4,6 +4,7 @@ namespace App\Livewire\Roles;
 
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
+use App\Livewire\Concerns\ShowsToasts;
 use App\Livewire\Forms\RoleForm;
 use App\Services\RoleService;
 use Illuminate\Contracts\View\View;
@@ -16,6 +17,8 @@ use Spatie\Permission\Models\Role;
  */
 class Editor extends Component
 {
+    use ShowsToasts;
+
     public RoleForm $form;
 
     public function mount(?Role $role = null): void
@@ -36,9 +39,9 @@ class Editor extends Component
 
         $role = $this->form->save($roles, auth()->user());
 
-        session()->flash('status', 'حُفظ دور '.DefaultRole::labelFor($role->name).'.');
+        $this->toastAfterRedirect('حُفظ دور '.DefaultRole::labelFor($role->name).'.');
 
-        $this->redirectRoute('roles.index');
+        $this->redirectRoute('roles.index', navigate: true);
     }
 
     public function render(RoleService $roles): View

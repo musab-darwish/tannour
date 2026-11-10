@@ -2,17 +2,8 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-ink-muted">ما الذي يحق لكل دور أن يفعله.</p>
 
-        <a
-            href="{{ route('roles.create') }}"
-            class="inline-flex items-center justify-center rounded-md bg-crust px-5 py-3 font-medium text-white transition-colors hover:bg-crust-hover"
-        >
-            دور جديد
-        </a>
+        <x-button-link :href="route('roles.create')">دور جديد</x-button-link>
     </div>
-
-    @error('role')
-        <p role="alert" class="rounded-md bg-danger-soft px-4 py-3 font-medium text-danger-ink">{{ $message }}</p>
-    @enderror
 
     <div class="overflow-x-auto rounded-lg border border-line bg-surface">
         <table class="w-full text-start">
@@ -26,7 +17,7 @@
             </thead>
             <tbody class="divide-y divide-line">
                 @foreach ($roles as $role)
-                    <tr wire:key="role-{{ $role['id'] }}">
+                    <tr wire:key="role-{{ $role['id'] }}" wire:transition class="transition-colors hover:bg-dough/60">
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-medium">{{ $role['label'] }}</span>
@@ -44,23 +35,20 @@
                                 @if ($role['isOwner'])
                                     <span class="text-sm text-ink-muted">ثابت لا يُعدَّل</span>
                                 @else
-                                    <a
-                                        href="{{ route('roles.edit', $role['id']) }}"
-                                        class="rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-wheat-soft"
-                                    >
-                                        تعديل
-                                    </a>
+                                    <x-button-link :href="route('roles.edit', $role['id'])" variant="secondary" size="sm">تعديل</x-button-link>
                                 @endif
 
                                 @unless ($role['isDefault'])
-                                    <button
-                                        type="button"
+                                    <x-confirm
+                                        :title="'حذف دور '.$role['label'].'؟'"
+                                        message="يُحذف الدور نهائياً. لا يُحذف دور ما زال مستخدمون يحملونه."
+                                        confirm-label="حذف الدور"
                                         wire:click="delete({{ $role['id'] }})"
-                                        wire:confirm="حذف دور {{ $role['label'] }} نهائياً؟"
-                                        class="rounded-md border border-line px-3 py-2 text-sm font-medium text-danger-ink hover:bg-danger-soft"
                                     >
-                                        حذف
-                                    </button>
+                                        <x-slot:trigger>
+                                            <x-button variant="outline-danger" size="sm">حذف</x-button>
+                                        </x-slot:trigger>
+                                    </x-confirm>
                                 @endunless
                             </div>
                         </td>

@@ -136,7 +136,7 @@ class RoleManagementTest extends TestCase
 
         Livewire::actingAs($this->owner)->test(RoleIndex::class)
             ->call('delete', $ownerRole->id)
-            ->assertHasErrors('role');
+            ->assertDispatched('toast', type: 'error');
 
         $this->assertNotNull($ownerRole->fresh());
     }
@@ -151,9 +151,14 @@ class RoleManagementTest extends TestCase
 
         $index = Livewire::actingAs($this->owner)->test(RoleIndex::class);
 
-        $index->call('delete', Role::findByName(DefaultRole::Cashier->value)->id)->assertHasErrors('role');
-        $index->call('delete', $inUse->id)->assertHasErrors('role');
-        $index->call('delete', $unused->id)->assertHasNoErrors();
+        $index->call('delete', Role::findByName(DefaultRole::Cashier->value)->id)
+            ->assertDispatched('toast', message: 'الأدوار الجاهزة لا تُحذف.', type: 'error');
+
+        $index->call('delete', $inUse->id)
+            ->assertDispatched('toast', message: 'لا يُحذف دور ما زال مستخدمون يحملونه. انزعه عنهم أولاً.', type: 'error');
+
+        $index->call('delete', $unused->id)
+            ->assertDispatched('toast', message: 'حُذف دور مؤقت.', type: 'success');
 
         $this->assertNotNull($inUse->fresh());
         $this->assertNull($unused->fresh());
@@ -240,7 +245,7 @@ class RoleManagementTest extends TestCase
 
         Livewire::actingAs($manager)->test(UserIndex::class)
             ->call('setActive', $this->owner->id, false)
-            ->assertHasErrors('roles');
+            ->assertDispatched('toast', message: 'حساب صاحب المخبز لا يعدّله إلا صاحب مخبز.', type: 'error');
 
         $this->owner->refresh();
         $this->assertTrue($this->owner->is_active);

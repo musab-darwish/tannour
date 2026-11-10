@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\ToastType;
+use App\Support\Toast;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +27,8 @@ class EnsureUserIsActive
 
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+
+            Toast::flash('أُوقف حسابك. راجع صاحب المخبز.', ToastType::Warning);
 
             return redirect()->route('login');
         }

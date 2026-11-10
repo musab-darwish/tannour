@@ -55,10 +55,10 @@
         </div>
 
         @error('form.roles')
-            <p class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+            <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
         @enderror
         @error('roles')
-            <p class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+            <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
         @enderror
     </section>
 
@@ -82,7 +82,7 @@
             </div>
 
             @error('permissions')
-                <p class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+                <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
             @enderror
         </section>
     @endif
@@ -108,18 +108,13 @@
             <p class="text-sm text-ink-muted">الحساب الموقوف لا يستطيع الدخول، وتبقى سجلاته كما هي.</p>
 
             @error('is_active')
-                <p class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+                <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
             @enderror
         </div>
     </section>
 
     <div class="flex flex-wrap gap-3">
         <x-button type="submit" wire:loading.attr="disabled" wire:target="save">حفظ</x-button>
-        <a
-            href="{{ route('users.index') }}"
-            class="inline-flex items-center justify-center rounded-md border border-line bg-surface px-5 py-3 font-medium text-ink transition-colors hover:bg-wheat-soft"
-        >
-            رجوع
-        </a>
+        <x-button-link :href="route('users.index')" variant="secondary">رجوع</x-button-link>
     </div>
 </form>

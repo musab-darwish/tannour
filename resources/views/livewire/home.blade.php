@@ -71,6 +71,35 @@
     </section>
 
     <section class="rounded-lg border border-line bg-surface p-5">
+        <h2 class="text-xl font-bold">الإشعارات والتأكيد</h2>
+        <p class="mt-1 text-sm text-ink-muted">
+            كل عملية تُنهي بإشعار يختفي وحده (مرّر الفأرة فوقه ليبقى). والعمليات التي يصعب التراجع عنها تسأل أولاً.
+        </p>
+
+        <div class="mt-4 flex flex-wrap gap-3">
+            {{-- Sent by the server, after the action runs (shows the button's loading state too). --}}
+            <x-button wire:click="saveDemo">حفظ (من الخادم)</x-button>
+
+            {{-- Sent in the browser, without a request. --}}
+            <x-button variant="secondary" x-on:click="$dispatch('toast', { message: 'تعذّر الاتصال بالطابعة.', type: 'error' })">خطأ</x-button>
+            <x-button variant="secondary" x-on:click="$dispatch('toast', { message: 'تحويل بانتظار تأكيد المحاسب.', type: 'warning' })">تنبيه</x-button>
+            <x-button variant="secondary" x-on:click="$dispatch('toast', { message: 'سعر الكيلو الجديد يبدأ غداً.', type: 'info' })">معلومة</x-button>
+
+            <x-confirm
+                title="إلغاء الفاتورة رقم 1024؟"
+                message="تبقى الفاتورة في السجل بحالة «ملغاة» ولا يمكن التراجع عن الإلغاء."
+                confirm-label="إلغاء الفاتورة"
+                cancel-label="رجوع"
+                wire:click="cancelDemo"
+            >
+                <x-slot:trigger>
+                    <x-button variant="outline-danger">إلغاء فاتورة…</x-button>
+                </x-slot:trigger>
+            </x-confirm>
+        </div>
+    </section>
+
+    <section class="rounded-lg border border-line bg-surface p-5">
         <h2 class="text-xl font-bold">ألوان الحالات</h2>
         <p class="mt-1 text-sm text-ink-muted">كل لون يحمل المعنى نفسه في كل النظام.</p>
 

@@ -1,29 +1,36 @@
 {{--
     Main navigation. Expects an Alpine `navOpen` flag from the layout:
-    below the `lg` breakpoint the sidebar is an overlay that opens on demand,
-    from `lg` up it is always visible beside the content.
+    below the `lg` breakpoint the sidebar is a drawer that slides in from
+    the start side (the right, in Arabic); from `lg` up it always sits
+    beside the content.
 --}}
 <div
     x-cloak
     x-show="navOpen"
+    x-transition.opacity.duration.200ms
     x-on:click="navOpen = false"
     class="fixed inset-0 z-30 bg-ink/40 lg:hidden"
     aria-hidden="true"
 ></div>
 
+{{--
+    Closed on small screens = pushed off the start edge and `invisible`, so
+    its links cannot be reached with Tab. `visibility` switches at the end
+    of the slide, so the closing movement stays visible.
+--}}
 <aside
-    x-bind:class="{ 'hidden': ! navOpen, 'flex': navOpen }"
-    class="fixed inset-y-0 start-0 z-40 hidden w-64 shrink-0 flex-col border-e border-line bg-surface lg:static lg:flex"
+    x-bind:class="{ 'max-lg:translate-x-full max-lg:invisible': ! navOpen }"
+    class="fixed inset-y-0 start-0 z-40 flex w-64 shrink-0 flex-col border-e border-line bg-surface transition-[translate,visibility] duration-250 ease-out max-lg:invisible max-lg:translate-x-full lg:static"
 >
     <div class="flex h-16 items-center justify-between border-b border-line px-5">
-        <a href="{{ route('home') }}" class="font-display text-3xl font-bold text-crust">
+        <a href="{{ route('home') }}" wire:navigate class="font-display text-3xl font-black text-crust">
             {{ config('app.name') }}
         </a>
 
         <button
             type="button"
             x-on:click="navOpen = false"
-            class="rounded-sm p-2 text-ink-muted hover:bg-wheat-soft lg:hidden"
+            class="rounded-sm p-2 text-ink-muted transition-colors hover:bg-wheat-soft lg:hidden"
             aria-label="إغلاق القائمة"
         >
             <svg class="size-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">

@@ -3,6 +3,7 @@
 namespace App\Livewire\Users;
 
 use App\Enums\Permission;
+use App\Livewire\Concerns\ShowsToasts;
 use App\Models\User;
 use App\Services\UserService;
 use Illuminate\Contracts\View\View;
@@ -13,6 +14,8 @@ use Livewire\Component;
 #[Title('المستخدمون')]
 class Index extends Component
 {
+    use ShowsToasts;
+
     public function mount(): void
     {
         Gate::authorize(Permission::ManageUsers->value);
@@ -24,14 +27,12 @@ class Index extends Component
 
         $user = User::findOrFail($userId);
 
-        $users->setActive($user, $active, auth()->user());
+        // A rule the service refuses (e.g. deactivating yourself) comes back as an error toast.
+        $done = $this->attempt(fn () => $users->setActive($user, $active, auth()->user()));
 
-        session()->flash('status', $active
-            ? "فُعّل حساب {$user->name}."
-            : "أُوقف حساب {$user->name}.");
-
-        // Reload the page so the layout shows the message.
-        $this->redirectRoute('users.index');
+        if ($done) {
+            $this->toast($active ? "فُعّل حساب {$user->name}." : "أُوقف حساب {$user->name}.");
+        }
     }
 
     public function render(): View

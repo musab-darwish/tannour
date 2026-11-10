@@ -208,16 +208,14 @@ class UserManagementTest extends TestCase
 
         Livewire::actingAs($this->owner)->test(Index::class)
             ->call('setActive', $user->id, false)
-            ->assertHasNoErrors()
-            ->assertRedirect(route('users.index'));
+            ->assertNoRedirect()
+            ->assertDispatched('toast', message: "أُوقف حساب {$user->name}.", type: 'success');
 
         $this->assertFalse($user->refresh()->is_active);
 
-        // The message is left in the session for the reloaded page to show.
-        $this->assertSame("أُوقف حساب {$user->name}.", session('status'));
-
         Livewire::actingAs($this->owner)->test(Index::class)
-            ->call('setActive', $user->id, true);
+            ->call('setActive', $user->id, true)
+            ->assertDispatched('toast', message: "فُعّل حساب {$user->name}.", type: 'success');
 
         $this->assertTrue($user->refresh()->is_active);
     }
@@ -228,7 +226,8 @@ class UserManagementTest extends TestCase
 
         Livewire::actingAs($this->owner)->test(Index::class)
             ->call('setActive', $this->owner->id, false)
-            ->assertHasErrors('is_active');
+            ->assertDispatched('toast', message: 'لا يمكنك إيقاف حسابك أنت.', type: 'error')
+            ->assertNotDispatched('toast', type: 'success');
 
         $this->assertTrue($this->owner->refresh()->is_active);
     }
