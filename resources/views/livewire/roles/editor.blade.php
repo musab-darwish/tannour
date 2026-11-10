@@ -1,5 +1,5 @@
 <form wire:submit="save" class="mx-auto flex max-w-3xl flex-col gap-6" novalidate>
-    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-5">
+    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">الدور</h2>
 
         @if ($isDefault)
@@ -17,7 +17,7 @@
         @enderror
     </section>
 
-    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-5">
+    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div>
             <h2 class="text-xl font-bold">الصلاحيات</h2>
             <p class="mt-1 text-sm text-ink-muted">التغيير يسري على كل من يحمل هذا الدور فور الحفظ.</p>
@@ -46,8 +46,8 @@
         @endforeach
     </section>
 
-    <div class="flex flex-wrap gap-3">
+    <x-form.actions>
         <x-button type="submit" wire:loading.attr="disabled" wire:target="save">حفظ</x-button>
         <x-button-link :href="route('roles.index')" variant="secondary">رجوع</x-button-link>
-    </div>
+    </x-form.actions>
 </form>

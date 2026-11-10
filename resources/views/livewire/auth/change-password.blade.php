@@ -5,7 +5,7 @@
         </p>
     @endif
 
-    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-5">
+    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <x-form.input
             name="current_password"
             label="كلمة المرور الحالية"
@@ -34,7 +34,7 @@
         <p class="text-sm text-ink-muted">بعد الحفظ تُغلق جلساتك المفتوحة على أي جهاز آخر.</p>
     </section>
 
-    <div class="flex flex-wrap gap-3">
+    <x-form.actions>
         <x-button type="submit" wire:loading.attr="disabled" wire:target="save">حفظ كلمة المرور</x-button>
-    </div>
+    </x-form.actions>
 </form>

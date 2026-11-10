@@ -1,5 +1,5 @@
 <form wire:submit="save" class="mx-auto flex max-w-2xl flex-col gap-6" novalidate>
-    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-5">
+    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">بيانات المستخدم</h2>
 
         <x-form.input name="form.name" label="الاسم" autocomplete="off" />
@@ -36,7 +36,7 @@
         />
     </section>
 
-    <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+    <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div>
             <h2 class="text-xl font-bold">الأدوار</h2>
             <p class="mt-1 text-sm text-ink-muted">يمكن أن يحمل المستخدم أكثر من دور، فيجمع صلاحياتها.</p>
@@ -63,7 +63,7 @@
     </section>
 
     @if ($canGrantPermissions)
-        <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+        <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
             <div>
                 <h2 class="text-xl font-bold">صلاحيات حساسة لهذا المستخدم</h2>
                 <p class="mt-1 text-sm text-ink-muted">تُمنح له وحده فوق صلاحيات أدواره، ولا تتأثر بتعديل الأدوار.</p>
@@ -87,7 +87,7 @@
         </section>
     @endif
 
-    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-5">
+    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">الحدود والحالة</h2>
 
         <x-form.input
@@ -113,8 +113,8 @@
         </div>
     </section>
 
-    <div class="flex flex-wrap gap-3">
+    <x-form.actions>
         <x-button type="submit" wire:loading.attr="disabled" wire:target="save">حفظ</x-button>
         <x-button-link :href="route('users.index')" variant="secondary">رجوع</x-button-link>
-    </div>
+    </x-form.actions>
 </form>

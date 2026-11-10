@@ -58,4 +58,27 @@
             </x-layout.nav-link>
         @endcan
     </nav>
+
+    {{-- Account, for screens where the header has no room for it (below lg). --}}
+    @auth
+        <div class="flex flex-col gap-1 border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+            <p class="truncate px-3 pb-1 text-sm text-ink-muted">
+                مسجّل باسم <span class="font-medium text-ink">{{ auth()->user()->name }}</span>
+            </p>
+
+            <x-layout.nav-link :href="route('password.edit')" :active="request()->routeIs('password.edit')">
+                تغيير كلمة المرور
+            </x-layout.nav-link>
+
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button
+                    type="submit"
+                    class="flex w-full items-center gap-3 rounded-md px-3 py-2.5 font-medium text-danger-ink transition-colors hover:bg-danger-soft"
+                >
+                    خروج
+                </button>
+            </form>
+        </div>
+    @endauth
 </aside>

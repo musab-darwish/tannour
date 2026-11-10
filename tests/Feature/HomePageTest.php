@@ -6,6 +6,7 @@ use App\Livewire\Home;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class HomePageTest extends TestCase
@@ -29,6 +30,27 @@ class HomePageTest extends TestCase
             ->assertSee('دليل الهوية — '.config('app.name'))
             ->assertSee('أحمد الكاشير')
             ->assertSeeLivewire(Home::class);
+    }
+
+    public function test_account_links_exist_both_in_the_header_and_in_the_mobile_drawer(): void
+    {
+        $html = $this->get(route('home'))->getContent();
+
+        // Header (wide screens) and drawer (phones, tablets) each offer both actions.
+        $this->assertSame(2, substr_count($html, 'href="'.route('password.edit').'"'));
+        $this->assertSame(2, substr_count($html, 'action="'.route('logout').'"'));
+    }
+
+    public function test_lists_render_as_responsive_data_tables(): void
+    {
+        $owner = User::factory()->create();
+        $owner->givePermissionTo(Permission::findOrCreate('users.manage'));
+
+        $this->actingAs($owner)->get(route('users.index'))
+            ->assertOk()
+            ->assertSee('class="data-table"', escape: false)
+            // Phones show each value beside its column name.
+            ->assertSee('data-label="اسم المستخدم"', escape: false);
     }
 
     public function test_current_page_is_marked_active_in_the_navigation(): void

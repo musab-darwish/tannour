@@ -57,7 +57,8 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap justify-end gap-3">
+            {{-- On phones the buttons stack full width, the action on top and "cancel" under it. --}}
+            <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end max-sm:*:w-full">
                 <x-button variant="secondary" x-on:click="$refs.dialog.close()" autofocus>
                     {{ $cancelLabel }}
                 </x-button>

@@ -38,14 +38,15 @@
                         {{ $title ?? config('app.name') }}
                     </h1>
 
-                    <p class="ms-auto hidden shrink-0 text-sm text-ink-muted sm:block">{{ now()->translatedFormat('l j F Y') }}</p>
+                    <p class="ms-auto shrink-0 text-sm text-ink-muted max-sm:hidden">{{ now()->translatedFormat('l j F Y') }}</p>
 
+                    {{-- On smaller screens the account links live at the bottom of the drawer instead. --}}
                     @auth
-                        <div class="ms-auto flex shrink-0 items-center gap-3 border-line sm:ms-0 sm:border-s sm:ps-4">
+                        <div class="flex shrink-0 items-center gap-3 border-s border-line ps-4 max-lg:hidden">
                             <a
                                 href="{{ route('password.edit') }}"
                                 wire:navigate
-                                class="hidden rounded-sm font-medium underline-offset-4 hover:underline sm:inline"
+                                class="rounded-sm font-medium underline-offset-4 hover:underline"
                                 title="تغيير كلمة المرور"
                                 data-test="current-user"
                             >{{ auth()->user()->name }}</a>

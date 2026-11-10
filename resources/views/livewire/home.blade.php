@@ -3,7 +3,7 @@
         صفحة مؤقتة تعرض هوية «{{ config('app.name') }}» كما ستظهر في كل الشاشات: الألوان، والخطوط، والأزرار، وألوان الحالات.
     </p>
 
-    <section class="rounded-lg border border-line bg-surface p-5">
+    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">الألوان</h2>
 
         <ul class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -19,7 +19,7 @@
         </ul>
     </section>
 
-    <section class="rounded-lg border border-line bg-surface p-5">
+    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">الخطوط</h2>
 
         <div class="mt-4 grid gap-6 sm:grid-cols-2">
@@ -36,7 +36,7 @@
         </div>
     </section>
 
-    <section class="rounded-lg border border-line bg-surface p-5">
+    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">الأزرار</h2>
 
         <div class="mt-4 flex flex-wrap gap-3">
@@ -70,7 +70,7 @@
         </div>
     </section>
 
-    <section class="rounded-lg border border-line bg-surface p-5">
+    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">الإشعارات والتأكيد</h2>
         <p class="mt-1 text-sm text-ink-muted">
             كل عملية تُنهي بإشعار يختفي وحده (مرّر الفأرة فوقه ليبقى). والعمليات التي يصعب التراجع عنها تسأل أولاً.
@@ -99,7 +99,7 @@
         </div>
     </section>
 
-    <section class="rounded-lg border border-line bg-surface p-5">
+    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">ألوان الحالات</h2>
         <p class="mt-1 text-sm text-ink-muted">كل لون يحمل المعنى نفسه في كل النظام.</p>
 
