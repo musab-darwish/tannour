@@ -44,5 +44,11 @@
                 المستخدمون
             </x-layout.nav-link>
         @endcan
+
+        @can(\App\Enums\Permission::ManageRoles->value)
+            <x-layout.nav-link :href="route('roles.index')" :active="request()->routeIs('roles.*')">
+                الأدوار والصلاحيات
+            </x-layout.nav-link>
+        @endcan
     </nav>
 </aside>

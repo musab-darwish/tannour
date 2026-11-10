@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Livewire\Auth\Login;
 use App\Livewire\Home;
+use App\Livewire\Roles;
 use App\Livewire\Users;
 use Illuminate\Support\Facades\Route;
 
@@ -22,5 +23,11 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function (): void 
         Route::livewire('/users', Users\Index::class)->name('users.index');
         Route::livewire('/users/create', Users\Editor::class)->name('users.create');
         Route::livewire('/users/{user}/edit', Users\Editor::class)->name('users.edit');
+    });
+
+    Route::middleware('can:'.Permission::ManageRoles->value)->group(function (): void {
+        Route::livewire('/roles', Roles\Index::class)->name('roles.index');
+        Route::livewire('/roles/create', Roles\Editor::class)->name('roles.create');
+        Route::livewire('/roles/{role}/edit', Roles\Editor::class)->name('roles.edit');
     });
 });

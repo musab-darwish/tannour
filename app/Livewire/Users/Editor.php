@@ -52,6 +52,9 @@ class Editor extends Component
                 ->pluck('name')
                 ->mapWithKeys(fn (string $name): array => [$name => DefaultRole::labelFor($name)])
                 ->all(),
+            'sensitivePermissions' => Permission::sensitive(),
+            // Granting permissions one by one is reserved for those who manage roles.
+            'canGrantPermissions' => auth()->user()->can(Permission::ManageRoles->value),
         ])->title($this->form->user ? 'تعديل مستخدم' : 'مستخدم جديد');
     }
 }

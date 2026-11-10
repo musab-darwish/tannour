@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DefaultRole;
+use App\Enums\Permission;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -11,21 +12,28 @@ use Illuminate\Validation\ValidationException;
  * Creates and changes staff accounts.
  *
  * The rules that must hold no matter which screen makes the change live
- * here, not in the form: the bakery can never be left without an active
- * owner, and nobody can lock themselves out.
+ * here, not in the form:
+ *  - the bakery is never left without an active owner;
+ *  - nobody locks themselves out;
+ *  - nobody raises their own privileges or reaches above their own level
+ *    (see authorizeChange()).
  */
 class UserService
 {
     /**
      * @param  array{name: string, phone: string, password: string, max_discount_percent: ?string, is_active: bool}  $attributes
      * @param  list<string>  $roles
+     * @param  list<string>  $permissions  permissions granted to this user directly
      */
-    public function create(array $attributes, array $roles): User
+    public function create(array $attributes, array $roles, array $permissions, User $actor): User
     {
-        // User and roles are saved together or not at all.
-        return DB::transaction(function () use ($attributes, $roles): User {
+        // User, roles and permissions are saved together or not at all.
+        return DB::transaction(function () use ($attributes, $roles, $permissions, $actor): User {
+            $this->authorizeChange(null, $roles, $permissions, $actor);
+
             $user = User::create($attributes);
             $user->syncRoles($roles);
+            $user->syncPermissions($this->sensitiveOnly($permissions));
 
             return $user;
         });
@@ -34,18 +42,24 @@ class UserService
     /**
      * @param  array{name: string, phone: string, password?: string, max_discount_percent: ?string, is_active: bool}  $attributes
      * @param  list<string>  $roles
+     * @param  list<string>  $permissions  permissions granted to this user directly
      */
-    public function update(User $user, array $attributes, array $roles, User $actor): User
+    public function update(User $user, array $attributes, array $roles, array $permissions, User $actor): User
     {
-        return DB::transaction(function () use ($user, $attributes, $roles, $actor): User {
+        return DB::transaction(function () use ($user, $attributes, $roles, $permissions, $actor): User {
             $willBeActive = $attributes['is_active'];
             $willBeOwner = in_array(DefaultRole::Owner->value, $roles, true);
 
+            $this->authorizeChange($user, $roles, $permissions, $actor);
             $this->ensureNotDeactivatingSelf($user, $actor, $willBeActive);
             $this->ensureAnOwnerRemains($user, $willBeActive && $willBeOwner);
 
             $user->update($attributes);
             $user->syncRoles($roles);
+
+            // Replace only the sensitive grants; keep any other direct permission the user has.
+            $otherGrants = array_diff($this->directPermissions($user), $this->sensitiveNames());
+            $user->syncPermissions([...$otherGrants, ...$this->sensitiveOnly($permissions)]);
 
             return $user;
         });
@@ -54,6 +68,7 @@ class UserService
     public function setActive(User $user, bool $active, User $actor): User
     {
         return DB::transaction(function () use ($user, $active, $actor): User {
+            $this->ensureOwnerAccountsAreOnlyTouchedByOwners($user, $actor);
             $this->ensureNotDeactivatingSelf($user, $actor, $active);
             $this->ensureAnOwnerRemains($user, $active && $user->hasRole(DefaultRole::Owner));
 
@@ -61,6 +76,60 @@ class UserService
 
             return $user;
         });
+    }
+
+    /**
+     * Stop privilege escalation by someone who manages users without being
+     * an owner. Such a person may run ordinary staff accounts, but:
+     *  - may not touch an owner's account, nor hand out the owner role;
+     *  - may not change their own roles or direct permissions;
+     *  - may not grant direct permissions unless they also manage roles.
+     *
+     * @param  list<string>  $roles
+     * @param  list<string>  $permissions
+     */
+    private function authorizeChange(?User $user, array $roles, array $permissions, User $actor): void
+    {
+        if ($actor->hasRole(DefaultRole::Owner)) {
+            return;
+        }
+
+        if ($user) {
+            $this->ensureOwnerAccountsAreOnlyTouchedByOwners($user, $actor);
+        }
+
+        if (in_array(DefaultRole::Owner->value, $roles, true)) {
+            throw ValidationException::withMessages([
+                'roles' => 'دور صاحب المخبز لا يمنحه إلا صاحب مخبز.',
+            ]);
+        }
+
+        $rolesChanged = $this->differs($roles, $user?->getRoleNames()->all() ?? []);
+        $permissionsChanged = $this->differs(
+            $this->sensitiveOnly($permissions),
+            $user ? $this->sensitiveOnly($this->directPermissions($user)) : [],
+        );
+
+        if ($user?->is($actor) && ($rolesChanged || $permissionsChanged)) {
+            throw ValidationException::withMessages([
+                'roles' => 'لا يمكنك تغيير أدوارك أو صلاحياتك أنت.',
+            ]);
+        }
+
+        if ($permissionsChanged && ! $actor->can(Permission::ManageRoles->value)) {
+            throw ValidationException::withMessages([
+                'permissions' => 'منح صلاحية منفردة يحتاج صلاحية إدارة الأدوار والصلاحيات.',
+            ]);
+        }
+    }
+
+    private function ensureOwnerAccountsAreOnlyTouchedByOwners(User $user, User $actor): void
+    {
+        if ($user->hasRole(DefaultRole::Owner) && ! $actor->hasRole(DefaultRole::Owner)) {
+            throw ValidationException::withMessages([
+                'roles' => 'حساب صاحب المخبز لا يعدّله إلا صاحب مخبز.',
+            ]);
+        }
     }
 
     private function ensureNotDeactivatingSelf(User $user, User $actor, bool $willBeActive): void
@@ -96,5 +165,46 @@ class UserService
                 'roles' => 'يجب أن يبقى للمخبز صاحب واحد فعّال على الأقل.',
             ]);
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function directPermissions(User $user): array
+    {
+        return $user->getDirectPermissions()->pluck('name')->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sensitiveNames(): array
+    {
+        return array_column(Permission::sensitive(), 'value');
+    }
+
+    /**
+     * Keep only names that may be granted directly, whatever was passed in.
+     *
+     * @param  list<string>  $permissions
+     * @return list<string>
+     */
+    private function sensitiveOnly(array $permissions): array
+    {
+        return array_values(array_intersect($permissions, $this->sensitiveNames()));
+    }
+
+    /**
+     * Whether two lists hold different values, ignoring order.
+     *
+     * @param  list<string>  $new
+     * @param  list<string>  $current
+     */
+    private function differs(array $new, array $current): bool
+    {
+        sort($new);
+        sort($current);
+
+        return $new !== $current;
     }
 }

@@ -51,6 +51,31 @@
         @enderror
     </section>
 
+    @if ($canGrantPermissions)
+        <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+            <div>
+                <h2 class="text-xl font-bold">صلاحيات حساسة لهذا المستخدم</h2>
+                <p class="mt-1 text-sm text-ink-muted">تُمنح له وحده فوق صلاحيات أدواره، ولا تتأثر بتعديل الأدوار.</p>
+            </div>
+
+            <div class="grid gap-2 sm:grid-cols-2">
+                @foreach ($sensitivePermissions as $permission)
+                    <label
+                        wire:key="permission-{{ $permission->value }}"
+                        class="flex cursor-pointer items-center gap-3 rounded-md border border-line px-4 py-3 has-checked:border-crust has-checked:bg-wheat-soft"
+                    >
+                        <input type="checkbox" wire:model="form.permissions" value="{{ $permission->value }}" class="size-5 accent-crust">
+                        <span class="font-medium">{{ $permission->label() }}</span>
+                    </label>
+                @endforeach
+            </div>
+
+            @error('permissions')
+                <p class="text-sm font-medium text-danger-ink">{{ $message }}</p>
+            @enderror
+        </section>
+    @endif
+
     <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-5">
         <h2 class="text-xl font-bold">الحدود والحالة</h2>
 

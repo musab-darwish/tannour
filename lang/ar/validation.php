@@ -11,7 +11,9 @@ return [
     'boolean' => 'حقل :attribute غير صالح.',
     'decimal' => 'حقل :attribute يجب أن يكون رقماً بخانتين عشريتين على الأكثر.',
     'digits_between' => 'حقل :attribute يجب أن يكون من :min إلى :max رقماً.',
+    'enum' => 'القيمة المختارة في :attribute غير صالحة.',
     'exists' => 'القيمة المختارة في :attribute غير موجودة.',
+    'in' => 'القيمة المختارة في :attribute غير صالحة.',
     'max' => [
         'numeric' => 'حقل :attribute يجب ألا يزيد عن :max.',
         'string' => 'حقل :attribute يجب ألا يزيد عن :max حرفاً.',
@@ -21,6 +23,7 @@ return [
         'numeric' => 'حقل :attribute يجب ألا يقل عن :min.',
         'string' => 'حقل :attribute يجب ألا يقل عن :min أحرف.',
     ],
+    'not_in' => ':attribute مستخدم لدور جاهز. اختر اسماً آخر.',
     'password' => [
         'letters' => ':attribute يجب أن تحتوي حرفاً واحداً على الأقل.',
         'numbers' => ':attribute يجب أن تحتوي رقماً واحداً على الأقل.',
@@ -34,6 +37,7 @@ return [
         'phone' => 'رقم الجوال',
         'password' => 'كلمة المرور',
         'roles' => 'الأدوار',
+        'permissions' => 'الصلاحيات',
         'max_discount_percent' => 'أقصى خصم',
         'is_active' => 'حالة الحساب',
     ],

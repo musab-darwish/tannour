@@ -52,6 +52,42 @@ enum Permission: string
     case ViewReports = 'reports.view';
     case ManageSettings = 'settings.manage';
     case ManageUsers = 'users.manage';
+    case ManageRoles = 'roles.manage';
+
+    /**
+     * Permissions that may be granted to one user directly, on top of roles.
+     *
+     * @return list<self>
+     */
+    public static function sensitive(): array
+    {
+        return [
+            self::GiveDiscount,
+            self::CancelInvoices,
+            self::ManagePrices,
+            self::ApproveStockCount,
+            self::ConfirmTransfers,
+            self::ViewProfit,
+        ];
+    }
+
+    /**
+     * Section heading the permission is listed under on the roles screen.
+     */
+    public function group(): string
+    {
+        return match ($this) {
+            self::CreateSales, self::ManageShifts, self::ManageInstitutionInvoices, self::RecordPayments => 'البيع',
+            self::ManageFlourDeposits, self::InspectFlour => 'خدمة الطحين',
+            self::RecordDailyPurchases, self::ManagePurchases, self::PerformStockCount => 'المخزون والمشتريات',
+            self::ManageExpenses, self::ManagePayroll, self::RecordAttendance => 'المصاريف والعمال',
+            self::RecordProduction, self::VerifyProduction, self::PerformProductCount,
+            self::ViewOrders, self::UpdateOrderStatus => 'الإنتاج والطلبات',
+            self::GiveDiscount, self::CancelInvoices, self::ManagePrices, self::ApproveStockCount,
+            self::ConfirmTransfers, self::ViewProfit => 'صلاحيات حساسة',
+            self::ViewReports, self::ManageSettings, self::ManageUsers, self::ManageRoles => 'الإدارة',
+        };
+    }
 
     public function label(): string
     {
@@ -81,7 +117,8 @@ enum Permission: string
             self::ViewProfit => 'رؤية الأرباح والتكاليف',
             self::ViewReports => 'التقارير',
             self::ManageSettings => 'الإعدادات',
-            self::ManageUsers => 'المستخدمون والأدوار',
+            self::ManageUsers => 'إدارة المستخدمين',
+            self::ManageRoles => 'إدارة الأدوار والصلاحيات',
         };
     }
 }

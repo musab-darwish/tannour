@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Forms;
 
+use App\Enums\Permission;
 use App\Models\User;
 use App\Services\UserService;
 use Illuminate\Validation\Rule;
@@ -25,6 +26,13 @@ class UserForm extends Form
     /** @var list<string> */
     public array $roles = [];
 
+    /**
+     * Sensitive permissions granted to this user alone, on top of the roles.
+     *
+     * @var list<string>
+     */
+    public array $permissions = [];
+
     /** A percentage kept as text so it never passes through a float. */
     public string $max_discount_percent = '';
 
@@ -36,6 +44,12 @@ class UserForm extends Form
         $this->name = $user->name;
         $this->phone = $user->phone;
         $this->roles = $user->getRoleNames()->all();
+        // The screen only manages the sensitive permissions; any other direct grant is left alone.
+        $this->permissions = $user->getDirectPermissions()
+            ->pluck('name')
+            ->intersect(array_column(Permission::sensitive(), 'value'))
+            ->values()
+            ->all();
         $this->max_discount_percent = (string) ($user->max_discount_percent ?? '');
         $this->is_active = $user->is_active;
     }
@@ -58,6 +72,9 @@ class UserForm extends Form
             ],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', Rule::exists('roles', 'name')],
+            'permissions' => ['array'],
+            // Only the sensitive permissions can be granted one by one.
+            'permissions.*' => ['string', Rule::in(array_column(Permission::sensitive(), 'value'))],
             'max_discount_percent' => ['nullable', 'decimal:0,2', 'min:0', 'max:100'],
             'is_active' => ['boolean'],
         ];
@@ -84,7 +101,7 @@ class UserForm extends Form
         }
 
         return $this->user
-            ? $users->update($this->user, $attributes, $this->roles, $actor)
-            : $users->create($attributes, $this->roles);
+            ? $users->update($this->user, $attributes, $this->roles, $this->permissions, $actor)
+            : $users->create($attributes, $this->roles, $this->permissions, $actor);
     }
 }
