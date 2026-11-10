@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\DefaultRole;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -23,10 +24,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call(RolesAndPermissionsSeeder::class);
+
         User::factory()->create([
             'name' => 'صاحب المخبز',
             'phone' => self::OWNER_PHONE,
             'password' => self::OWNER_PASSWORD,
-        ]);
+        ])->assignRole(DefaultRole::Owner);
     }
 }
