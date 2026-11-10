@@ -103,6 +103,15 @@ class RolesAndPermissionsTest extends TestCase
         }
     }
 
+    public function test_a_deactivated_user_can_do_nothing_even_as_owner(): void
+    {
+        $owner = User::factory()->inactive()->create()->assignRole(DefaultRole::Owner);
+        $cashier = User::factory()->inactive()->create()->assignRole(DefaultRole::Cashier);
+
+        $this->assertFalse($owner->can(Permission::ManageUsers->value));
+        $this->assertFalse($cashier->can(Permission::CreateSales->value));
+    }
+
     public function test_running_the_seeder_again_keeps_the_owners_changes_to_a_role(): void
     {
         $cashier = Role::findByName(DefaultRole::Cashier->value);

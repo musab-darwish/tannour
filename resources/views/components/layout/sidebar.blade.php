@@ -37,5 +37,12 @@
         <x-layout.nav-link :href="route('home')" :active="request()->routeIs('home')">
             الرئيسية
         </x-layout.nav-link>
+
+        {{-- A link only shows for users who may open the screen behind it. --}}
+        @can(\App\Enums\Permission::ManageUsers->value)
+            <x-layout.nav-link :href="route('users.index')" :active="request()->routeIs('users.*')">
+                المستخدمون
+            </x-layout.nav-link>
+        @endcan
     </nav>
 </aside>

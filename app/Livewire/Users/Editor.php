@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Livewire\Users;
+
+use App\Enums\DefaultRole;
+use App\Enums\Permission;
+use App\Livewire\Forms\UserForm;
+use App\Models\User;
+use App\Services\UserService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Component;
+use Spatie\Permission\Models\Role;
+
+/**
+ * One screen for both creating a user and editing an existing one.
+ */
+class Editor extends Component
+{
+    public UserForm $form;
+
+    public function mount(?User $user = null): void
+    {
+        Gate::authorize(Permission::ManageUsers->value);
+
+        if ($user?->exists) {
+            $this->form->setUser($user);
+        }
+    }
+
+    public function save(UserService $users): void
+    {
+        // Checked again here: every Livewire action is a new request from the browser.
+        Gate::authorize(Permission::ManageUsers->value);
+
+        $isNew = $this->form->user === null;
+
+        $user = $this->form->save($users, auth()->user());
+
+        session()->flash('status', $isNew
+            ? "أُضيف المستخدم {$user->name}."
+            : "حُفظت بيانات {$user->name}.");
+
+        $this->redirectRoute('users.index');
+    }
+
+    public function render(): View
+    {
+        return view('livewire.users.editor', [
+            'roleOptions' => Role::query()
+                ->orderBy('id')
+                ->pluck('name')
+                ->mapWithKeys(fn (string $name): array => [$name => DefaultRole::labelFor($name)])
+                ->all(),
+        ])->title($this->form->user ? 'تعديل مستخدم' : 'مستخدم جديد');
+    }
+}

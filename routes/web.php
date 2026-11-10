@@ -1,17 +1,26 @@
 <?php
 
+use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Livewire\Auth\Login;
 use App\Livewire\Home;
+use App\Livewire\Users;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
     Route::livewire('/login', Login::class)->name('login');
 });
 
-// Everything else requires a signed-in user.
-Route::middleware('auth')->group(function (): void {
+// Everything else requires a signed-in, still-active user.
+Route::middleware(['auth', EnsureUserIsActive::class])->group(function (): void {
     Route::livewire('/', Home::class)->name('home');
 
     Route::post('/logout', LogoutController::class)->name('logout');
+
+    Route::middleware('can:'.Permission::ManageUsers->value)->group(function (): void {
+        Route::livewire('/users', Users\Index::class)->name('users.index');
+        Route::livewire('/users/create', Users\Editor::class)->name('users.create');
+        Route::livewire('/users/{user}/edit', Users\Editor::class)->name('users.edit');
+    });
 });

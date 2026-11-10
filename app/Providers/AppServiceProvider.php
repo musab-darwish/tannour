@@ -3,9 +3,11 @@
 namespace App\Providers;
 
 use App\Enums\DefaultRole;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,9 +24,33 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // The bakery owner may do everything, always — including permissions
-        // added in the future. Returning null for everyone else lets the
-        // normal permission check decide.
-        Gate::before(fn (User $user): ?bool => $user->hasRole(DefaultRole::Owner) ? true : null);
+        // The one place that answers "may this user do X?". It runs before
+        // every `can()` / `@can` / `Gate::authorize()` check, in this order.
+        // (Spatie's own gate hook is switched off in config/permission.php so
+        // that nothing can answer before the first rule.)
+        Gate::before(function (User $user, string $ability): ?bool {
+            // 1. A deactivated account may do nothing, whatever its roles.
+            if (! $user->is_active) {
+                return false;
+            }
+
+            // 2. The bakery owner may do everything, always — including
+            //    permissions added in the future.
+            if ($user->hasRole(DefaultRole::Owner)) {
+                return true;
+            }
+
+            // 3. Everyone else: allowed if a role or a direct grant gives the
+            //    permission. Null (not false) leaves abilities that are not
+            //    permissions, such as policies, to Laravel.
+            return $user->checkPermissionTo($ability) ?: null;
+        });
+
+        // Livewire actions go to its own update route, not the page's route.
+        // Tell Livewire to re-run this check on those requests too, so a user
+        // deactivated while a page is open cannot keep using that page.
+        Livewire::addPersistentMiddleware([
+            EnsureUserIsActive::class,
+        ]);
     }
 }

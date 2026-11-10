@@ -14,6 +14,15 @@ enum DefaultRole: string
     case Monitor = 'monitor';
     case ProductionManager = 'production-manager';
 
+    /**
+     * Display name for any role: the Arabic label of a default role, or the
+     * name itself for a role the owner created.
+     */
+    public static function labelFor(string $roleName): string
+    {
+        return self::tryFrom($roleName)?->label() ?? $roleName;
+    }
+
     public function label(): string
     {
         return match ($this) {
