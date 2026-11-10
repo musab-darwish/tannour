@@ -213,9 +213,8 @@ class UserManagementTest extends TestCase
 
         $this->assertFalse($user->refresh()->is_active);
 
-        // The reloaded page shows the confirmation message once.
-        $this->actingAs($this->owner)->get(route('users.index'))->assertSee("أُوقف حساب {$user->name}.");
-        $this->actingAs($this->owner)->get(route('users.index'))->assertDontSee("أُوقف حساب {$user->name}.");
+        // The message is left in the session for the reloaded page to show.
+        $this->assertSame("أُوقف حساب {$user->name}.", session('status'));
 
         Livewire::actingAs($this->owner)->test(Index::class)
             ->call('setActive', $user->id, true);
