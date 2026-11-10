@@ -5,6 +5,7 @@ namespace Tests\Feature\Auth;
 use App\Livewire\Auth\Login;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -116,6 +117,34 @@ class LoginTest extends TestCase
         $form->set('password', 'password')
             ->call('login')
             ->assertHasErrors('phone')
+            ->assertSee('محاولات دخول كثيرة');
+
+        $this->assertGuest();
+    }
+
+    public function test_a_number_is_locked_everywhere_after_many_failures_from_different_devices(): void
+    {
+        User::factory()->create(['phone' => '0599123456']);
+
+        // 15 failures. Clearing the per-device counter each time stands in for
+        // an attacker who switches to a new address before every attempt.
+        for ($attempt = 1; $attempt <= 15; $attempt++) {
+            RateLimiter::clear('login:phone:0599123456|'.request()->ip());
+
+            Livewire::test(Login::class)
+                ->set('phone', '0599123456')
+                ->set('password', 'wrong-password')
+                ->call('login')
+                ->assertSee('رقم الجوال أو كلمة المرور غير صحيحة.');
+        }
+
+        // A device with a clean record is refused too, even with the right password.
+        RateLimiter::clear('login:phone:0599123456|'.request()->ip());
+
+        Livewire::test(Login::class)
+            ->set('phone', '0599123456')
+            ->set('password', 'password')
+            ->call('login')
             ->assertSee('محاولات دخول كثيرة');
 
         $this->assertGuest();

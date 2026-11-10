@@ -6,7 +6,6 @@ use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -17,10 +16,19 @@ use Livewire\Component;
 #[Title('تسجيل الدخول')]
 class Login extends Component
 {
-    /** Failed attempts allowed before the form is locked for a while. */
-    private const int MAX_ATTEMPTS = 5;
+    /**
+     * Two limits guard the password:
+     *  - per phone number and device: 5 failures lock that device for a minute;
+     *  - per phone number alone: 15 failures lock the number for 15 minutes,
+     *    so an attacker who keeps changing address still cannot keep guessing.
+     */
+    private const int MAX_ATTEMPTS_PER_DEVICE = 5;
 
-    private const int LOCKOUT_SECONDS = 60;
+    private const int DEVICE_LOCKOUT_SECONDS = 60;
+
+    private const int MAX_ATTEMPTS_PER_PHONE = 15;
+
+    private const int PHONE_LOCKOUT_SECONDS = 900;
 
     #[Validate('required|string')]
     public string $phone = '';
@@ -43,7 +51,8 @@ class Login extends Component
         ];
 
         if (! Auth::attempt($credentials)) {
-            RateLimiter::hit($this->throttleKey(), self::LOCKOUT_SECONDS);
+            RateLimiter::hit($this->deviceKey(), self::DEVICE_LOCKOUT_SECONDS);
+            RateLimiter::hit($this->phoneKey(), self::PHONE_LOCKOUT_SECONDS);
 
             $this->reset('password');
 
@@ -53,7 +62,9 @@ class Login extends Component
             ]);
         }
 
-        RateLimiter::clear($this->throttleKey());
+        // Only the device counter is cleared: a correct sign-in from one device
+        // must not reset an attack on the same number from elsewhere.
+        RateLimiter::clear($this->deviceKey());
 
         // A fresh session id after login prevents session fixation.
         session()->regenerate();
@@ -68,22 +79,30 @@ class Login extends Component
 
     private function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), self::MAX_ATTEMPTS)) {
+        $lockedKey = match (true) {
+            RateLimiter::tooManyAttempts($this->phoneKey(), self::MAX_ATTEMPTS_PER_PHONE) => $this->phoneKey(),
+            RateLimiter::tooManyAttempts($this->deviceKey(), self::MAX_ATTEMPTS_PER_DEVICE) => $this->deviceKey(),
+            default => null,
+        };
+
+        if ($lockedKey === null) {
             return;
         }
 
         throw ValidationException::withMessages([
             'phone' => __('auth.throttle', [
-                'seconds' => RateLimiter::availableIn($this->throttleKey()),
+                'seconds' => RateLimiter::availableIn($lockedKey),
             ]),
         ]);
     }
 
-    /**
-     * Attempts are counted per phone number and per device address.
-     */
-    private function throttleKey(): string
+    private function phoneKey(): string
     {
-        return Str::transliterate(User::normalizePhone($this->phone).'|'.request()->ip());
+        return 'login:phone:'.User::normalizePhone($this->phone);
+    }
+
+    private function deviceKey(): string
+    {
+        return $this->phoneKey().'|'.request()->ip();
     }
 }

@@ -21,6 +21,10 @@ return [
         'numeric' => 'حقل :attribute يجب ألا يقل عن :min.',
         'string' => 'حقل :attribute يجب ألا يقل عن :min أحرف.',
     ],
+    'password' => [
+        'letters' => ':attribute يجب أن تحتوي حرفاً واحداً على الأقل.',
+        'numbers' => ':attribute يجب أن تحتوي رقماً واحداً على الأقل.',
+    ],
     'required' => 'حقل :attribute مطلوب.',
     'string' => 'حقل :attribute يجب أن يكون نصاً.',
     'unique' => ':attribute مستخدم من قبل.',

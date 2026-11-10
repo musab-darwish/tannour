@@ -54,7 +54,7 @@ class UserForm extends Form
             ],
             'password' => [
                 $this->user ? 'nullable' : 'required',
-                Password::min(8),
+                Password::defaults(),
             ],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', Rule::exists('roles', 'name')],

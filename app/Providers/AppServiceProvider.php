@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
@@ -24,6 +25,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The password policy for every screen that sets a password.
+        Password::defaults(fn (): Password => Password::min(8)->letters()->numbers());
+
         // The one place that answers "may this user do X?". It runs before
         // every `can()` / `@can` / `Gate::authorize()` check, in this order.
         // (Spatie's own gate hook is switched off in config/permission.php so

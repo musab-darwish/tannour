@@ -66,7 +66,7 @@ class UserManagementTest extends TestCase
             ->test(Editor::class)
             ->set('form.name', 'سامي الكاشير')
             ->set('form.phone', '059-912 3456')
-            ->set('form.password', 'secret-pass')
+            ->set('form.password', 'secret-pass1')
             ->set('form.roles', [DefaultRole::Cashier->value, DefaultRole::Accountant->value])
             ->set('form.max_discount_percent', '5.50')
             ->call('save')
@@ -78,7 +78,7 @@ class UserManagementTest extends TestCase
         $this->assertSame('سامي الكاشير', $user->name);
         $this->assertSame('5.50', $user->max_discount_percent);
         $this->assertTrue($user->is_active);
-        $this->assertTrue(Hash::check('secret-pass', $user->password));
+        $this->assertTrue(Hash::check('secret-pass1', $user->password));
         $this->assertTrue($user->can(Permission::CreateSales->value));
         $this->assertTrue($user->can(Permission::ManagePayroll->value));
     }
@@ -113,7 +113,7 @@ class UserManagementTest extends TestCase
             ->test(Editor::class)
             ->set('form.name', 'سامي')
             ->set('form.phone', '0599123456')
-            ->set('form.password', 'secret-pass')
+            ->set('form.password', 'secret-pass1')
             ->set('form.roles', ['super-admin'])
             ->call('save')
             ->assertHasErrors('form.roles.0');
@@ -147,11 +147,11 @@ class UserManagementTest extends TestCase
 
         Livewire::actingAs($this->owner)
             ->test(Editor::class, ['user' => $user])
-            ->set('form.password', 'brand-new-pass')
+            ->set('form.password', 'brand-new-pass2')
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertTrue(Hash::check('brand-new-pass', $user->refresh()->password));
+        $this->assertTrue(Hash::check('brand-new-pass2', $user->refresh()->password));
     }
 
     public function test_editing_keeps_the_users_own_phone_valid(): void
