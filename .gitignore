@@ -25,3 +25,8 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Thmanyah font files: the license forbids redistributing them, so they are
+# never committed. See resources/fonts/thmanyah-sans/README.md.
+/resources/fonts/thmanyah-sans/*
+!/resources/fonts/thmanyah-sans/README.md

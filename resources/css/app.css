@@ -52,8 +52,9 @@
  * `inline` makes Tailwind use the referenced variable directly.
  */
 @theme inline {
-    --font-sans: var(--font-ui);
-    --font-display: var(--font-heading);
+    /* The second value is used when the brand font files are not installed. */
+    --font-sans: var(--font-ui, 'Noto Sans', Arial, sans-serif);
+    --font-display: var(--font-heading, 'Noto Sans', Arial, sans-serif);
 }
 
 @layer base {
