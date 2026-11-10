@@ -29,6 +29,9 @@ class Index extends Component
         session()->flash('status', $active
             ? "فُعّل حساب {$user->name}."
             : "أُوقف حساب {$user->name}.");
+
+        // Reload the page so the layout shows the message.
+        $this->redirectRoute('users.index');
     }
 
     public function render(): View

@@ -28,6 +28,9 @@ class Index extends Component
         $roles->delete($role);
 
         session()->flash('status', "حُذف دور {$role->name}.");
+
+        // Reload the page so the layout shows the message.
+        $this->redirectRoute('roles.index');
     }
 
     public function render(RoleService $roles): View

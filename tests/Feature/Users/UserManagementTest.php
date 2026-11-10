@@ -208,9 +208,14 @@ class UserManagementTest extends TestCase
 
         Livewire::actingAs($this->owner)->test(Index::class)
             ->call('setActive', $user->id, false)
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertRedirect(route('users.index'));
 
         $this->assertFalse($user->refresh()->is_active);
+
+        // The reloaded page shows the confirmation message once.
+        $this->actingAs($this->owner)->get(route('users.index'))->assertSee("أُوقف حساب {$user->name}.");
+        $this->actingAs($this->owner)->get(route('users.index'))->assertDontSee("أُوقف حساب {$user->name}.");
 
         Livewire::actingAs($this->owner)->test(Index::class)
             ->call('setActive', $user->id, true);
