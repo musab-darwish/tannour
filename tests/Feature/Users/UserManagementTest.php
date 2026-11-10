@@ -121,7 +121,7 @@ class UserManagementTest extends TestCase
                 ->set('form.password', 'secret-pass1')
                 ->set('form.roles', [DefaultRole::Cashier->value])
                 ->call('save')
-                ->assertHasErrors(['form.username' => 'regex']);
+                ->assertHasErrors('form.username');
         }
 
         $this->assertSame(1, User::count());

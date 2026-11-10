@@ -29,10 +29,21 @@ class UserFactory extends Factory
             'username' => fake()->unique()->numerify('user####'),
             'phone' => fake()->numerify('059#######'),
             'password' => static::$password ??= Hash::make('password'),
+            'must_change_password' => false,
             'max_discount_percent' => null,
             'is_active' => true,
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * Indicate that the user still has a password chosen by someone else.
+     */
+    public function mustChangePassword(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'must_change_password' => true,
+        ]);
     }
 
     /**

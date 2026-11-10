@@ -9,7 +9,10 @@ return [
 
     'array' => 'حقل :attribute غير صالح.',
     'boolean' => 'حقل :attribute غير صالح.',
+    'confirmed' => 'تأكيد :attribute غير مطابق.',
+    'current_password' => 'كلمة المرور الحالية غير صحيحة.',
     'decimal' => 'حقل :attribute يجب أن يكون رقماً بخانتين عشريتين على الأكثر.',
+    'different' => ':attribute يجب أن تختلف عن الحالية.',
     'digits_between' => 'حقل :attribute يجب أن يكون من :min إلى :max رقماً.',
     'enum' => 'القيمة المختارة في :attribute غير صالحة.',
     'exists' => 'القيمة المختارة في :attribute غير موجودة.',
@@ -38,6 +41,7 @@ return [
         'username' => 'اسم المستخدم',
         'phone' => 'رقم الجوال',
         'password' => 'كلمة المرور',
+        'current_password' => 'كلمة المرور الحالية',
         'roles' => 'الأدوار',
         'permissions' => 'الصلاحيات',
         'max_discount_percent' => 'أقصى خصم',

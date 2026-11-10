@@ -19,6 +19,8 @@ return new class extends Migration
             // Contact detail only — never used to sign in.
             $table->string('phone', 20)->nullable();
             $table->string('password');
+            // True while the password was set by someone else: the user must replace it before doing anything.
+            $table->boolean('must_change_password')->default(false);
             // Highest discount this user may give, as a percentage of the invoice. The owner has no limit.
             $table->decimal('max_discount_percent', 5, 2)->nullable();
             // Deactivated users keep their history but can no longer sign in.

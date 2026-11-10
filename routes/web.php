@@ -2,7 +2,9 @@
 
 use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
+use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Home;
 use App\Livewire\Roles;
@@ -14,20 +16,25 @@ Route::middleware('guest')->group(function (): void {
 });
 
 // Everything else requires a signed-in, still-active user.
-Route::middleware(['auth', EnsureUserIsActive::class])->group(function (): void {
-    Route::livewire('/', Home::class)->name('home');
-
+// `auth.session` ends a session as soon as its user's password changes.
+Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(function (): void {
     Route::post('/logout', LogoutController::class)->name('logout');
+    Route::livewire('/password', ChangePassword::class)->name('password.edit');
 
-    Route::middleware('can:'.Permission::ManageUsers->value)->group(function (): void {
-        Route::livewire('/users', Users\Index::class)->name('users.index');
-        Route::livewire('/users/create', Users\Editor::class)->name('users.create');
-        Route::livewire('/users/{user}/edit', Users\Editor::class)->name('users.edit');
-    });
+    // A user holding a temporary password can reach only the two routes above.
+    Route::middleware(EnsurePasswordIsChanged::class)->group(function (): void {
+        Route::livewire('/', Home::class)->name('home');
 
-    Route::middleware('can:'.Permission::ManageRoles->value)->group(function (): void {
-        Route::livewire('/roles', Roles\Index::class)->name('roles.index');
-        Route::livewire('/roles/create', Roles\Editor::class)->name('roles.create');
-        Route::livewire('/roles/{role}/edit', Roles\Editor::class)->name('roles.edit');
+        Route::middleware('can:'.Permission::ManageUsers->value)->group(function (): void {
+            Route::livewire('/users', Users\Index::class)->name('users.index');
+            Route::livewire('/users/create', Users\Editor::class)->name('users.create');
+            Route::livewire('/users/{user}/edit', Users\Editor::class)->name('users.edit');
+        });
+
+        Route::middleware('can:'.Permission::ManageRoles->value)->group(function (): void {
+            Route::livewire('/roles', Roles\Index::class)->name('roles.index');
+            Route::livewire('/roles/create', Roles\Editor::class)->name('roles.create');
+            Route::livewire('/roles/{role}/edit', Roles\Editor::class)->name('roles.edit');
+        });
     });
 });

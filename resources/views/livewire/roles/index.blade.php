@@ -10,10 +10,6 @@
         </a>
     </div>
 
-    @if (session('status'))
-        <p role="status" class="rounded-md bg-success-soft px-4 py-3 font-medium text-success-ink">{{ session('status') }}</p>
-    @endif
-
     @error('role')
         <p role="alert" class="rounded-md bg-danger-soft px-4 py-3 font-medium text-danger-ink">{{ $message }}</p>
     @enderror

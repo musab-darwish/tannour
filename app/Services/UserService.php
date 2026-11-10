@@ -31,7 +31,8 @@ class UserService
         return DB::transaction(function () use ($attributes, $roles, $permissions, $actor): User {
             $this->authorizeChange(null, $roles, $permissions, $actor);
 
-            $user = User::create($attributes);
+            // The creator knows this password, so it is only good for the first sign-in.
+            $user = User::create([...$attributes, 'must_change_password' => true]);
             $user->syncRoles($roles);
             $user->syncPermissions($this->sensitiveOnly($permissions));
 
@@ -54,6 +55,11 @@ class UserService
             $this->ensureNotDeactivatingSelf($user, $actor, $willBeActive);
             $this->ensureAnOwnerRemains($user, $willBeActive && $willBeOwner);
 
+            // A password reset by someone else is temporary: its owner must replace it.
+            if (isset($attributes['password']) && ! $user->is($actor)) {
+                $attributes['must_change_password'] = true;
+            }
+
             $user->update($attributes);
             $user->syncRoles($roles);
 
@@ -63,6 +69,17 @@ class UserService
 
             return $user;
         });
+    }
+
+    /**
+     * The user replaces their own password. From here on only they know it.
+     */
+    public function changeOwnPassword(User $user, string $newPassword): void
+    {
+        $user->update([
+            'password' => $newPassword,
+            'must_change_password' => false,
+        ]);
     }
 
     public function setActive(User $user, bool $active, User $actor): User

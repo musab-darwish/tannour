@@ -4,6 +4,7 @@ namespace App\Livewire\Forms;
 
 use App\Enums\Permission;
 use App\Models\User;
+use App\Rules\Username;
 use App\Services\UserService;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -68,8 +69,7 @@ class UserForm extends Form
             'name' => ['required', 'string', 'max:100'],
             'username' => [
                 'required',
-                // Latin letters, digits, dot, dash, underscore: easy to type on any keyboard.
-                'regex:/^[a-z0-9][a-z0-9._-]{2,29}$/',
+                new Username,
                 Rule::unique('users', 'username')->ignore($this->user),
             ],
             'phone' => ['nullable', 'digits_between:9,15'],

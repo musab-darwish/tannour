@@ -26,6 +26,12 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(RolesAndPermissionsSeeder::class);
 
+        // The demo owner has a publicly known password. On a real server the
+        // first owner is created with `php artisan app:create-owner` instead.
+        if (app()->isProduction()) {
+            return;
+        }
+
         User::factory()->create([
             'name' => 'صاحب المخبز',
             'username' => self::OWNER_USERNAME,

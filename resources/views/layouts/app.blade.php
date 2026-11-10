@@ -34,7 +34,12 @@
 
                     @auth
                         <div class="ms-auto flex shrink-0 items-center gap-3 border-line sm:ms-0 sm:border-s sm:ps-4">
-                            <span class="hidden font-medium sm:inline" data-test="current-user">{{ auth()->user()->name }}</span>
+                            <a
+                                href="{{ route('password.edit') }}"
+                                class="hidden rounded-sm font-medium underline-offset-4 hover:underline sm:inline"
+                                title="تغيير كلمة المرور"
+                                data-test="current-user"
+                            >{{ auth()->user()->name }}</a>
 
                             {{-- Signing out changes state, so it is a POST with a CSRF token, never a link. --}}
                             <form method="POST" action="{{ route('logout') }}">
@@ -46,6 +51,13 @@
                 </header>
 
                 <main class="flex-1 p-4 lg:p-8">
+                    {{-- One-time success message left by the previous action. --}}
+                    @if (session('status'))
+                        <p role="status" class="mx-auto mb-5 max-w-5xl rounded-md bg-success-soft px-4 py-3 font-medium text-success-ink">
+                            {{ session('status') }}
+                        </p>
+                    @endif
+
                     {{ $slot }}
                 </main>
             </div>

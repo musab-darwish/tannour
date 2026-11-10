@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'username', 'phone', 'password', 'max_discount_percent', 'is_active'])]
+#[Fillable(['name', 'username', 'phone', 'password', 'must_change_password', 'max_discount_percent', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -44,6 +44,7 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
             'max_discount_percent' => 'decimal:2',
             'is_active' => 'boolean',
         ];

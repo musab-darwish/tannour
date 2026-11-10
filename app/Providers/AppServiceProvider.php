@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Enums\DefaultRole;
+use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\User;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -52,9 +54,12 @@ class AppServiceProvider extends ServiceProvider
 
         // Livewire actions go to its own update route, not the page's route.
         // Tell Livewire to re-run this check on those requests too, so a user
-        // deactivated while a page is open cannot keep using that page.
+        // who was deactivated, or whose password was changed, while a page is
+        // open cannot keep using that page.
         Livewire::addPersistentMiddleware([
+            AuthenticateSession::class,
             EnsureUserIsActive::class,
+            EnsurePasswordIsChanged::class,
         ]);
     }
 }
