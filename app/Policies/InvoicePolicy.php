@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\InvoiceType;
 use App\Enums\Permission;
 use App\Models\Invoice;
 use App\Models\User;
@@ -40,10 +41,15 @@ class InvoicePolicy
         return ! $invoice->isCancelled() && $user->can(Permission::CancelInvoices->value);
     }
 
-    /** Print (or reprint) it. */
+    /**
+     * Print (or reprint) it. A flour-service invoice is also the deposit's
+     * receipt, so whoever works the flour service may print it again for a
+     * customer who lost theirs.
+     */
     public function print(User $user, Invoice $invoice): bool
     {
-        return $this->view($user, $invoice);
+        return $this->view($user, $invoice)
+            || ($invoice->type === InvoiceType::FlourService && $user->can(Permission::ManageFlourDeposits->value));
     }
 
     private function isOwn(User $user, Invoice $invoice): bool

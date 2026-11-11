@@ -331,14 +331,15 @@ class FlourService
                     ]);
                 }
 
+                $remaining = bcsub($deposit->bread_kg_remaining, $breadKg, 3);
+
                 $withdrawal = FlourWithdrawal::create([
                     'flour_deposit_id' => $deposit->id,
                     'bread_kg' => $breadKg,
+                    'remaining_after' => $remaining,
                     'user_id' => $by->id,
                     'request_token' => $requestToken,
                 ]);
-
-                $remaining = bcsub($deposit->bread_kg_remaining, $breadKg, 3);
                 $finished = bccomp($remaining, '0', 3) === 0;
 
                 $deposit->update([

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use LogicException;
 
@@ -108,6 +109,16 @@ class Invoice extends Model
     public function payments(): BelongsToMany
     {
         return $this->belongsToMany(Payment::class, 'payment_allocations')->withPivot('amount')->withTimestamps();
+    }
+
+    /**
+     * The flour deposit whose fee this invoice is, for a flour-service invoice.
+     *
+     * @return HasOne<FlourDeposit, $this>
+     */
+    public function flourDeposit(): HasOne
+    {
+        return $this->hasOne(FlourDeposit::class);
     }
 
     /**

@@ -29,7 +29,7 @@ class InvoicePrintController extends Controller
 
         return response()
             ->view('invoices.print', [
-                'invoice' => $invoice->load(['items', 'issuedBy', 'payments.transferMethod']),
+                'invoice' => $invoice->load(['items', 'issuedBy', 'customer', 'flourDeposit', 'payments.transferMethod']),
                 'copyNumber' => $copyNumber,
                 'hasLogo' => $settings->get(SettingKey::BakeryLogo) !== '',
             ])

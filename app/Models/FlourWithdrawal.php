@@ -13,8 +13,9 @@ use LogicException;
  * never changed or deleted.
  *
  * @property string $bread_kg
+ * @property ?string $remaining_after the balance right after it
  */
-#[Fillable(['flour_deposit_id', 'bread_kg', 'user_id', 'request_token'])]
+#[Fillable(['flour_deposit_id', 'bread_kg', 'remaining_after', 'user_id', 'request_token'])]
 class FlourWithdrawal extends Model
 {
     protected static function booted(): void
@@ -30,6 +31,7 @@ class FlourWithdrawal extends Model
     {
         return [
             'bread_kg' => 'decimal:3',
+            'remaining_after' => 'decimal:3',
         ];
     }
 

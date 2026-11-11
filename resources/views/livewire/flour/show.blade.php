@@ -1,6 +1,10 @@
 @php($trim = fn (?string $kg): string => \App\Support\Numbers::trimDecimal((string) $kg))
 
-<div class="mx-auto flex max-w-2xl flex-col gap-5">
+<div
+    class="mx-auto flex max-w-2xl flex-col gap-5"
+    x-data
+    x-on:print-document.window="$refs.printer.src = $event.detail.url + '?at=' + Date.now()"
+>
     <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-2xl font-bold tabular-nums">إيصال {{ $deposit->receipt_number }}</h2>
@@ -51,9 +55,19 @@
                     <p class="text-sm text-ink-muted">
                         الأجرة <x-money :amount="$deposit->fee_total" />
                         @if ($deposit->invoice)
-                            — <a href="{{ route('invoices.show', $deposit->invoice) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">فاتورة {{ $deposit->invoice->number }}</a>
+                            — فاتورة {{ $deposit->invoice->number }}
                         @endif
                     </p>
+                    @if ($deposit->invoice)
+                        <x-button
+                            variant="ghost"
+                            size="sm"
+                            class="mt-1 -ms-3"
+                            x-on:click="$dispatch('print-document', { url: '{{ route('invoices.print', $deposit->invoice) }}' })"
+                        >
+                            طباعة الإيصال (نسخة)
+                        </x-button>
+                    @endif
                 </div>
             </div>
         @endif
@@ -214,6 +228,13 @@
                             </span>
                             <span class="flex items-center gap-3 text-sm text-ink-muted">
                                 <span>{{ $withdrawal->user->name }}، <span class="tabular-nums">{{ $withdrawal->created_at->translatedFormat('j F، H:i') }}</span></span>
+                                <x-button
+                                    variant="ghost"
+                                    size="sm"
+                                    x-on:click="$dispatch('print-document', { url: '{{ route('flour.withdrawals.print', $withdrawal) }}' })"
+                                >
+                                    طباعة
+                                </x-button>
                                 @if ($canCorrect && ! $withdrawal->reversal && $correctingId !== $withdrawal->id)
                                     <x-button variant="ghost" size="sm" wire:click="startCorrecting({{ $withdrawal->id }})">تصحيح</x-button>
                                 @endif
@@ -249,4 +270,7 @@
     <div class="flex">
         <x-button-link :href="route('flour.index')" variant="secondary" class="max-sm:w-full">رجوع إلى خدمة الطحين</x-button-link>
     </div>
+
+    {{-- Prints out of sight: the page inside prints itself once loaded. --}}
+    <iframe x-ref="printer" title="طباعة" tabindex="-1" aria-hidden="true" class="pointer-events-none fixed start-0 top-0 size-0 border-0 opacity-0"></iframe>
 </div>

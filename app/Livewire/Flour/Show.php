@@ -129,6 +129,9 @@ class Show extends Component
         }
 
         $this->toast('دُفعت الأجرة '.Money::display($deposit->fee_total).'، ورصيد الخبز '.Numbers::trimDecimal($deposit->bread_kg_remaining).' كغ.');
+
+        // The fee's invoice is also the customer's flour receipt: print it.
+        $this->dispatch('print-document', url: route('invoices.print', $deposit->invoice_id));
     }
 
     /** The whole balance, in one tap. */
@@ -195,6 +198,8 @@ class Show extends Component
         $this->toast($deposit->isActive()
             ? 'سُلّم '.Numbers::trimDecimal($withdrawal->bread_kg).' كغ. الرصيد المتبقي '.Numbers::trimDecimal($deposit->bread_kg_remaining).' كغ.'
             : 'سُلّم '.Numbers::trimDecimal($withdrawal->bread_kg).' كغ، وانتهى الرصيد. أُغلق الإيصال.');
+
+        $this->dispatch('print-document', url: route('flour.withdrawals.print', $withdrawal));
     }
 
     public function startCorrecting(int $withdrawalId): void

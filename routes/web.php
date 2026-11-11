@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\BakeryLogoController;
+use App\Http\Controllers\FlourWithdrawalPrintController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -92,6 +93,9 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
         Route::livewire('/flour/deposits/{deposit}', Flour\Show::class)
             ->can('view', 'deposit')
             ->name('flour.show');
+
+        // Authorized by FlourDepositPolicy::view inside the controller.
+        Route::get('/flour/withdrawals/{withdrawal}/print', FlourWithdrawalPrintController::class)->name('flour.withdrawals.print');
 
         Route::livewire('/invoices', Invoices\Index::class)
             ->can('viewAny', Invoice::class)
