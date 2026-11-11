@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\ActivityDescription;
 use App\Enums\InvoiceItemKind;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
@@ -18,7 +17,6 @@ use App\Models\Product;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
-use App\Support\ActivityLog;
 use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -109,7 +107,11 @@ class SaleService
                         'total' => $lineTotal,
                     ]);
 
-                    $payment = $this->payments->receive(
+                    // An ordinary sale is not written to the activity log: the
+                    // invoice itself is the record (who, when, what, how paid),
+                    // never changed, and searchable in the invoices list. The log
+                    // keeps the exceptions: cancellations, discounts, copies.
+                    $this->payments->receive(
                         receiver: $cashier,
                         amount: $total,
                         method: $method,
@@ -119,20 +121,7 @@ class SaleService
                         logged: false,
                     );
 
-                    $invoice->refresh();
-
-                    ActivityLog::record(ActivityDescription::InvoiceIssued, $invoice, [
-                        'attributes' => [
-                            'number' => (string) $invoice->number,
-                            'quantity' => $quantity,
-                            'total' => $invoice->total,
-                            'method' => $method->value,
-                            'transfer_method' => $transferMethod?->name,
-                            'reference' => $payment->reference,
-                        ],
-                    ], causer: $cashier);
-
-                    return $invoice;
+                    return $invoice->refresh();
                 },
             ));
         } catch (UniqueConstraintViolationException $exception) {

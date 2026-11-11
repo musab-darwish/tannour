@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
@@ -19,7 +18,6 @@ use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\SaleService;
 use App\Services\SettingsService;
-use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -262,20 +260,11 @@ class SaleTest extends TestCase
 
     // ---- Activity log -------------------------------------------------------------------------------
 
-    public function test_a_sale_is_one_readable_entry_in_the_activity_log(): void
+    public function test_an_ordinary_sale_stays_out_of_the_activity_log(): void
     {
-        $invoice = $this->sell('1.5', PaymentMethod::Transfer, 'tx-77');
+        // The invoice itself is the record; the log keeps the exceptions.
+        $this->sell('1.5', PaymentMethod::Transfer, 'tx-77');
 
-        $this->assertSame(0, Activity::where('description', ActivityDescription::PaymentReceived->value)->count());
-
-        $activity = Activity::where('description', ActivityDescription::InvoiceIssued->value)->sole();
-        $entry = new ActivityEntry($activity);
-        $rows = collect($entry->changes())->keyBy('label');
-
-        $this->assertTrue($activity->causer->is($this->cashier));
-        $this->assertSame("فاتورة {$invoice->number}", $entry->subjectName());
-        $this->assertSame('1.5 كغ', $rows['الوزن']['new']);
-        $this->assertSame('9.80 ₪', $rows['الإجمالي']['new']);
-        $this->assertSame('TX77', $rows['رقم الحوالة']['new']);
+        $this->assertSame(0, Activity::query()->where('log_name', 'sales')->count());
     }
 }

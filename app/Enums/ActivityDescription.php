@@ -32,6 +32,7 @@ enum ActivityDescription: string
     case ShiftOpened = 'shift.opened';
     case ShiftClosed = 'shift.closed';
 
+    /** No longer recorded (ordinary sales live in the invoices list); kept so older entries still read well. */
     case InvoiceIssued = 'invoice.issued';
     case InvoiceReprinted = 'invoice.reprinted';
     case PaymentReceived = 'payment.received';
