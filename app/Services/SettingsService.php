@@ -35,6 +35,23 @@ class SettingsService
     }
 
     /**
+     * The bakery's details as printed on an invoice, kept with it so a
+     * reprint years later shows what the customer got.
+     *
+     * @return array{bakery_name: string, bakery_address: ?string, bakery_phone: ?string}
+     */
+    public function issuerSnapshot(): array
+    {
+        $optional = fn (SettingKey $key): ?string => $this->get($key) !== '' ? $this->get($key) : null;
+
+        return [
+            'bakery_name' => $this->get(SettingKey::BakeryName),
+            'bakery_address' => $optional(SettingKey::BakeryAddress),
+            'bakery_phone' => $optional(SettingKey::BakeryPhone),
+        ];
+    }
+
+    /**
      * The quick-weight buttons for the sale screen, smallest first.
      *
      * @return list<string>

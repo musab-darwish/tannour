@@ -1,0 +1,314 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ActivityDescription;
+use App\Enums\FlourDepositStatus;
+use App\Enums\FlourPricingMode;
+use App\Enums\InvoiceItemKind;
+use App\Enums\InvoiceStatus;
+use App\Enums\InvoiceType;
+use App\Enums\PaymentMethod;
+use App\Enums\Permission;
+use App\Enums\SequenceName;
+use App\Enums\SettingKey;
+use App\Enums\StockDirection;
+use App\Enums\StockMovementType;
+use App\Enums\Unit;
+use App\Models\Customer;
+use App\Models\FlourDeposit;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\Material;
+use App\Models\Price;
+use App\Models\Shift;
+use App\Models\TransferMethod;
+use App\Models\User;
+use App\Support\ActivityLog;
+use App\Support\Money;
+use App\Support\Numbers;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The flour service: a customer brings flour, the bakery bakes it, the
+ * customer takes the bread now or over several days. One flow for both:
+ *
+ *   receive (weighed, receipt number) → inspect (accept, or reject with a
+ *   reason) → pay (fee in full, up front).
+ *
+ * Paying is one operation: the invoice, the payment, the flour entering
+ * the store, and the bread balance opening. Flour that is not paid for
+ * never enters the store. The bread owed is the weight times the ratio of
+ * that day; a later change of the ratio does not touch it.
+ */
+class FlourService
+{
+    /** Heaviest single deposit accepted, as a guard against a slipped finger. */
+    public const string MAX_FLOUR_KG = '9999.999';
+
+    public const int MAX_BAGS = 999;
+
+    public function __construct(
+        private readonly SequenceService $sequences,
+        private readonly PaymentService $payments,
+        private readonly PriceService $prices,
+        private readonly StockService $stock,
+        private readonly SettingsService $settings,
+    ) {}
+
+    /**
+     * Weigh in a customer's flour. It gets its receipt number now and waits
+     * for inspection.
+     */
+    public function receive(User $by, Customer $customer, string $flourKg, FlourPricingMode $mode, ?int $bagsCount = null): FlourDeposit
+    {
+        Gate::forUser($by)->authorize(Permission::ManageFlourDeposits->value);
+
+        $this->ensureValidWeight($flourKg);
+
+        if ($mode === FlourPricingMode::PerBag && ($bagsCount === null || $bagsCount < 1 || $bagsCount > self::MAX_BAGS)) {
+            throw ValidationException::withMessages(['bags_count' => 'عدد الأكياس الكاملة من 1 حتى '.self::MAX_BAGS.'.']);
+        }
+
+        if (! $customer->is_active) {
+            throw ValidationException::withMessages(['customer' => "{$customer->name} مؤرشف. أعده إلى القائمة أولاً."]);
+        }
+
+        return DB::transaction(fn (): FlourDeposit => $this->sequences->issue(
+            SequenceName::FlourReceipts,
+            fn (int $number): FlourDeposit => FlourDeposit::create([
+                'receipt_number' => $number,
+                'customer_id' => $customer->id,
+                'status' => FlourDepositStatus::Pending,
+                'pricing_mode' => $mode,
+                'bags_count' => $mode === FlourPricingMode::PerBag ? $bagsCount : null,
+                'flour_kg' => $flourKg,
+                'received_at' => now(),
+                'received_by' => $by->id,
+            ]),
+        ));
+    }
+
+    /**
+     * The inspector's verdict: accepted, or rejected with the reason (damp,
+     * weevils, dirty...). Rejected flour goes back to the customer; it never
+     * enters the store, and nothing is paid.
+     */
+    public function inspect(FlourDeposit $deposit, User $inspector, bool $accepted, ?string $reason = null): FlourDeposit
+    {
+        Gate::forUser($inspector)->authorize(Permission::InspectFlour->value);
+
+        $reason = $reason !== null && trim($reason) !== '' ? trim($reason) : null;
+
+        if (! $accepted && ($reason === null || mb_strlen($reason) < 3 || mb_strlen($reason) > 300)) {
+            throw ValidationException::withMessages(['rejection_reason' => 'اكتب سبب الرفض (من 3 أحرف حتى 300): مسوس، رطب، غير نظيف...']);
+        }
+
+        return DB::transaction(function () use ($deposit, $inspector, $accepted, $reason): FlourDeposit {
+            $deposit = FlourDeposit::query()->lockForUpdate()->findOrFail($deposit->id);
+
+            if ($deposit->status !== FlourDepositStatus::Pending) {
+                throw ValidationException::withMessages(['rejection_reason' => "الإيصال {$deposit->receipt_number} فُحص من قبل."]);
+            }
+
+            $deposit->update([
+                'status' => $accepted ? FlourDepositStatus::Accepted : FlourDepositStatus::Rejected,
+                'inspected_at' => now(),
+                'inspected_by' => $inspector->id,
+                'rejection_reason' => $accepted ? null : $reason,
+            ]);
+
+            // A rejection is an exception worth seeing in the log; an acceptance is the usual path.
+            if (! $accepted) {
+                ActivityLog::record(ActivityDescription::FlourRejected, $deposit, [
+                    'attributes' => ['receipt' => (string) $deposit->receipt_number, 'flour_kg' => $deposit->flour_kg, 'note' => $reason],
+                ], causer: $inspector);
+            }
+
+            return $deposit;
+        });
+    }
+
+    /**
+     * Whether a by-the-bag deposit weighs more than its full bags would: the
+     * customer should then be charged by the kilo instead.
+     */
+    public function exceedsBags(string $flourKg, ?int $bagsCount): bool
+    {
+        if ($bagsCount === null || $bagsCount < 1) {
+            return false;
+        }
+
+        $bagsWeight = bcmul((string) $bagsCount, $this->settings->get(SettingKey::StandardBagWeightKg), 3);
+
+        return bccomp($flourKg, $bagsWeight, 3) > 0;
+    }
+
+    /**
+     * What the deposit costs now, and the bread it will open.
+     *
+     * @return array{price: Price, quantity: string, unit: Unit, subtotal: string, rounding: string, total: string, ratio: string, bread_kg: string}
+     */
+    public function quote(FlourDeposit $deposit): array
+    {
+        $mode = $deposit->pricing_mode;
+        $price = $this->prices->current($mode->priceType())
+            ?? throw ValidationException::withMessages(['price' => 'لم تُحدَّد '.$mode->priceType()->label().' بعد.']);
+
+        [$quantity, $unit] = $mode === FlourPricingMode::PerBag
+            ? [bcadd((string) $deposit->bags_count, '0', 3), Unit::Bag]
+            : [$deposit->flour_kg, Unit::Kilogram];
+
+        $subtotal = InvoiceItem::lineTotal($quantity, $price->value);
+        $total = Money::roundToStep($subtotal, $this->settings->get(SettingKey::RoundingStep));
+
+        if (bccomp($total, '0', 2) <= 0) {
+            throw ValidationException::withMessages(['flour_kg' => 'الكمية صغيرة جداً: الأجرة بعد التقريب صفر.']);
+        }
+
+        $ratio = $this->settings->get(SettingKey::FlourToBreadRatio);
+
+        return [
+            'price' => $price,
+            'quantity' => $quantity,
+            'unit' => $unit,
+            'subtotal' => $subtotal,
+            'rounding' => bcsub($total, $subtotal, 2),
+            'total' => $total,
+            'ratio' => $ratio,
+            // Rounded half up to the gram, like every weight.
+            'bread_kg' => bcround(bcmul($deposit->flour_kg, $ratio, 6), 3),
+        ];
+    }
+
+    /**
+     * Take the fee in full and open the customer's bread balance. The
+     * request token works as in a sale: the same request twice returns the
+     * deposit already paid instead of charging twice.
+     */
+    public function pay(
+        FlourDeposit $deposit,
+        User $cashier,
+        string $requestToken,
+        PaymentMethod $method,
+        ?TransferMethod $transferMethod = null,
+        ?string $reference = null,
+    ): FlourDeposit {
+        Gate::forUser($cashier)->authorize(Permission::ManageFlourDeposits->value);
+
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        $paidBefore = Invoice::query()->where('request_token', $requestToken)->first();
+
+        if ($paidBefore !== null) {
+            return $this->depositPaidBy($paidBefore, $deposit, $cashier);
+        }
+
+        try {
+            return DB::transaction(function () use ($deposit, $cashier, $requestToken, $method, $transferMethod, $reference): FlourDeposit {
+                $deposit = FlourDeposit::query()->with('customer')->lockForUpdate()->findOrFail($deposit->id);
+
+                if ($deposit->status !== FlourDepositStatus::Accepted) {
+                    throw ValidationException::withMessages([
+                        'deposit' => "الإيصال {$deposit->receipt_number} {$deposit->status->label()}، ولا يُدفع الآن.",
+                    ]);
+                }
+
+                $quote = $this->quote($deposit);
+
+                $invoice = $this->sequences->issue(SequenceName::Invoices, fn (int $number): Invoice => Invoice::create([
+                    'number' => $number,
+                    'type' => InvoiceType::FlourService,
+                    'status' => InvoiceStatus::Unpaid,
+                    'customer_id' => $deposit->customer_id,
+                    'shift_id' => Shift::query()->open()->where('user_id', $cashier->id)->lockForUpdate()->value('id'),
+                    'issued_at' => now(),
+                    'issued_by' => $cashier->id,
+                    'subtotal' => $quote['subtotal'],
+                    'discount' => '0.00',
+                    'rounding' => $quote['rounding'],
+                    'total' => $quote['total'],
+                    'paid' => '0.00',
+                    'issuer' => $this->settings->issuerSnapshot(),
+                    'request_token' => $requestToken,
+                ]));
+
+                $invoice->items()->create([
+                    'product_id' => null,
+                    'kind' => InvoiceItemKind::ServiceFee,
+                    'description' => $deposit->pricing_mode === FlourPricingMode::PerBag
+                        ? "أجرة خبز {$deposit->bags_count} كيس طحين (إيصال {$deposit->receipt_number})"
+                        : 'أجرة خبز '.Numbers::trimDecimal($deposit->flour_kg)." كغ طحين (إيصال {$deposit->receipt_number})",
+                    'quantity' => $quote['quantity'],
+                    'unit' => $quote['unit'],
+                    'unit_price' => $quote['price']->value,
+                    'total' => $quote['subtotal'],
+                ]);
+
+                $this->payments->receive(
+                    receiver: $cashier,
+                    amount: $quote['total'],
+                    method: $method,
+                    allocations: [$invoice->id => $quote['total']],
+                    transferMethod: $transferMethod,
+                    reference: $reference,
+                    customer: $deposit->customer,
+                    logged: false,
+                );
+
+                // Paid: the flour joins the store, and the bread is owed.
+                $this->stock->record(Material::flour(), StockDirection::In, $deposit->flour_kg, StockMovementType::FlourDeposit, $cashier, $deposit);
+
+                $deposit->update([
+                    'status' => FlourDepositStatus::Active,
+                    'invoice_id' => $invoice->id,
+                    'fee_total' => $quote['total'],
+                    'bread_ratio' => $quote['ratio'],
+                    'bread_kg_entitled' => $quote['bread_kg'],
+                    'bread_kg_remaining' => $quote['bread_kg'],
+                    'activated_at' => now(),
+                ]);
+
+                return $deposit;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            // The same request at the same moment: the first one paid.
+            $paidBefore = Invoice::query()->where('request_token', $requestToken)->first();
+
+            return $paidBefore !== null ? $this->depositPaidBy($paidBefore, $deposit, $cashier) : throw $exception;
+        }
+    }
+
+    /**
+     * The deposit an earlier request paid; a token is the cashier's own and
+     * belongs to this deposit only.
+     */
+    private function depositPaidBy(Invoice $invoice, FlourDeposit $deposit, User $cashier): FlourDeposit
+    {
+        $paid = FlourDeposit::query()->where('invoice_id', $invoice->id)->first();
+
+        if ($paid === null || $paid->id !== $deposit->id || $invoice->issued_by !== $cashier->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return $paid;
+    }
+
+    private function ensureValidWeight(string $flourKg): void
+    {
+        $valid = preg_match('/^\d{1,4}(\.\d{1,3})?$/', $flourKg) === 1
+            && bccomp($flourKg, '0', 3) > 0
+            && bccomp($flourKg, self::MAX_FLOUR_KG, 3) <= 0;
+
+        if (! $valid) {
+            throw ValidationException::withMessages([
+                'flour_kg' => 'وزن الطحين رقم أكبر من صفر وحتى '.self::MAX_FLOUR_KG.' كغ، بثلاث خانات عشرية على الأكثر.',
+            ]);
+        }
+    }
+}

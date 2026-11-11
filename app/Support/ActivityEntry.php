@@ -13,6 +13,7 @@ use App\Enums\PriceType;
 use App\Enums\SettingKey;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Price;
@@ -73,6 +74,8 @@ class ActivityEntry
         'discount_percent' => 'نسبة الخصم',
         'refund' => 'المبلغ المردود',
         'direction' => 'الحركة',
+        'receipt' => 'الإيصال',
+        'flour_kg' => 'وزن الطحين',
         'file' => 'الملف',
         'size' => 'الحجم',
         'error' => 'الخطأ',
@@ -137,6 +140,10 @@ class ActivityEntry
 
         if ($subject instanceof Price) {
             return $subject->title();
+        }
+
+        if ($subject instanceof FlourDeposit) {
+            return "إيصال طحين {$subject->receipt_number}";
         }
 
         if ($subject instanceof Invoice) {
@@ -292,7 +299,7 @@ class ActivityEntry
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund' => Money::display((string) $value),
             'discount_percent' => $value.'%',
             'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
-            'quantity' => Numbers::trimDecimal((string) $value).' كغ',
+            'quantity', 'flour_kg' => Numbers::trimDecimal((string) $value).' كغ',
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',

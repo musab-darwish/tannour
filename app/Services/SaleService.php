@@ -116,7 +116,7 @@ class SaleService
                         'rounding' => $rounding,
                         'total' => $total,
                         'paid' => '0.00',
-                        'issuer' => $this->issuer(),
+                        'issuer' => $this->settings->issuerSnapshot(),
                         'request_token' => $requestToken,
                     ]);
 
@@ -242,22 +242,6 @@ class SaleService
     {
         return $this->prices->current(PriceType::BreadPerKg, $product)
             ?? throw ValidationException::withMessages(['product' => "لم يُحدَّد سعر بيع {$product->name} بعد."]);
-    }
-
-    /**
-     * The bakery's details as printed on the invoice, kept with it.
-     *
-     * @return array{bakery_name: string, bakery_address: ?string, bakery_phone: ?string}
-     */
-    private function issuer(): array
-    {
-        $optional = fn (SettingKey $key): ?string => $this->settings->get($key) !== '' ? $this->settings->get($key) : null;
-
-        return [
-            'bakery_name' => $this->settings->get(SettingKey::BakeryName),
-            'bakery_address' => $optional(SettingKey::BakeryAddress),
-            'bakery_phone' => $optional(SettingKey::BakeryPhone),
-        ];
     }
 
     /**
