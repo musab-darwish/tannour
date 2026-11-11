@@ -133,6 +133,34 @@
             @endif
         </section>
 
+        {{-- A discount: only for those who may give one, folded away until needed. --}}
+        @if ($canDiscount)
+            <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-label="الخصم">
+                <label class="flex cursor-pointer items-center justify-between gap-3">
+                    <span class="text-lg font-bold">خصم</span>
+                    <input type="checkbox" wire:model.live="discounting" class="size-5 accent-crust">
+                </label>
+
+                @if ($discounting)
+                    <div class="grid animate-fade-in gap-4 sm:grid-cols-2" wire:key="discount-fields">
+                        <x-form.input
+                            name="discount"
+                            label="مبلغ الخصم (شيكل)"
+                            inputmode="decimal"
+                            autocomplete="off"
+                            placeholder="0.00"
+                            :hint="$discountError ?? ($maxDiscountPercent === null
+                                ? 'بلا حد.'
+                                : 'حدّك '.\App\Support\Numbers::trimDecimal($maxDiscountPercent).'%'.($maxDiscountAmount !== null ? '، أي '.\App\Support\Money::display($maxDiscountAmount).' لهذه الفاتورة.' : ' من الفاتورة.'))"
+                            live
+                            ltr
+                        />
+                        <x-form.input name="discountReason" label="السبب" autocomplete="off" placeholder="مثلاً: زبون دائم" />
+                    </div>
+                @endif
+            </section>
+        @endif
+
         {{--
             The cashier's own latest invoices, read from the database: still
             here after a page refresh or the next sale, so a receipt that came
@@ -199,6 +227,12 @@
                 <dt>المجموع</dt>
                 <dd>@if ($quote) <x-money :amount="$quote['subtotal']" /> @else — @endif</dd>
             </div>
+            @if ($quote && bccomp($quote['discount'], '0', 2) > 0)
+                <div class="flex justify-between">
+                    <dt>الخصم</dt>
+                    <dd>− <x-money :amount="$quote['discount']" /></dd>
+                </div>
+            @endif
             <div class="flex justify-between">
                 <dt>التقريب</dt>
                 <dd dir="ltr">@if ($quote) {{ \App\Support\Money::format($quote['rounding']) }} @else — @endif</dd>
@@ -211,6 +245,9 @@
                 <p class="text-3xl font-bold xl:text-4xl" aria-live="polite">
                     @if ($quote) <x-money :amount="$quote['total']" /> @else <span class="text-ink-muted">—</span> @endif
                 </p>
+                @if ($quote && bccomp($quote['discount'], '0', 2) > 0)
+                    <p class="text-sm text-ink-muted xl:hidden">بعد خصم <x-money :amount="$quote['discount']" /></p>
+                @endif
                 @if ($change !== null && $method === 'cash')
                     <p @class([
                         'mt-1 text-sm font-medium',

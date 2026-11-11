@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityDescription;
+use App\Enums\DefaultRole;
 use App\Enums\InvoiceItemKind;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
@@ -17,7 +19,9 @@ use App\Models\Product;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
+use App\Support\ActivityLog;
 use App\Support\Money;
+use App\Support\Numbers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -55,6 +59,11 @@ class SaleService
      * Sell $quantity kilos of $product (the bakery's bread when null) and
      * take the whole total. Returns the invoice; `wasRecentlyCreated` is
      * false when this request had already been saved.
+     *
+     * A discount (in shekels, taken off before rounding) needs the "give a
+     * discount" permission, a written reason, and stays within the cashier's
+     * own limit as a percentage of the invoice; the owner has no limit. It
+     * never covers the whole invoice: free bread comes from initiatives.
      */
     public function sellDirect(
         User $cashier,
@@ -64,6 +73,8 @@ class SaleService
         ?TransferMethod $transferMethod = null,
         ?string $reference = null,
         ?Product $product = null,
+        ?string $discount = null,
+        ?string $discountReason = null,
     ): Invoice {
         Gate::forUser($cashier)->authorize(Permission::CreateSales->value);
 
@@ -75,12 +86,20 @@ class SaleService
             return $existing;
         }
 
-        ['product' => $product, 'price' => $price, 'subtotal' => $lineTotal, 'total' => $total] = $this->quote($quantity, $product);
+        $discount = $discount !== null && trim($discount) !== '' ? trim($discount) : '0.00';
+        $discountReason = $discountReason !== null && trim($discountReason) !== '' ? trim($discountReason) : null;
+
+        ['product' => $product, 'price' => $price, 'subtotal' => $lineTotal, 'discount' => $discount, 'rounding' => $rounding, 'total' => $total]
+            = $this->quote($quantity, $product, $discount);
+
+        if (bccomp($discount, '0', 2) > 0) {
+            $this->ensureDiscountAllowed($cashier, $discount, $lineTotal, $discountReason);
+        }
 
         try {
             return DB::transaction(fn (): Invoice => $this->sequences->issue(
                 SequenceName::Invoices,
-                function (int $number) use ($cashier, $requestToken, $quantity, $method, $transferMethod, $reference, $product, $price, $lineTotal, $total): Invoice {
+                function (int $number) use ($cashier, $requestToken, $quantity, $method, $transferMethod, $reference, $product, $price, $lineTotal, $discount, $discountReason, $rounding, $total): Invoice {
                     $invoice = Invoice::create([
                         'number' => $number,
                         'type' => InvoiceType::Direct,
@@ -89,8 +108,9 @@ class SaleService
                         'issued_at' => now(),
                         'issued_by' => $cashier->id,
                         'subtotal' => $lineTotal,
-                        'discount' => '0.00',
-                        'rounding' => bcsub($total, $lineTotal, 2),
+                        'discount' => $discount,
+                        'discount_reason' => bccomp($discount, '0', 2) > 0 ? $discountReason : null,
+                        'rounding' => $rounding,
                         'total' => $total,
                         'paid' => '0.00',
                         'issuer' => $this->issuer(),
@@ -121,6 +141,19 @@ class SaleService
                         logged: false,
                     );
 
+                    // A discount is an exception, so it is logged.
+                    if (bccomp($discount, '0', 2) > 0) {
+                        ActivityLog::record(ActivityDescription::DiscountGiven, $invoice, [
+                            'attributes' => [
+                                'number' => (string) $invoice->number,
+                                'subtotal' => $lineTotal,
+                                'discount' => $discount,
+                                'discount_percent' => $this->percentOf($discount, $lineTotal),
+                                'note' => $discountReason,
+                            ],
+                        ], causer: $cashier);
+                    }
+
                     return $invoice->refresh();
                 },
             ));
@@ -137,29 +170,52 @@ class SaleService
      * cashier chooses; sellDirect() works it out again at the moment of
      * saving, from the same code.
      *
-     * @return array{product: Product, price: Price, subtotal: string, rounding: string, total: string}
+     * @return array{product: Product, price: Price, subtotal: string, discount: string, rounding: string, total: string}
      */
-    public function quote(string $quantity, ?Product $product = null): array
+    public function quote(string $quantity, ?Product $product = null, string $discount = '0.00'): array
     {
         $this->ensureValidQuantity($quantity);
+        $this->ensureValidDiscount($discount);
 
         $product = $this->productOnSale($product);
         $price = $this->priceOf($product);
 
         $subtotal = InvoiceItem::lineTotal($quantity, $price->value);
-        $total = Money::roundToStep($subtotal, $this->settings->get(SettingKey::RoundingStep));
+        $afterDiscount = bcsub($subtotal, $discount, 2);
+        $total = Money::roundToStep($afterDiscount, $this->settings->get(SettingKey::RoundingStep));
 
         if (bccomp($total, '0', 2) <= 0) {
-            throw ValidationException::withMessages(['quantity' => 'الوزن صغير جداً: المبلغ بعد التقريب صفر.']);
+            throw bccomp($discount, '0', 2) > 0
+                ? ValidationException::withMessages(['discount' => 'الخصم يغطي الفاتورة كلها. الخبز المجاني يُوزَّع من المبادرات لا بالخصم.'])
+                : ValidationException::withMessages(['quantity' => 'الوزن صغير جداً: المبلغ بعد التقريب صفر.']);
         }
 
         return [
             'product' => $product,
             'price' => $price,
             'subtotal' => $subtotal,
-            'rounding' => bcsub($total, $subtotal, 2),
+            'discount' => bcadd($discount, '0', 2),
+            'rounding' => bcsub($total, $afterDiscount, 2),
             'total' => $total,
         ];
+    }
+
+    /**
+     * The largest discount $user may give, as a percentage of the invoice:
+     * null for no limit (the owner), 0 without the permission. A user with
+     * the permission and no limit set gets 0 as well: the limit is opted in.
+     */
+    public function maxDiscountPercent(User $user): ?string
+    {
+        if ($user->hasRole(DefaultRole::Owner)) {
+            return null;
+        }
+
+        if (! $user->can(Permission::GiveDiscount->value)) {
+            return '0.00';
+        }
+
+        return bcadd((string) ($user->max_discount_percent ?? '0'), '0', 2);
     }
 
     /**
@@ -220,6 +276,41 @@ class SaleService
     {
         if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
             throw ValidationException::withMessages(['request' => 'طلب بيع غير صالح. أعد تحميل الصفحة.']);
+        }
+    }
+
+    private function ensureDiscountAllowed(User $cashier, string $discount, string $subtotal, ?string $reason): void
+    {
+        if (! $cashier->can(Permission::GiveDiscount->value)) {
+            throw ValidationException::withMessages(['discount' => 'لا تملك صلاحية إعطاء خصم.']);
+        }
+
+        if ($reason === null || mb_strlen($reason) < 3 || mb_strlen($reason) > 200) {
+            throw ValidationException::withMessages(['discount_reason' => 'اكتب سبب الخصم (من 3 أحرف حتى 200).']);
+        }
+
+        $max = $this->maxDiscountPercent($cashier);
+
+        // discount / subtotal × 100 <= max, compared without dividing: discount × 100 <= subtotal × max.
+        if ($max !== null && bccomp(bcmul($discount, '100', 4), bcmul($subtotal, $max, 4), 4) > 0) {
+            $allowed = bcdiv(bcmul($subtotal, $max, 4), '100', 2);
+
+            throw ValidationException::withMessages([
+                'discount' => 'أقصى خصم لك '.Numbers::trimDecimal($max).'% من الفاتورة، أي '.Money::display($allowed).'.',
+            ]);
+        }
+    }
+
+    /** "12.5": the discount as a percentage of the subtotal, for the log. */
+    private function percentOf(string $discount, string $subtotal): string
+    {
+        return Numbers::trimDecimal(bcround(bcdiv(bcmul($discount, '100', 6), $subtotal, 6), 2));
+    }
+
+    private function ensureValidDiscount(string $discount): void
+    {
+        if (preg_match('/^\d{1,6}(\.\d{1,2})?$/', $discount) !== 1) {
+            throw ValidationException::withMessages(['discount' => 'الخصم مبلغ بالشيكل، بخانتين عشريتين على الأكثر.']);
         }
     }
 

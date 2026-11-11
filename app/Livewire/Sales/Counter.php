@@ -61,6 +61,14 @@ class Counter extends Component
     /** What the customer handed over, for the change only; never saved. */
     public string $received = '';
 
+    /** The discount fields are open (only for those who may give one). */
+    public bool $discounting = false;
+
+    /** In shekels, kept as text. */
+    public string $discount = '';
+
+    public string $discountReason = '';
+
     /** Set by the server when the weight is unusually large and needs a second look. */
     #[Locked]
     public bool $confirmingWeight = false;
@@ -103,6 +111,15 @@ class Counter extends Component
     public function updatedQuantity(): void
     {
         $this->confirmingWeight = false;
+    }
+
+    /**
+     * A changed discount clears the message about the old one; the live
+     * quote under the field says at once what is wrong with the new one.
+     */
+    public function updatedDiscount(): void
+    {
+        $this->resetValidation('discount');
     }
 
     public function setReceived(string $note): void
@@ -161,9 +178,17 @@ class Counter extends Component
             $priceError = $exception->validator->errors()->first();
         }
 
-        [$quote, $quoteError] = $this->quote($sales);
+        [$quote, $quoteError, $discountError] = $this->quote($sales);
+        $canDiscount = auth()->user()->can(Permission::GiveDiscount->value);
+        $maxDiscountPercent = $canDiscount ? $sales->maxDiscountPercent(auth()->user()) : null;
 
         return view('livewire.sales.counter', [
+            'canDiscount' => $canDiscount,
+            'maxDiscountPercent' => $maxDiscountPercent,
+            'maxDiscountAmount' => $quote !== null && $maxDiscountPercent !== null
+                ? bcdiv(bcmul($quote['subtotal'], $maxDiscountPercent, 4), '100', 2)
+                : null,
+            'discountError' => $discountError,
             'shift' => $shift,
             'canTakeCash' => $this->canTakeCash($shift),
             'price' => $price,
@@ -198,6 +223,8 @@ class Counter extends Component
                 method: $method,
                 transferMethod: $transferMethod,
                 reference: $method === PaymentMethod::Transfer ? $this->reference : null,
+                discount: $this->discountInPlay(),
+                discountReason: $this->discountInPlay() !== null ? $this->discountReason : null,
             );
         } catch (ValidationException $exception) {
             $this->confirmingWeight = false;
@@ -224,7 +251,7 @@ class Counter extends Component
     private function startNextSale(): void
     {
         $this->requestToken = (string) Str::uuid();
-        $this->reset('quantity', 'reference', 'received', 'confirmingWeight');
+        $this->reset('quantity', 'reference', 'received', 'confirmingWeight', 'discounting', 'discount', 'discountReason');
         $this->resetValidation();
 
         if ($this->canTakeCash(app(ShiftService::class)->openShiftOf(auth()->user()))) {
@@ -239,7 +266,7 @@ class Counter extends Component
      */
     private function onThisScreen(ValidationException $exception): ValidationException
     {
-        $fields = ['transfer_method' => 'transferMethodId', 'allocations' => 'quantity', 'amount' => 'quantity'];
+        $fields = ['transfer_method' => 'transferMethodId', 'allocations' => 'quantity', 'amount' => 'quantity', 'discount_reason' => 'discountReason'];
 
         return ValidationException::withMessages(collect($exception->errors())
             ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? $field => $messages])
@@ -247,24 +274,40 @@ class Counter extends Component
     }
 
     /**
-     * The quote for the weight typed so far, or why there is none. Nothing
-     * typed yet is not an error.
+     * The quote for the weight (and discount) typed so far, or why there is
+     * none: a problem with the weight, or with the discount. Nothing typed
+     * yet is not an error.
      *
-     * @return array{0: ?array{subtotal: string, rounding: string, total: string}, 1: ?string}
+     * @return array{0: ?array{subtotal: string, discount: string, rounding: string, total: string}, 1: ?string, 2: ?string}
      */
     private function quote(SaleService $sales): array
     {
         $quantity = Numbers::normalizeDigits(trim($this->quantity));
 
         if ($quantity === '') {
-            return [null, null];
+            return [null, null, null];
         }
 
         try {
-            return [$sales->quote($quantity), null];
+            return [$sales->quote($quantity, discount: $this->discountInPlay() ?? '0.00'), null, null];
         } catch (ValidationException $exception) {
-            return [null, $exception->validator->errors()->first()];
+            $errors = $exception->errors();
+
+            return isset($errors['discount'])
+                ? [null, null, $errors['discount'][0]]
+                : [null, $exception->validator->errors()->first(), null];
         }
+    }
+
+    /**
+     * The discount typed, when the fields are open and it is not empty; the
+     * screen sends no discount otherwise.
+     */
+    private function discountInPlay(): ?string
+    {
+        $discount = Numbers::normalizeDigits(trim($this->discount));
+
+        return $this->discounting && $discount !== '' && $discount !== '0' ? $discount : null;
     }
 
     /**

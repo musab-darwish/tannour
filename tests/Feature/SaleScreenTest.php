@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\DefaultRole;
 use App\Enums\PaymentMethod;
+use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Livewire\Sales\Counter;
 use App\Models\Invoice;
@@ -264,6 +265,74 @@ class SaleScreenTest extends TestCase
             ->assertHasErrors('product');
 
         $this->assertSame(0, Invoice::count());
+    }
+
+    // ---- Discounts ----------------------------------------------------------------------------
+
+    public function test_only_those_who_may_give_a_discount_see_it(): void
+    {
+        Livewire::test(Counter::class)->assertDontSee('مبلغ الخصم')->assertDontSeeHtml('wire:model.live="discounting"');
+    }
+
+    public function test_a_discount_shows_its_limit_and_comes_off_the_total(): void
+    {
+        $limited = User::factory()->create(['max_discount_percent' => '10'])->assignRole(DefaultRole::Cashier);
+        $limited->givePermissionTo(Permission::GiveDiscount);
+        Shift::factory()->for($limited)->create();
+
+        Livewire::actingAs($limited)->test(Counter::class)
+            ->call('selectWeight', '2')            // 13.00
+            ->set('discounting', true)
+            ->assertSee('حدّك 10%، أي 1.30 ₪ لهذه الفاتورة.')
+            ->set('discount', '1.30')
+            ->assertSee('11.70')
+            ->set('discountReason', 'زبون دائم')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('discounting', false)
+            ->assertSet('discount', '');
+
+        $invoice = Invoice::query()->sole();
+        $this->assertSame('1.30', $invoice->discount);
+        $this->assertSame('11.70', $invoice->total);
+    }
+
+    public function test_a_discount_beyond_the_limit_or_without_a_reason_is_refused_on_the_screen(): void
+    {
+        $limited = User::factory()->create(['max_discount_percent' => '10'])->assignRole(DefaultRole::Cashier);
+        $limited->givePermissionTo(Permission::GiveDiscount);
+        Shift::factory()->for($limited)->create();
+
+        Livewire::actingAs($limited)->test(Counter::class)
+            ->call('selectWeight', '2')
+            ->set('discounting', true)
+            ->set('discount', '2')
+            ->call('save')
+            ->assertHasErrors(['discountReason'])
+            ->set('discountReason', 'زبون دائم')
+            ->call('save')
+            ->assertHasErrors(['discount'])
+            ->assertSee('أقصى خصم لك 10%')
+            ->set('discount', '13')
+            ->assertSee('الخصم يغطي الفاتورة كلها');
+
+        $this->assertSame(0, Invoice::count());
+    }
+
+    public function test_a_closed_discount_section_sends_no_discount(): void
+    {
+        $owner = User::query()->whereHas('roles', fn ($query) => $query->where('name', DefaultRole::Owner->value))->firstOrFail();
+        Shift::factory()->for($owner)->create();
+
+        Livewire::actingAs($owner)
+            ->test(Counter::class)
+            ->call('selectWeight', '2')
+            ->set('discounting', true)
+            ->set('discount', '1')
+            ->set('discounting', false)
+            ->call('save');
+
+        $this->assertSame('0.00', Invoice::query()->sole()->discount);
     }
 
     // ---- The change -------------------------------------------------------------------------

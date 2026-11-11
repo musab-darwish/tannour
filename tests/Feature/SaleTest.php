@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\PaymentMethod;
+use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Enums\SettingKey;
 use App\Models\Activity;
@@ -18,6 +20,7 @@ use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\SaleService;
 use App\Services\SettingsService;
+use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -256,6 +259,94 @@ class SaleTest extends TestCase
 
         $this->expectException(AuthorizationException::class);
         $this->sell('1', cashier: $monitor);
+    }
+
+    // ---- Discounts ---------------------------------------------------------------------------------
+
+    private function discountedSale(User $cashier, string $kg, string $discount, ?string $reason = 'زبون دائم'): Invoice
+    {
+        Shift::query()->firstOrCreate(['user_id' => $cashier->id, 'closed_at' => null], ['opened_at' => now(), 'opening_cash' => '0']);
+
+        return $this->sales->sellDirect(
+            cashier: $cashier,
+            requestToken: (string) Str::uuid(),
+            quantity: $kg,
+            method: PaymentMethod::Cash,
+            discount: $discount,
+            discountReason: $reason,
+        );
+    }
+
+    private function cashierWithDiscount(?string $maxPercent): User
+    {
+        $user = User::factory()->create(['max_discount_percent' => $maxPercent])->assignRole(DefaultRole::Cashier);
+        $user->givePermissionTo(Permission::GiveDiscount);
+
+        return $user;
+    }
+
+    public function test_a_discount_comes_off_before_rounding_and_is_kept_with_its_reason(): void
+    {
+        $invoice = $this->discountedSale($this->owner, '1.5', '0.50');   // 9.75 − 0.50 = 9.25 → 9.30
+
+        $this->assertSame('9.75', $invoice->subtotal);
+        $this->assertSame('0.50', $invoice->discount);
+        $this->assertSame('زبون دائم', $invoice->discount_reason);
+        $this->assertSame('0.05', $invoice->rounding);
+        $this->assertSame('9.30', $invoice->total);
+        $this->assertSame('9.30', $invoice->paid);
+    }
+
+    public function test_a_cashier_without_the_permission_gives_no_discount(): void
+    {
+        $this->assertSaleRefused('discount', fn () => $this->discountedSale($this->cashier, '2', '1.00'));
+        $this->assertSame(0, Invoice::count());
+    }
+
+    public function test_each_user_stays_within_their_own_limit(): void
+    {
+        $limited = $this->cashierWithDiscount('10');
+
+        // 2 kg = 13.00: 10% is 1.30.
+        $this->assertSame('11.70', $this->discountedSale($limited, '2', '1.30')->total);
+
+        try {
+            $this->discountedSale($limited, '2', '1.31');
+            $this->fail('A discount beyond the limit was given.');
+        } catch (ValidationException $exception) {
+            $this->assertSame('أقصى خصم لك 10% من الفاتورة، أي 1.30 ₪.', $exception->errors()['discount'][0]);
+        }
+
+        // The permission without a limit set allows nothing: the limit is opted in.
+        $this->assertSaleRefused('discount', fn () => $this->discountedSale($this->cashierWithDiscount(null), '2', '0.10'));
+    }
+
+    public function test_a_discount_needs_a_reason_and_never_covers_the_whole_invoice(): void
+    {
+        $this->assertSaleRefused('discount_reason', fn () => $this->discountedSale($this->owner, '2', '1.00', null));
+        $this->assertSaleRefused('discount_reason', fn () => $this->discountedSale($this->owner, '2', '1.00', 'ل'));
+
+        // The owner has no limit, but free bread is an initiative's, not a discount.
+        $this->assertSaleRefused('discount', fn () => $this->discountedSale($this->owner, '2', '13.00'));
+
+        foreach (['-1', 'abc', '1.555'] as $discount) {
+            $this->assertSaleRefused('discount', fn () => $this->discountedSale($this->owner, '2', $discount));
+        }
+
+        $this->assertSame(0, Invoice::count());
+    }
+
+    public function test_a_discount_is_logged_as_an_exception(): void
+    {
+        $invoice = $this->discountedSale($this->owner, '2', '1.30');
+
+        $activity = Activity::where('description', ActivityDescription::DiscountGiven->value)->sole();
+        $rows = collect((new ActivityEntry($activity))->changes())->keyBy('label');
+
+        $this->assertTrue($activity->subject->is($invoice));
+        $this->assertSame('1.30 ₪', $rows['الخصم']['new']);
+        $this->assertSame('10%', $rows['نسبة الخصم']['new']);
+        $this->assertSame('زبون دائم', $rows['السبب']['new']);
     }
 
     // ---- Activity log -------------------------------------------------------------------------------
