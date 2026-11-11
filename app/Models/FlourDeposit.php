@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\FlourDepositStatus;
+use App\Enums\FlourPricingMode;
+use Database\Factories\FlourDepositFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use LogicException;
+
+/**
+ * A customer's flour, from the scale to the last kilo of bread drawn.
+ * Changed only through the flour service, and guarded by the database
+ * too (see the migration): never deleted, frozen once finished, and what
+ * was paid for never rewritten.
+ *
+ * Weights are decimal strings with three places ("25.500"), never floats.
+ *
+ * @property int $receipt_number
+ * @property FlourDepositStatus $status
+ * @property FlourPricingMode $pricing_mode
+ * @property ?int $bags_count
+ * @property string $flour_kg
+ * @property ?string $fee_total
+ * @property ?string $bread_ratio bread kilos per flour kilo, as on the day it was paid
+ * @property ?string $bread_kg_entitled
+ * @property ?string $bread_kg_remaining
+ * @property Carbon $received_at
+ */
+#[Fillable([
+    'receipt_number', 'customer_id', 'status', 'pricing_mode', 'bags_count', 'flour_kg', 'received_at', 'received_by',
+    'inspected_at', 'inspected_by', 'rejection_reason',
+    'invoice_id', 'fee_total', 'bread_ratio', 'bread_kg_entitled', 'bread_kg_remaining', 'activated_at', 'closed_at',
+    'cancelled_at', 'cancelled_by', 'cancelled_reason',
+])]
+class FlourDeposit extends Model
+{
+    /** @use HasFactory<FlourDepositFactory> */
+    use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $deposit): void {
+            if ($deposit->getOriginal('status')?->isFinal()) {
+                throw new LogicException('الإيداع المنتهي (مرفوض أو مغلق أو ملغى) لا يتغير.');
+            }
+        });
+
+        static::deleting(fn (): never => throw new LogicException('الإيداع لا يُحذف: يُلغى بسبب.'));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => FlourDepositStatus::class,
+            'pricing_mode' => FlourPricingMode::class,
+            'bags_count' => 'integer',
+            'flour_kg' => 'decimal:3',
+            'received_at' => 'datetime',
+            'inspected_at' => 'datetime',
+            'fee_total' => 'decimal:2',
+            'bread_ratio' => 'decimal:3',
+            'bread_kg_entitled' => 'decimal:3',
+            'bread_kg_remaining' => 'decimal:3',
+            'activated_at' => 'datetime',
+            'closed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<Invoice, $this>
+     */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function receivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function inspectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'inspected_by');
+    }
+
+    /** Bread can be drawn from it. */
+    public function isActive(): bool
+    {
+        return $this->status === FlourDepositStatus::Active;
+    }
+
+    /** Bread already drawn: entitled − remaining. */
+    public function breadWithdrawn(): string
+    {
+        return $this->bread_kg_entitled !== null
+            ? bcsub($this->bread_kg_entitled, $this->bread_kg_remaining, 3)
+            : '0.000';
+    }
+}

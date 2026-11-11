@@ -3,17 +3,19 @@
 namespace App\Enums;
 
 /**
- * How a product is measured and priced. The bakery sells by the kilo;
- * the flour service's bag joins with invoice items.
+ * How things are measured and priced. The bakery sells by the kilo; the
+ * flour service may charge per full bag of flour.
  */
 enum Unit: string
 {
     case Kilogram = 'kg';
+    case Bag = 'bag';
 
     public function label(): string
     {
         return match ($this) {
             self::Kilogram => 'كيلو',
+            self::Bag => 'كيس',
         };
     }
 
@@ -22,6 +24,7 @@ enum Unit: string
     {
         return match ($this) {
             self::Kilogram => 'كغ',
+            self::Bag => 'كيس',
         };
     }
 
@@ -30,6 +33,7 @@ enum Unit: string
     {
         return match ($this) {
             self::Kilogram => 'للكيلو',
+            self::Bag => 'للكيس',
         };
     }
 }
