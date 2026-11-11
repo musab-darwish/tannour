@@ -5,8 +5,8 @@
 
             <div class="grid grid-cols-2 gap-2">
                 @foreach ($types as $option)
-                    <label class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-3 transition-colors has-checked:border-crust has-checked:bg-wheat-soft">
-                        <input type="radio" wire:model.live="form.type" value="{{ $option->value }}" class="size-4 accent-crust">
+                    <label class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-3 transition-colors has-checked:border-crust has-checked:bg-wheat-soft has-disabled:cursor-not-allowed has-disabled:opacity-60">
+                        <input type="radio" wire:model.live="form.type" value="{{ $option->value }}" class="size-4 accent-crust" @disabled($typeLocked)>
                         <span class="font-medium">{{ $option->label() }}</span>
                     </label>
                 @endforeach
@@ -16,7 +16,14 @@
                 {{ $form->isInstitution()
                     ? 'المؤسسة وحدها يُسمح لها بالدفع لاحقاً أو على دفعات.'
                     : 'الفرد يدفع دائماً كاملاً وفوراً، ولا دَين عليه.' }}
+                @if ($typeLocked)
+                    لا يتغير النوع بعد صدور أول فاتورة.
+                @endif
             </p>
+
+            @error('form.type')
+                <p role="alert" class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+            @enderror
         </fieldset>
 
         <x-form.input name="form.name" :label="$form->isInstitution() ? 'اسم المؤسسة' : 'الاسم'" autocomplete="off" />

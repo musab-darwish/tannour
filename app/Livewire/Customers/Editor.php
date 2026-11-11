@@ -57,6 +57,7 @@ class Editor extends Component
         return view('livewire.customers.editor', [
             'types' => CustomerType::cases(),
             'samePhone' => $customers->samePhone($this->form->phone, $this->form->customer),
+            'typeLocked' => $this->form->customer?->hasLockedType() ?? false,
         ])->title(match (true) {
             $this->form->customer !== null => 'تعديل عميل',
             $this->form->isInstitution() => 'مؤسسة جديدة',

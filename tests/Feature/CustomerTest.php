@@ -9,6 +9,7 @@ use App\Livewire\Customers\Editor;
 use App\Livewire\Customers\Index;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\User;
 use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -169,6 +170,45 @@ class CustomerTest extends TestCase
         $customer = Customer::factory()->create(['phone' => '0599111222']);
 
         Livewire::test(Editor::class, ['customer' => $customer])->assertDontSee('يوجد عميل بنفس الرقم');
+    }
+
+    // ---- Type locked by the first invoice ---------------------------------------
+
+    public function test_the_type_cannot_change_once_the_customer_has_an_invoice(): void
+    {
+        $customer = Customer::factory()->create(['name' => 'محمد']);
+        Invoice::factory()->create(['customer_id' => $customer->id]);
+
+        Livewire::test(Editor::class, ['customer' => $customer])
+            ->assertSee('لا يتغير النوع بعد صدور أول فاتورة.')
+            ->assertSeeHtml('disabled')
+            ->set('form.type', 'institution')
+            ->call('save')
+            ->assertHasErrors('form.type')
+            ->assertSee('لا يتغير نوع محمد بعد صدور أول فاتورة له.');
+
+        $this->assertSame(CustomerType::Individual, $customer->fresh()->type);
+
+        // Everything else can still be edited.
+        Livewire::test(Editor::class, ['customer' => $customer])
+            ->set('form.name', 'محمد سالم')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame('محمد سالم', $customer->fresh()->name);
+    }
+
+    public function test_the_type_can_change_before_any_invoice(): void
+    {
+        $customer = Customer::factory()->create();
+
+        Livewire::test(Editor::class, ['customer' => $customer])
+            ->assertDontSee('لا يتغير النوع')
+            ->set('form.type', 'institution')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(CustomerType::Institution, $customer->fresh()->type);
     }
 
     // ---- Archiving -------------------------------------------------------------

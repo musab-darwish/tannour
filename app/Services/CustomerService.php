@@ -6,8 +6,10 @@ use App\Enums\CustomerType;
 use App\Models\Customer;
 use App\Support\Numbers;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates, edits and archives customers. Changes reach the activity log
@@ -72,9 +74,20 @@ class CustomerService
         $attributes = array_map(fn (mixed $value): mixed => $value === '' ? null : $value, $data);
 
         if ($customer) {
-            $customer->update($attributes);
+            return DB::transaction(function () use ($customer, $attributes): Customer {
+                // Locked so an invoice issued at this moment cannot slip in between.
+                $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
 
-            return $customer;
+                if ($attributes['type'] !== $customer->type->value && $customer->hasLockedType()) {
+                    throw ValidationException::withMessages([
+                        'type' => "لا يتغير نوع {$customer->name} بعد صدور أول فاتورة له.",
+                    ]);
+                }
+
+                $customer->update($attributes);
+
+                return $customer;
+            });
         }
 
         return Customer::create($attributes);

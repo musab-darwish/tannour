@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -65,6 +66,24 @@ class Customer extends Model
                 'created' => ActivityDescription::CustomerCreated->value,
                 default => ActivityDescription::CustomerUpdated->value,
             });
+    }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /**
+     * Individual or institution is fixed by the first invoice: turning an
+     * individual into an institution would open debt on sales already made
+     * under the "pays in full" rule, and the reverse would hide debts.
+     */
+    public function hasLockedType(): bool
+    {
+        return $this->exists && $this->invoices()->exists();
     }
 
     public function isInstitution(): bool

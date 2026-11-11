@@ -5,6 +5,7 @@ namespace App\Livewire\Forms;
 use App\Enums\CustomerType;
 use App\Models\Customer;
 use App\Services\CustomerService;
+use Illuminate\Validation\ValidationException;
 use Livewire\Form;
 
 /**
@@ -55,6 +56,14 @@ class CustomerForm extends Form
 
         $this->validate(CustomerService::rules());
 
-        return $customers->save($this->customer, $input);
+        try {
+            return $customers->save($this->customer, $input);
+        } catch (ValidationException $exception) {
+            // A rule only the service knows (the type locked by an invoice):
+            // put its message under this form's fields.
+            throw ValidationException::withMessages(collect($exception->errors())
+                ->mapWithKeys(fn (array $messages, string $field): array => ["form.{$field}" => $messages])
+                ->all());
+        }
     }
 }
