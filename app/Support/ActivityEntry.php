@@ -71,6 +71,9 @@ class ActivityEntry
         'discount' => 'الخصم',
         'discount_percent' => 'نسبة الخصم',
         'refund' => 'المبلغ المردود',
+        'file' => 'الملف',
+        'size' => 'الحجم',
+        'error' => 'الخطأ',
         'quantity' => 'الوزن',
         'total' => 'الإجمالي',
     ];
@@ -166,7 +169,7 @@ class ActivityEntry
     public function tone(): string
     {
         return match ($this->activity->action()) {
-            ActivityDescription::LockedOut, ActivityDescription::RoleDeleted => 'danger',
+            ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',

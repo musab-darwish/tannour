@@ -43,6 +43,9 @@ enum ActivityDescription: string
     case CustomerCreated = 'customer.created';
     case CustomerUpdated = 'customer.updated';
 
+    case BackupCreated = 'backup.created';
+    case BackupFailed = 'backup.failed';
+
     case SignedIn = 'auth.signed_in';
     case SignedOut = 'auth.signed_out';
     case SignInFailed = 'auth.sign_in_failed';
@@ -74,6 +77,8 @@ enum ActivityDescription: string
             self::PaymentConfirmed => 'أكّد وصول حوالة',
             self::CustomerCreated => 'أضاف عميلاً',
             self::CustomerUpdated => 'عدّل بيانات عميل',
+            self::BackupCreated => 'أخذ نسخة احتياطية',
+            self::BackupFailed => 'فشلت النسخة الاحتياطية',
             self::SignedIn => 'سجّل الدخول',
             self::SignedOut => 'سجّل الخروج',
             self::SignInFailed => 'محاولة دخول فاشلة',
@@ -95,6 +100,7 @@ enum ActivityDescription: string
             self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::InvoiceCancelled,
             self::PaymentReceived, self::PaymentConfirmed => ActivityLogName::Sales,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
+            self::BackupCreated, self::BackupFailed => ActivityLogName::System,
         };
     }
 }

@@ -4,6 +4,20 @@
         <p class="mt-1 text-ink-muted">{{ today()->translatedFormat('l j F Y') }}</p>
     </div>
 
+    {{-- Backups: silent when recent, loud when missing or old. --}}
+    @if ($backup && $backup['stale'])
+        <div role="alert" class="rounded-md bg-danger-soft px-4 py-3 text-danger-ink">
+            <p class="font-bold">
+                @if ($backup['latest'])
+                    آخر نسخة احتياطية {{ $backup['latest']['at']->diffForHumans() }}.
+                @else
+                    لا توجد أي نسخة احتياطية للبيانات بعد.
+                @endif
+            </p>
+            <p class="mt-1 text-sm">تأكد أن جدولة النسخ تعمل على الخادم، أو شغّل <span dir="ltr" class="font-mono">php artisan app:backup</span>. بلا نسخة احتياطية قد تضيع الفواتير والحسابات كلها مع عطل واحد.</p>
+        </div>
+    @endif
+
     {{-- The cashier's own day: their shift, and the way to the counter. --}}
     @if ($canSell || $managesShifts)
         <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" aria-label="ورديتي">
@@ -90,6 +104,10 @@
                 </ul>
             @endif
         </section>
+    @endif
+
+    @if ($backup && ! $backup['stale'])
+        <p class="text-sm text-ink-muted">آخر نسخة احتياطية {{ $backup['latest']['at']->diffForHumans() }}.</p>
     @endif
 
     @unless ($canSell || $managesShifts || $seesFigures)
