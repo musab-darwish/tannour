@@ -21,6 +21,7 @@ enum SettingKey: string
 
     case QuickWeights = 'quick_weights';
     case RoundingStep = 'rounding_step';
+    case UnusualWeightKg = 'unusual_weight_kg';
     case CurrencyDisplay = 'currency_display';
 
     case MinFlourStockKg = 'min_flour_stock_kg';
@@ -53,6 +54,7 @@ enum SettingKey: string
             self::StandardBagWeightKg => '25.000',
             self::QuickWeights => '1,1.5,2,3',
             self::RoundingStep => '0.10',
+            self::UnusualWeightKg => '10.000',
             self::CurrencyDisplay => '₪',
             self::MinFlourStockKg => '100.000',
             self::MinDepositBalanceKg => '5.000',
@@ -71,6 +73,7 @@ enum SettingKey: string
             self::StandardBagWeightKg => 'وزن الكيس القياسي (كغ)',
             self::QuickWeights => 'أزرار الوزن السريعة (كغ)',
             self::RoundingStep => 'درجة تقريب الفاتورة',
+            self::UnusualWeightKg => 'وزن يطلب تأكيداً عند البيع (كغ)',
             self::CurrencyDisplay => 'شكل العملة',
             self::MinFlourStockKg => 'أقل كمية طحين (كغ)',
             self::MinDepositBalanceKg => 'أقل رصيد إيداع (كغ)',
@@ -84,6 +87,7 @@ enum SettingKey: string
         return in_array($this, [
             self::FlourToBreadRatio,
             self::StandardBagWeightKg,
+            self::UnusualWeightKg,
             self::MinFlourStockKg,
             self::MinDepositBalanceKg,
             self::MaxBreadCountDifferenceKg,
@@ -104,6 +108,7 @@ enum SettingKey: string
             self::StandardBagWeightKg => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:200'],
             self::QuickWeights => ['required', 'string', new WeightList],
             self::RoundingStep => ['required', 'string', Rule::in(self::ROUNDING_STEPS)],
+            self::UnusualWeightKg => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:999'],
             self::CurrencyDisplay => ['required', 'string', Rule::in(self::CURRENCY_FORMS)],
             self::MinFlourStockKg, self::MinDepositBalanceKg, self::MaxBreadCountDifferenceKg => [
                 'required', 'string', self::DECIMAL_PATTERN, 'numeric', 'min:0',

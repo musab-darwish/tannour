@@ -107,6 +107,15 @@
             ltr
         />
 
+        <x-form.input
+            name="values.unusual_weight_kg"
+            :label="$key::UnusualWeightKg->label()"
+            inputmode="decimal"
+            autocomplete="off"
+            hint="وزن أكبر منه يُسأل الكاشير عنه قبل الحفظ، تحسباً لخطأ في الكتابة (30 بدل 3.0)."
+            ltr
+        />
+
         <div class="grid gap-5 sm:grid-cols-2">
             <x-form.select
                 name="values.rounding_step"

@@ -13,6 +13,7 @@ use App\Enums\SequenceName;
 use App\Enums\SettingKey;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Price;
 use App\Models\Product;
 use App\Models\Shift;
 use App\Models\TransferMethod;
@@ -76,26 +77,7 @@ class SaleService
             return $existing;
         }
 
-        $this->ensureValidQuantity($quantity);
-
-        $product ??= Product::query()->active()->orderBy('id')->first();
-
-        if ($product === null || ! $product->is_active) {
-            throw ValidationException::withMessages(['product' => 'لا يوجد منتج معروض للبيع.']);
-        }
-
-        $price = $this->prices->current(PriceType::BreadPerKg, $product);
-
-        if ($price === null) {
-            throw ValidationException::withMessages(['product' => "لم يُحدَّد سعر بيع {$product->name} بعد."]);
-        }
-
-        $lineTotal = InvoiceItem::lineTotal($quantity, $price->value);
-        $total = Money::roundToStep($lineTotal, $this->settings->get(SettingKey::RoundingStep));
-
-        if (bccomp($total, '0', 2) <= 0) {
-            throw ValidationException::withMessages(['quantity' => 'الوزن صغير جداً: المبلغ بعد التقريب صفر.']);
-        }
+        ['product' => $product, 'price' => $price, 'subtotal' => $lineTotal, 'total' => $total] = $this->quote($quantity, $product);
 
         try {
             return DB::transaction(fn (): Invoice => $this->sequences->issue(
@@ -158,6 +140,60 @@ class SaleService
             // one saved, this one hit the unique token. Return the saved one.
             return $this->alreadySaved($requestToken, $cashier) ?? throw $exception;
         }
+    }
+
+    /**
+     * What $quantity costs right now: the price in force, the line total,
+     * and the total rounded to the coin. The sale screen shows it while the
+     * cashier chooses; sellDirect() works it out again at the moment of
+     * saving, from the same code.
+     *
+     * @return array{product: Product, price: Price, subtotal: string, rounding: string, total: string}
+     */
+    public function quote(string $quantity, ?Product $product = null): array
+    {
+        $this->ensureValidQuantity($quantity);
+
+        $product = $this->productOnSale($product);
+        $price = $this->priceOf($product);
+
+        $subtotal = InvoiceItem::lineTotal($quantity, $price->value);
+        $total = Money::roundToStep($subtotal, $this->settings->get(SettingKey::RoundingStep));
+
+        if (bccomp($total, '0', 2) <= 0) {
+            throw ValidationException::withMessages(['quantity' => 'الوزن صغير جداً: المبلغ بعد التقريب صفر.']);
+        }
+
+        return [
+            'product' => $product,
+            'price' => $price,
+            'subtotal' => $subtotal,
+            'rounding' => bcsub($total, $subtotal, 2),
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * $product, or the bakery's own one; refused when not on sale.
+     */
+    public function productOnSale(?Product $product = null): Product
+    {
+        $product ??= Product::query()->active()->orderBy('id')->first();
+
+        if ($product === null || ! $product->is_active) {
+            throw ValidationException::withMessages(['product' => 'لا يوجد منتج معروض للبيع.']);
+        }
+
+        return $product;
+    }
+
+    /**
+     * The sale price of $product in force now; refused when none is set.
+     */
+    public function priceOf(Product $product): Price
+    {
+        return $this->prices->current(PriceType::BreadPerKg, $product)
+            ?? throw ValidationException::withMessages(['product' => "لم يُحدَّد سعر بيع {$product->name} بعد."]);
     }
 
     /**
