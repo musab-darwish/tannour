@@ -69,7 +69,7 @@ class SaleScreenTest extends TestCase
             ->call('save')
             ->assertHasNoErrors()
             ->assertDispatched('toast', message: 'فاتورة 1: 9.80 ₪.', type: 'success')
-            ->assertSee('آخر بيع')
+            ->assertSee('آخر فواتيري')
             ->assertSee('فاتورة 1')
             ->assertSet('quantity', '')
             ->assertSet('method', 'cash');
@@ -79,6 +79,26 @@ class SaleScreenTest extends TestCase
         $invoice = Invoice::query()->sole();
         $this->assertSame('9.80', $invoice->total);
         $this->assertSame('1.500', $invoice->items()->sole()->quantity);
+    }
+
+    public function test_the_cashiers_last_invoices_stay_listed_for_reprinting(): void
+    {
+        foreach (['1', '2', '1', '3', '1.5', '2'] as $kg) {
+            Livewire::test(Counter::class)->call('selectWeight', $kg)->call('save');
+        }
+
+        // Someone else's sale is not in this cashier's list.
+        $other = User::factory()->create()->assignRole(DefaultRole::Cashier);
+        Shift::factory()->for($other)->create();
+        Livewire::actingAs($other)->test(Counter::class)->call('selectWeight', '1')->call('save');
+
+        // A fresh page (as after a refresh) lists the five latest, newest first.
+        $this->actingAs($this->cashier);
+        Livewire::test(Counter::class)
+            ->assertSeeInOrder(['فاتورة 6', 'فاتورة 5', 'فاتورة 4', 'فاتورة 3', 'فاتورة 2'])
+            ->assertDontSeeHtml('فاتورة 1</span>')
+            ->assertDontSeeHtml('فاتورة 7</span>')
+            ->assertSee(route('invoices.print', Invoice::where('number', 2)->sole()));
     }
 
     public function test_only_the_configured_weights_are_accepted_from_the_buttons(): void

@@ -38,6 +38,9 @@ class Counter extends Component
     /** Bank notes offered as one-tap "received" amounts for the change. */
     public const array NOTES = ['20', '50', '100', '200'];
 
+    /** How many of the cashier's own latest invoices the screen lists, for reprinting. */
+    public const int RECENT_INVOICES = 5;
+
     /**
      * One token per sale, made when the screen is ready for a new sale and
      * replaced only after one is saved. A double click or a resent request
@@ -61,9 +64,6 @@ class Counter extends Component
     /** Set by the server when the weight is unusually large and needs a second look. */
     #[Locked]
     public bool $confirmingWeight = false;
-
-    #[Locked]
-    public ?int $lastInvoiceId = null;
 
     /**
      * Runs on every request, so a permission removed while the page is
@@ -173,9 +173,12 @@ class Counter extends Component
             'change' => $quote !== null ? $this->change($quote['total']) : null,
             'quickWeights' => $settings->quickWeights(),
             'transferMethods' => TransferMethod::query()->active()->orderBy('name')->get(),
-            'lastInvoice' => $this->lastInvoiceId !== null
-                ? Invoice::query()->with('payments.transferMethod')->find($this->lastInvoiceId)
-                : null,
+            'recentInvoices' => Invoice::query()
+                ->with('payments.transferMethod')
+                ->where('issued_by', auth()->id())
+                ->latest('id')
+                ->limit(self::RECENT_INVOICES)
+                ->get(),
             'unusualWeight' => $settings->get(SettingKey::UnusualWeightKg),
         ]);
     }
@@ -208,7 +211,6 @@ class Counter extends Component
             $this->toast("هذا البيع حُفظ من قبل في الفاتورة {$invoice->number}، ولم يتكرر.", ToastType::Info);
         }
 
-        $this->lastInvoiceId = $invoice->id;
         $this->startNextSale();
 
         // The view loads the printed invoice in a hidden frame, which prints itself.

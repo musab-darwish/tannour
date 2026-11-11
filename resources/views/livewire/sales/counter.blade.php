@@ -133,23 +133,45 @@
             @endif
         </section>
 
-        {{-- The last sale, to read the number out or check it went through. --}}
-        @if ($lastInvoice)
-            <section wire:key="last-{{ $lastInvoice->id }}" class="flex animate-fade-in flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-soft px-4 py-3">
-                <p class="text-success-ink">
-                    آخر بيع: <span class="font-bold">فاتورة {{ $lastInvoice->number }}</span>،
-                    <span class="font-bold">{{ \App\Support\Money::display($lastInvoice->total) }}</span>،
-                    {{ $lastInvoice->payments->first()?->methodLabel() }}
-                </p>
+        {{--
+            The cashier's own latest invoices, read from the database: still
+            here after a page refresh or the next sale, so a receipt that came
+            out badly can always be printed again (marked as a copy).
+        --}}
+        @if ($recentInvoices->isNotEmpty())
+            <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="recent-title">
+                <h2 id="recent-title" class="text-lg font-bold">آخر فواتيري</h2>
 
-                {{-- The printer jammed or ran out of paper: print again, marked as a copy. --}}
-                <x-button
-                    variant="secondary"
-                    size="sm"
-                    x-on:click="$dispatch('print-invoice', { url: '{{ route('invoices.print', $lastInvoice) }}' })"
-                >
-                    إعادة الطباعة (نسخة)
-                </x-button>
+                <ul class="flex flex-col divide-y divide-line">
+                    @foreach ($recentInvoices as $invoice)
+                        <li
+                            wire:key="recent-{{ $invoice->id }}"
+                            @class([
+                                'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 first:pt-0 last:pb-0',
+                                'animate-fade-in' => $loop->first,
+                            ])
+                        >
+                            <p class="flex flex-wrap items-baseline gap-x-2">
+                                <span class="font-bold">فاتورة {{ $invoice->number }}</span>
+                                <span class="text-sm text-ink-muted tabular-nums">{{ $invoice->issued_at->format('H:i') }}</span>
+                                <span class="font-medium">{{ \App\Support\Money::display($invoice->total) }}</span>
+                                <span class="text-sm text-ink-muted">{{ $invoice->payments->first()?->methodLabel() }}</span>
+                                @if ($invoice->isCancelled())
+                                    <x-badge tone="danger">ملغاة</x-badge>
+                                @endif
+                            </p>
+
+                            {{-- The printer jammed or ran out of paper: print again, marked as a copy. --}}
+                            <x-button
+                                variant="secondary"
+                                size="sm"
+                                x-on:click="$dispatch('print-invoice', { url: '{{ route('invoices.print', $invoice) }}' })"
+                            >
+                                إعادة الطباعة (نسخة)
+                            </x-button>
+                        </li>
+                    @endforeach
+                </ul>
             </section>
         @endif
     </div>
