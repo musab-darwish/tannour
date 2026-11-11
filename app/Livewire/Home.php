@@ -2,80 +2,40 @@
 
 namespace App\Livewire;
 
-use App\Enums\ToastType;
-use App\Livewire\Concerns\ShowsToasts;
+use App\Enums\Permission;
+use App\Models\Invoice;
+use App\Services\DashboardService;
+use App\Services\ShiftService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /**
- * Temporary home page: a living preview of the visual identity
- * (colors, fonts, buttons, status badges) until real screens replace it.
+ * The home page, shaped by what the user may do: their own shift and a
+ * way into the counter for a cashier; the day's figures and the open
+ * shifts for whoever sees the bakery's numbers.
+ *
+ * A cashier lands on the counter itself after signing in (see Login);
+ * this page is where the logo and "الرئيسية" lead.
  */
-#[Title('دليل الهوية')]
+#[Title('الرئيسية')]
 class Home extends Component
 {
-    use ShowsToasts;
-
-    /**
-     * Quick-weight buttons, in kilograms. Kept as strings: weights never pass through floats.
-     *
-     * @var list<string>
-     */
-    public const array WEIGHTS = ['1', '1.5', '2', '3'];
-
-    public string $selectedWeight = '1';
-
-    public function selectWeight(string $weight): void
+    public function render(ShiftService $shifts, DashboardService $dashboard): View
     {
-        // The value comes from the browser, so only accept one of the known weights.
-        if (in_array($weight, self::WEIGHTS, true)) {
-            $this->selectedWeight = $weight;
-        }
-    }
+        $user = auth()->user();
+        $seesFigures = Gate::allows('viewAll', Invoice::class);
 
-    /**
-     * Demonstrates a toast sent from the server after an action.
-     */
-    public function saveDemo(): void
-    {
-        $this->toast("حُفظ الوزن {$this->selectedWeight} كغ.");
-    }
-
-    /**
-     * Demonstrates an action behind a confirmation dialog.
-     */
-    public function cancelDemo(): void
-    {
-        $this->toast('أُلغيت الفاتورة التجريبية.', ToastType::Warning);
-    }
-
-    public function render(): View
-    {
         return view('livewire.home', [
-            'weights' => self::WEIGHTS,
-            'palette' => $this->palette(),
+            'user' => $user,
+            'canSell' => $user->can(Permission::CreateSales->value),
+            'myShift' => $user->can(Permission::ManageShifts->value) ? $shifts->openShiftOf($user) : null,
+            'managesShifts' => $user->can(Permission::ManageShifts->value),
+            'seesFigures' => $seesFigures,
+            'today' => $seesFigures ? $dashboard->today() : null,
+            'openShifts' => $seesFigures ? $dashboard->openShifts() : collect(),
+            'canCloseOthers' => $user->can(Permission::CloseOthersShifts->value),
         ]);
-    }
-
-    /**
-     * @return list<array{token: string, hex: string, usage: string, swatch: string}>
-     */
-    private function palette(): array
-    {
-        return [
-            ['token' => 'crust', 'hex' => '#8B4A1F', 'usage' => 'الرئيسي', 'swatch' => 'bg-crust'],
-            ['token' => 'crust-hover', 'hex' => '#6E3815', 'usage' => 'تمرير الزر', 'swatch' => 'bg-crust-hover'],
-            ['token' => 'wheat', 'hex' => '#E3A83B', 'usage' => 'الثانوي', 'swatch' => 'bg-wheat'],
-            ['token' => 'wheat-soft', 'hex' => '#F6E3BC', 'usage' => 'إبراز خفيف', 'swatch' => 'bg-wheat-soft'],
-            ['token' => 'dough', 'hex' => '#FBF6EC', 'usage' => 'خلفية الصفحات', 'swatch' => 'bg-dough'],
-            ['token' => 'surface', 'hex' => '#FFFFFF', 'usage' => 'البطاقات', 'swatch' => 'bg-surface'],
-            ['token' => 'line', 'hex' => '#E8DCC8', 'usage' => 'الحدود', 'swatch' => 'bg-line'],
-            ['token' => 'ink', 'hex' => '#2B1D12', 'usage' => 'النص', 'swatch' => 'bg-ink'],
-            ['token' => 'ink-muted', 'hex' => '#6B5848', 'usage' => 'نص ثانوي', 'swatch' => 'bg-ink-muted'],
-            ['token' => 'success', 'hex' => '#2F855A', 'usage' => 'مدفوع، مؤكد', 'swatch' => 'bg-success'],
-            ['token' => 'warning', 'hex' => '#C77D0A', 'usage' => 'بانتظار التأكيد', 'swatch' => 'bg-warning'],
-            ['token' => 'danger', 'hex' => '#C0392B', 'usage' => 'عجز، ملغى', 'swatch' => 'bg-danger'],
-        ];
     }
 }

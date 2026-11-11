@@ -2,10 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DefaultRole;
+use App\Enums\InvoiceStatus;
 use App\Livewire\Home;
+use App\Models\Invoice;
+use App\Models\Shift;
 use App\Models\User;
+use App\Services\DashboardService;
+use App\Services\ShiftService;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -27,7 +33,7 @@ class HomePageTest extends TestCase
             ->assertSee('dir="rtl"', escape: false)
             ->assertSee('lang="ar"', escape: false)
             ->assertSee('aria-label="القائمة الرئيسية"', escape: false)
-            ->assertSee('دليل الهوية — '.config('app.name'))
+            ->assertSee('الرئيسية — '.config('app.name'))
             ->assertSee('أحمد الكاشير')
             ->assertSeeLivewire(Home::class);
     }
@@ -59,18 +65,67 @@ class HomePageTest extends TestCase
             ->assertSee('aria-current="page"', escape: false);
     }
 
-    public function test_selecting_a_quick_weight_updates_the_selection(): void
+    // ---- Shaped by what the user may do -------------------------------------------------
+
+    public function test_a_cashier_sees_their_shift_and_the_way_to_the_counter_but_no_figures(): void
     {
-        Livewire::test(Home::class)
-            ->assertSet('selectedWeight', '1')
-            ->call('selectWeight', '1.5')
-            ->assertSet('selectedWeight', '1.5');
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $cashier = User::factory()->create()->assignRole(DefaultRole::Cashier);
+
+        $this->actingAs($cashier)->get(route('home'))
+            ->assertSee('لا وردية مفتوحة')
+            ->assertSee(route('sell'))
+            ->assertDontSee('الورديات المفتوحة');
+
+        app(ShiftService::class)->open($cashier, '100');
+
+        $this->actingAs($cashier)->get(route('home'))->assertSee('ورديتك مفتوحة');
     }
 
-    public function test_an_unknown_weight_from_the_browser_is_ignored(): void
+    public function test_whoever_sees_the_figures_gets_the_day_and_the_open_shifts(): void
     {
-        Livewire::test(Home::class)
-            ->call('selectWeight', '999')
-            ->assertSet('selectedWeight', '1');
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+        $cashier = User::factory()->create(['name' => 'سامي'])->assignRole(DefaultRole::Cashier);
+        Shift::factory()->for($cashier)->create();
+
+        Invoice::factory()->create(['subtotal' => '13.00', 'total' => '13.00', 'paid' => '13.00']);
+        Invoice::factory()->create(['subtotal' => '10.00', 'discount' => '1.00', 'total' => '9.00', 'paid' => '9.00', 'discount_reason' => 'زبون دائم']);
+        Invoice::factory()->create(['status' => InvoiceStatus::Cancelled, 'cancelled_at' => now(), 'cancelled_by' => $owner->id, 'cancelled_reason' => 'خطأ']);
+        Invoice::factory()->create(['issued_at' => now()->subDay()]);   // yesterday: not today's
+
+        $today = app(DashboardService::class)->today();
+        $this->assertSame(2, $today['sales_count']);
+        $this->assertSame('22.00', $today['sales_total']);
+        $this->assertSame(1, $today['discounts_count']);
+        $this->assertSame('1.00', $today['discounts_total']);
+        $this->assertSame(1, $today['cancelled_count']);
+
+        $this->actingAs($owner)->get(route('home'))
+            ->assertSee('اليوم')
+            ->assertSee('22.00')
+            ->assertSee('أُلغيت اليوم 1 فاتورة')
+            ->assertSee('الورديات المفتوحة')
+            ->assertSee('سامي');
+    }
+
+    public function test_someone_with_no_counter_screens_is_pointed_to_the_menu(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+
+        $this->actingAs(User::factory()->create()->assignRole(DefaultRole::Monitor))
+            ->get(route('home'))
+            ->assertSee('الشاشات المتاحة لك في القائمة');
+    }
+
+    public function test_a_cashier_lands_on_the_counter_after_signing_in_and_others_on_the_home_page(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $cashier = User::factory()->create()->assignRole(DefaultRole::Cashier);
+        $owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+
+        $this->assertSame('sell', $cashier->landingRoute());
+        $this->assertSame('home', $owner->landingRoute());
+        $this->assertSame('home', User::factory()->create()->assignRole(DefaultRole::Accountant)->landingRoute());
     }
 }

@@ -4,8 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\DefaultRole;
 use App\Enums\ToastType;
-use App\Livewire\Home;
+use App\Livewire\Customers\Index as CustomersIndex;
 use App\Livewire\Users\Editor;
+use App\Models\Customer;
 use App\Models\User;
 use App\Support\Toast;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -99,12 +100,15 @@ class ToastTest extends TestCase
 
     public function test_an_action_on_the_current_page_dispatches_a_toast_without_reloading(): void
     {
-        Livewire::actingAs(User::factory()->create())
-            ->test(Home::class)
-            ->call('selectWeight', '2')
-            ->call('saveDemo')
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $customer = Customer::factory()->create(['name' => 'خالد']);
+
+        // Archiving from the list stays on the list, so the toast is dispatched, not flashed.
+        Livewire::actingAs(User::factory()->create()->assignRole(DefaultRole::Owner))
+            ->test(CustomersIndex::class)
+            ->call('setActive', $customer->id, false)
             ->assertNoRedirect()
-            ->assertDispatched('toast', message: 'حُفظ الوزن 2 كغ.', type: 'success');
+            ->assertDispatched('toast', message: 'أُرشف خالد.', type: 'success');
     }
 
     public function test_the_confirm_dialog_puts_the_action_on_its_confirm_button(): void

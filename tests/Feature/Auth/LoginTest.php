@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\DefaultRole;
 use App\Livewire\Auth\Login;
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
@@ -39,6 +41,18 @@ class LoginTest extends TestCase
             ->assertRedirect(route('home'));
 
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_cashier_lands_at_the_counter_after_signing_in(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        User::factory()->create(['username' => 'sami'])->assignRole(DefaultRole::Cashier);
+
+        Livewire::test(Login::class)
+            ->set('username', 'sami')
+            ->set('password', 'password')
+            ->call('login')
+            ->assertRedirect(route('sell'));
     }
 
     public function test_username_is_matched_regardless_of_case_and_surrounding_spaces(): void

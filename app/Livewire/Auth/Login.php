@@ -80,7 +80,7 @@ class Login extends Component
         // A fresh session id after login prevents session fixation.
         session()->regenerate();
 
-        $this->redirectIntended(route('home'));
+        $this->redirectIntended(route(auth()->user()->landingRoute()));
     }
 
     public function render(): View

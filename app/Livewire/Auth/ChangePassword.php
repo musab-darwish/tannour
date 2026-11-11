@@ -47,7 +47,7 @@ class ChangePassword extends Component
         Toast::flash('تغيّرت كلمة المرور. أُغلقت جلساتك على الأجهزة الأخرى.');
 
         // A full page load (not wire:navigate): the session was just regenerated.
-        $this->redirectRoute('home');
+        $this->redirectRoute(auth()->user()->landingRoute());
     }
 
     public function render(): View

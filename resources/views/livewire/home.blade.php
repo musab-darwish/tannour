@@ -1,116 +1,100 @@
 <div class="mx-auto flex max-w-5xl flex-col gap-6">
-    <p class="text-ink-muted">
-        صفحة مؤقتة تعرض هوية «{{ config('app.name') }}» كما ستظهر في كل الشاشات: الألوان، والخطوط، والأزرار، وألوان الحالات.
-    </p>
+    <div>
+        <h2 class="font-display text-2xl font-bold">أهلاً، {{ $user->name }}</h2>
+        <p class="mt-1 text-ink-muted">{{ today()->translatedFormat('l j F Y') }}</p>
+    </div>
 
-    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
-        <h2 class="text-xl font-bold">الألوان</h2>
+    {{-- The cashier's own day: their shift, and the way to the counter. --}}
+    @if ($canSell || $managesShifts)
+        <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" aria-label="ورديتي">
+            <div>
+                @if ($myShift?->isLeftOver())
+                    <x-badge tone="danger">ورديتك مفتوحة منذ {{ $myShift->opened_at->translatedFormat('l j F') }}</x-badge>
+                    <p class="mt-2 text-ink-muted">أغلقها بعدّ النقد قبل البيع النقدي.</p>
+                @elseif ($myShift)
+                    <x-badge tone="success">ورديتك مفتوحة</x-badge>
+                    <p class="mt-2 text-ink-muted">منذ {{ $myShift->opened_at->format('H:i') }}، بدأت بـ {{ \App\Support\Money::display($myShift->opening_cash) }}.</p>
+                @elseif ($managesShifts)
+                    <x-badge tone="warning">لا وردية مفتوحة</x-badge>
+                    <p class="mt-2 text-ink-muted">افتح وردية لتبيع نقداً.</p>
+                @endif
+            </div>
 
-        <ul class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            @foreach ($palette as $color)
-                <li class="overflow-hidden rounded-md border border-line">
-                    <div class="h-14 {{ $color['swatch'] }}"></div>
-                    <div class="p-3">
-                        <p class="font-medium">{{ $color['usage'] }}</p>
-                        <p class="text-sm text-ink-muted" dir="ltr">{{ $color['token'] }} · {{ $color['hex'] }}</p>
+            <div class="flex gap-2 max-sm:*:flex-1">
+                @if ($managesShifts)
+                    <x-button-link :href="route('shift')" variant="secondary">الوردية</x-button-link>
+                @endif
+                @if ($canSell)
+                    <x-button-link :href="route('sell')" size="lg">البيع</x-button-link>
+                @endif
+            </div>
+        </section>
+    @endif
+
+    {{-- The day in figures, for whoever sees them. --}}
+    @if ($seesFigures)
+        <section class="flex flex-col gap-3" aria-labelledby="today-title">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="today-title" class="text-lg font-bold">اليوم</h2>
+                <a href="{{ route('invoices.index', ['day' => today()->toDateString()]) }}" wire:navigate class="text-sm text-crust underline-offset-4 hover:underline">فواتير اليوم</a>
+            </div>
+
+            <dl class="grid grid-cols-2 gap-3 md:grid-cols-4">
+                @foreach ([
+                    ['المبيعات', $today['sales_total'], $today['sales_count'].' فاتورة'],
+                    ['نقداً', $today['cash'], 'بعد المردود'],
+                    ['تحويلات', $today['transfers'], 'بعد المردود'],
+                    ['خصومات', $today['discounts_total'], $today['discounts_count'].' فاتورة'],
+                ] as [$label, $amount, $note])
+                    <div class="rounded-lg border border-line bg-surface p-4">
+                        <dt class="text-sm text-ink-muted">{{ $label }}</dt>
+                        <dd class="mt-1 text-2xl font-bold"><x-money :amount="$amount" /></dd>
+                        <dd class="text-sm text-ink-muted">{{ $note }}</dd>
                     </div>
-                </li>
-            @endforeach
-        </ul>
-    </section>
+                @endforeach
+            </dl>
 
-    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
-        <h2 class="text-xl font-bold">الخطوط</h2>
+            @if ($today['cancelled_count'] > 0)
+                <p class="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                    أُلغيت اليوم {{ $today['cancelled_count'] }} فاتورة.
+                    <a href="{{ route('invoices.index', ['status' => 'cancelled']) }}" wire:navigate class="font-medium underline underline-offset-4">عرضها</a>
+                </p>
+            @endif
+        </section>
 
-        <div class="mt-4 grid gap-6 sm:grid-cols-2">
-            <div>
-                <p class="text-sm text-ink-muted">العناوين — ثمانية (عريض)</p>
-                <p class="mt-1 font-display text-4xl font-bold">خبز بلدي بالوزن والأمانة</p>
-            </div>
-            <div>
-                <p class="text-sm text-ink-muted">الواجهة والأرقام — ثمانية</p>
-                <p class="mt-1 text-lg">فاتورة رقم 1024 بوزن 2.500 كغ</p>
-                <p class="mt-1 text-3xl font-semibold"><x-money amount="17.50" /></p>
-                <p class="mt-1 tracking-widest text-ink-muted tabular-nums">0123456789</p>
-            </div>
-        </div>
-    </section>
+        <section class="flex flex-col gap-3" aria-labelledby="shifts-title">
+            <h2 id="shifts-title" class="text-lg font-bold">الورديات المفتوحة</h2>
 
-    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
-        <h2 class="text-xl font-bold">الأزرار</h2>
+            @if ($openShifts->isEmpty())
+                <p class="rounded-lg border border-dashed border-line bg-surface px-4 py-6 text-center text-ink-muted">لا وردية مفتوحة الآن.</p>
+            @else
+                <ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-4">
+                    @foreach ($openShifts as $openShift)
+                        <li wire:key="open-{{ $openShift->id }}" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                            <p class="flex flex-wrap items-baseline gap-x-2">
+                                <span class="font-bold">{{ $openShift->user->name }}</span>
+                                <span class="text-sm text-ink-muted">منذ {{ $openShift->opened_at->translatedFormat('j F، H:i') }}</span>
+                                @if ($openShift->isLeftOver())
+                                    <x-badge tone="danger">من يوم سابق</x-badge>
+                                @endif
+                            </p>
 
-        <div class="mt-4 flex flex-wrap gap-3">
-            <x-button>حفظ وطباعة</x-button>
-            <x-button variant="secondary">إلغاء</x-button>
-            <x-button disabled>غير متاح</x-button>
-        </div>
+                            <div class="flex gap-2">
+                                <x-button-link :href="route('invoices.index', ['shift' => $openShift->id])" variant="secondary" size="sm">فواتيرها</x-button-link>
+                                @if ($canCloseOthers || $openShift->user_id === $user->id)
+                                    <x-button-link :href="route('shifts.close', $openShift)" variant="secondary" size="sm">إغلاق</x-button-link>
+                                @endif
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    @endif
 
-        <h3 class="mt-6 text-lg font-semibold">أزرار الوزن</h3>
-        <p class="mt-1 text-sm text-ink-muted">
-            اضغط وزناً: الاختيار يُحفظ في الخادم عبر Livewire. الوزن المختار الآن:
-            <span class="font-semibold text-ink tabular-nums" data-test="selected-weight">{{ $selectedWeight }}</span> كغ.
+    @unless ($canSell || $managesShifts || $seesFigures)
+        <p class="rounded-lg border border-dashed border-line bg-surface px-4 py-10 text-center text-ink-muted">
+            الشاشات المتاحة لك في القائمة.
         </p>
-
-        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            @foreach ($weights as $weight)
-                <button
-                    type="button"
-                    wire:key="weight-{{ $weight }}"
-                    wire:click="selectWeight('{{ $weight }}')"
-                    aria-pressed="{{ $weight === $selectedWeight ? 'true' : 'false' }}"
-                    @class([
-                        'rounded-lg py-5 text-2xl font-semibold tabular-nums transition-colors',
-                        'bg-crust text-white' => $weight === $selectedWeight,
-                        'bg-wheat-soft text-ink hover:bg-wheat' => $weight !== $selectedWeight,
-                    ])
-                >
-                    {{ $weight }} <span class="text-base font-medium">كغ</span>
-                </button>
-            @endforeach
-        </div>
-    </section>
-
-    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
-        <h2 class="text-xl font-bold">الإشعارات والتأكيد</h2>
-        <p class="mt-1 text-sm text-ink-muted">
-            كل عملية تُنهي بإشعار يختفي وحده (مرّر الفأرة فوقه ليبقى). والعمليات التي يصعب التراجع عنها تسأل أولاً.
-        </p>
-
-        <div class="mt-4 flex flex-wrap gap-3">
-            {{-- Sent by the server, after the action runs (shows the button's loading state too). --}}
-            <x-button wire:click="saveDemo">حفظ (من الخادم)</x-button>
-
-            {{-- Sent in the browser, without a request. --}}
-            <x-button variant="secondary" x-on:click="$dispatch('toast', { message: 'تعذّر الاتصال بالطابعة.', type: 'error' })">خطأ</x-button>
-            <x-button variant="secondary" x-on:click="$dispatch('toast', { message: 'تحويل بانتظار تأكيد المحاسب.', type: 'warning' })">تنبيه</x-button>
-            <x-button variant="secondary" x-on:click="$dispatch('toast', { message: 'سعر الكيلو الجديد يبدأ غداً.', type: 'info' })">معلومة</x-button>
-
-            <x-confirm
-                title="إلغاء الفاتورة رقم 1024؟"
-                message="تبقى الفاتورة في السجل بحالة «ملغاة» ولا يمكن التراجع عن الإلغاء."
-                confirm-label="إلغاء الفاتورة"
-                cancel-label="رجوع"
-                wire:click="cancelDemo"
-            >
-                <x-slot:trigger>
-                    <x-button variant="outline-danger">إلغاء فاتورة…</x-button>
-                </x-slot:trigger>
-            </x-confirm>
-        </div>
-    </section>
-
-    <section class="rounded-lg border border-line bg-surface p-4 sm:p-5">
-        <h2 class="text-xl font-bold">ألوان الحالات</h2>
-        <p class="mt-1 text-sm text-ink-muted">كل لون يحمل المعنى نفسه في كل النظام.</p>
-
-        <div class="mt-4 flex flex-wrap gap-2">
-            <x-badge tone="success">مدفوعة</x-badge>
-            <x-badge tone="success">مؤكَّد</x-badge>
-            <x-badge tone="warning">بانتظار التأكيد</x-badge>
-            <x-badge tone="warning">مدفوعة جزئياً</x-badge>
-            <x-badge tone="danger">متأخرة</x-badge>
-            <x-badge tone="danger">ملغاة</x-badge>
-            <x-badge>جديد</x-badge>
-        </div>
-    </section>
+    @endunless
 </div>

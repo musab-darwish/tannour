@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
+use App\Enums\Permission;
 use App\Support\Numbers;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Gate;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
@@ -39,6 +41,17 @@ class User extends Authenticatable
                 'created' => ActivityDescription::UserCreated->value,
                 default => ActivityDescription::UserUpdated->value,
             });
+    }
+
+    /**
+     * Where the user starts after signing in: a cashier straight at the
+     * counter, everyone else on the home page.
+     */
+    public function landingRoute(): string
+    {
+        return $this->can(Permission::CreateSales->value) && ! Gate::forUser($this)->allows('viewAll', Invoice::class)
+            ? 'sell'
+            : 'home';
     }
 
     /**
