@@ -141,6 +141,88 @@
         @endif
     </section>
 
+    {{-- Cancelling: for whoever may, folded away until asked for. --}}
+    @if ($canCancel && ! $cancelling)
+        <div class="flex justify-end">
+            <x-button variant="outline-danger" wire:click="startCancelling" class="max-sm:w-full">إلغاء الفاتورة</x-button>
+        </div>
+    @endif
+
+    @if ($canCancel && $cancelling)
+        <form wire:submit="review" class="flex animate-fade-in flex-col gap-5 rounded-lg border border-danger/40 bg-surface p-4 sm:p-5" novalidate>
+            <div>
+                <h2 class="text-lg font-bold text-danger-ink">إلغاء الفاتورة {{ $invoice->number }}</h2>
+                <p class="mt-1 text-ink-muted">تبقى في السجل برقمها بحالة «ملغاة»، ويُسجَّل اسمك والسبب.</p>
+            </div>
+
+            @if ($reviewing)
+                {{-- Step two: say exactly what will happen, before it becomes final. --}}
+                <div class="flex animate-fade-in flex-col gap-3 rounded-md bg-danger-soft p-4 text-danger-ink">
+                    <p class="leading-relaxed">
+                        ستُلغى الفاتورة {{ $invoice->number }}
+                        @if (bccomp($invoice->paid, '0', 2) > 0)
+                            ويُرد <x-money :amount="$invoice->paid" class="font-bold" />
+                            @if ($refundMethod === 'cash')
+                                نقداً من درج وردية {{ $refundShift?->user->name }}، فينقص النقد المتوقع فيها.
+                            @else
+                                تحويلاً عبر {{ $refundTransferMethod?->name }} برقم <span dir="ltr" class="font-bold">{{ \App\Services\PaymentService::normalizeReference($reference) }}</span>.
+                            @endif
+                        @else
+                            ولا مبلغ يُرد.
+                        @endif
+                    </p>
+                    <p class="text-sm font-medium">لا يمكن التراجع عن الإلغاء.</p>
+
+                    <div class="flex gap-2 *:flex-1">
+                        <x-button variant="danger" wire:click="cancel" wire:loading.attr="disabled" wire:target="cancel">تأكيد الإلغاء</x-button>
+                        <x-button variant="secondary" wire:click="backToForm">رجوع</x-button>
+                    </div>
+                </div>
+            @else
+                <x-form.input name="reason" label="سبب الإلغاء" autocomplete="off" placeholder="مثلاً: الوزن كُتب خطأ" autofocus />
+
+                @if (bccomp($invoice->paid, '0', 2) > 0)
+                    <fieldset class="flex flex-col gap-3">
+                        <legend class="mb-1 font-medium">ردّ <x-money :amount="$invoice->paid" /></legend>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach (['cash' => 'نقداً', 'transfer' => 'تحويلاً'] as $value => $label)
+                                <label class="relative flex cursor-pointer items-center justify-center gap-2 rounded-md border border-line px-3 py-2.5 font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft">
+                                    <input type="radio" wire:model.live="refundMethod" value="{{ $value }}" class="sr-only">
+                                    {{ $label }}
+                                </label>
+                            @endforeach
+                        </div>
+
+                        @if ($refundMethod === 'cash')
+                            <x-form.select name="refundShiftId" label="من درج وردية" wire:model="refundShiftId" hint="الوردية المفتوحة التي يخرج النقد من درجها.">
+                                <option value="">اختر...</option>
+                                @foreach ($openShifts as $openShift)
+                                    <option value="{{ $openShift->id }}">{{ $openShift->user->name }} (#{{ $openShift->id }})</option>
+                                @endforeach
+                            </x-form.select>
+                        @else
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <x-form.select name="transferMethodId" label="تطبيق التحويل" wire:model="transferMethodId">
+                                    <option value="">اختر...</option>
+                                    @foreach ($transferMethods as $transferMethod)
+                                        <option value="{{ $transferMethod->id }}">{{ $transferMethod->name }}</option>
+                                    @endforeach
+                                </x-form.select>
+                                <x-form.input name="reference" label="رقم حوالة الرد" autocomplete="off" ltr />
+                            </div>
+                        @endif
+                    </fieldset>
+                @endif
+
+                <div class="flex gap-2 *:flex-1">
+                    <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="review">مراجعة</x-button>
+                    <x-button variant="secondary" wire:click="stopCancelling">تراجع</x-button>
+                </div>
+            @endif
+        </form>
+    @endif
+
     <x-form.actions>
         <x-button
             variant="secondary"
@@ -148,7 +230,7 @@
         >
             {{ $invoice->printed_count === 0 ? 'طباعة' : 'طباعة نسخة' }}
         </x-button>
-        <x-button-link :href="route('invoices.index')" variant="secondary">رجوع إلى الفواتير</x-button-link>
+        <x-button-link :href="route('invoices.index')" variant="secondary">رجوع</x-button-link>
     </x-form.actions>
 
     {{-- Prints out of sight: the page inside prints itself once loaded. --}}

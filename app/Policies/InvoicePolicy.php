@@ -21,15 +21,23 @@ class InvoicePolicy
         return $user->can(Permission::CreateSales->value) || $this->viewAll($user);
     }
 
-    /** Every cashier's invoices, not only one's own. */
+    /**
+     * Every cashier's invoices, not only one's own: whoever sees the reports,
+     * and whoever may cancel invoices (they have to find them first).
+     */
     public function viewAll(User $user): bool
     {
-        return $user->can(Permission::ViewReports->value);
+        return $user->can(Permission::ViewReports->value) || $user->can(Permission::CancelInvoices->value);
     }
 
     public function view(User $user, Invoice $invoice): bool
     {
         return $this->isOwn($user, $invoice) || $this->viewAll($user);
+    }
+
+    public function cancel(User $user, Invoice $invoice): bool
+    {
+        return ! $invoice->isCancelled() && $user->can(Permission::CancelInvoices->value);
     }
 
     /** Print (or reprint) it. */

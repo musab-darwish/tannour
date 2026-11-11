@@ -36,6 +36,7 @@ enum ActivityDescription: string
     case InvoiceIssued = 'invoice.issued';
     case InvoiceReprinted = 'invoice.reprinted';
     case DiscountGiven = 'invoice.discounted';
+    case InvoiceCancelled = 'invoice.cancelled';
     case PaymentReceived = 'payment.received';
     case PaymentConfirmed = 'payment.confirmed';
 
@@ -68,6 +69,7 @@ enum ActivityDescription: string
             self::InvoiceIssued => 'أصدر فاتورة',
             self::InvoiceReprinted => 'أعاد طباعة فاتورة',
             self::DiscountGiven => 'أعطى خصماً',
+            self::InvoiceCancelled => 'ألغى فاتورة',
             self::PaymentReceived => 'استلم دفعة',
             self::PaymentConfirmed => 'أكّد وصول حوالة',
             self::CustomerCreated => 'أضاف عميلاً',
@@ -90,7 +92,8 @@ enum ActivityDescription: string
             self::SequenceStarted => ActivityLogName::Settings,
             self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
             self::ShiftOpened, self::ShiftClosed => ActivityLogName::Shifts,
-            self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::PaymentReceived, self::PaymentConfirmed => ActivityLogName::Sales,
+            self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::InvoiceCancelled,
+            self::PaymentReceived, self::PaymentConfirmed => ActivityLogName::Sales,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
         };
     }

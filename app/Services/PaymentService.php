@@ -184,6 +184,87 @@ class PaymentService
     }
 
     /**
+     * Give back what an invoice was paid, as a refund linked to it: cash out
+     * of $shift's drawer (which lowers the cash it should hold), or a
+     * transfer with its own reference. Used when an invoice is cancelled;
+     * the caller holds the transaction, the invoice lock and the log entry.
+     */
+    public function refund(
+        User $refunder,
+        Invoice $invoice,
+        string $amount,
+        PaymentMethod $method,
+        ?Shift $shift = null,
+        ?TransferMethod $transferMethod = null,
+        ?string $reference = null,
+    ): Payment {
+        $this->ensureValidAmount($amount);
+
+        if (bccomp($amount, $invoice->paid, 2) > 0) {
+            throw ValidationException::withMessages(['amount' => 'لا يُرد أكثر مما دُفع في الفاتورة.']);
+        }
+
+        $reference = $reference !== null ? self::normalizeReference($reference) : null;
+
+        if ($method === PaymentMethod::Transfer) {
+            $this->ensureValidTransfer($transferMethod, $reference);
+            $shift = null;
+        } else {
+            $transferMethod = null;
+            $reference = null;
+            $shift = $this->refundShift($shift);
+        }
+
+        try {
+            return DB::transaction(function () use ($refunder, $invoice, $amount, $method, $shift, $transferMethod, $reference): Payment {
+                $payment = Payment::create([
+                    'kind' => PaymentKind::Refund,
+                    'method' => $method,
+                    'amount' => $amount,
+                    'customer_id' => $invoice->customer_id,
+                    'shift_id' => $shift?->id,
+                    'transfer_method_id' => $transferMethod?->id,
+                    'reference' => $reference,
+                    'status' => PaymentStatus::Confirmed,
+                    'received_at' => now(),
+                    'received_by' => $refunder->id,
+                    'confirmed_at' => now(),
+                    'confirmed_by' => $refunder->id,
+                ]);
+
+                PaymentAllocation::create(['payment_id' => $payment->id, 'invoice_id' => $invoice->id, 'amount' => $amount]);
+
+                $this->refreshPaid($invoice);
+
+                return $payment;
+            });
+        } catch (UniqueConstraintViolationException) {
+            $this->ensureReferenceIsFree($transferMethod, (string) $reference);
+
+            throw ValidationException::withMessages(['reference' => 'رقم الحوالة مستخدم.']);
+        }
+    }
+
+    /**
+     * The drawer cash is refunded from: an open shift of today, locked so
+     * its closing waits for the refund.
+     */
+    private function refundShift(?Shift $shift): Shift
+    {
+        $shift = $shift !== null ? Shift::query()->lockForUpdate()->find($shift->id) : null;
+
+        if ($shift === null || ! $shift->isOpen()) {
+            throw ValidationException::withMessages(['refund_shift' => 'يُرد النقد من درج وردية مفتوحة. اختر وردية، أو ردّ بالتحويل.']);
+        }
+
+        if ($shift->isLeftOver()) {
+            throw ValidationException::withMessages(['refund_shift' => 'هذه الوردية مفتوحة منذ يوم سابق، ولا يُصرف من درجها قبل إغلاقها.']);
+        }
+
+        return $shift;
+    }
+
+    /**
      * Set what an invoice has been paid, from its confirmed payments minus
      * confirmed refunds, and its status with it. A cancelled invoice keeps
      * its status.

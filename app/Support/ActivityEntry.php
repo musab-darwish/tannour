@@ -70,6 +70,7 @@ class ActivityEntry
         'subtotal' => 'المجموع',
         'discount' => 'الخصم',
         'discount_percent' => 'نسبة الخصم',
+        'refund' => 'المبلغ المردود',
         'quantity' => 'الوزن',
         'total' => 'الإجمالي',
     ];
@@ -283,7 +284,7 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount' => Money::display((string) $value),
+            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund' => Money::display((string) $value),
             'discount_percent' => $value.'%',
             'quantity' => Numbers::trimDecimal((string) $value).' كغ',
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
