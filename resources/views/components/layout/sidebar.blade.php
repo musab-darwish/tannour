@@ -52,6 +52,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can('viewAny', \App\Models\FlourDeposit::class)
+            <x-layout.nav-link :href="route('flour.index')" :active="request()->routeIs('flour.*')">
+                خدمة الطحين
+            </x-layout.nav-link>
+        @endcan
+
         @can('viewAny', \App\Models\Invoice::class)
             <x-layout.nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
                 الفواتير

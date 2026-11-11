@@ -1,0 +1,170 @@
+@php($trim = fn (?string $kg): string => \App\Support\Numbers::trimDecimal((string) $kg))
+
+<div class="mx-auto flex max-w-2xl flex-col gap-5">
+    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-2xl font-bold tabular-nums">إيصال {{ $deposit->receipt_number }}</h2>
+            <x-badge :tone="$deposit->status->tone()">{{ $deposit->status->label() }}</x-badge>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
+            <div>
+                <dt class="text-sm text-ink-muted">الزبون</dt>
+                <dd class="font-medium">{{ $deposit->customer->name }}</dd>
+                <dd dir="ltr" class="text-end text-sm text-ink-muted tabular-nums">{{ $deposit->customer->phone }}</dd>
+            </div>
+            <div>
+                <dt class="text-sm text-ink-muted">الطحين</dt>
+                <dd class="text-xl font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($deposit->flour_kg) }}</span> كغ</dd>
+                <dd class="text-sm text-ink-muted">
+                    {{ $deposit->pricing_mode->label() }}@if ($deposit->bags_count): {{ $deposit->bags_count }} كيس @endif
+                </dd>
+            </div>
+            <div>
+                <dt class="text-sm text-ink-muted">استلمه</dt>
+                <dd class="font-medium">{{ $deposit->receivedBy->name }}، <span class="tabular-nums">{{ $deposit->received_at->translatedFormat('j F، H:i') }}</span></dd>
+            </div>
+            @if ($deposit->inspectedBy)
+                <div>
+                    <dt class="text-sm text-ink-muted">فحصه</dt>
+                    <dd class="font-medium">{{ $deposit->inspectedBy->name }}، <span class="tabular-nums">{{ $deposit->inspected_at->format('H:i') }}</span></dd>
+                </div>
+            @endif
+        </dl>
+
+        @if ($deposit->status === \App\Enums\FlourDepositStatus::Rejected)
+            <p class="rounded-md bg-danger-soft px-3 py-2.5 text-danger-ink">
+                <span class="font-bold">مرفوض:</span> {{ $deposit->rejection_reason }}. يُعاد الطحين للزبون.
+            </p>
+        @endif
+
+        {{-- Paid: the bread owed. --}}
+        @if ($deposit->bread_kg_entitled !== null)
+            <div class="grid grid-cols-2 gap-3 border-t border-line pt-4">
+                <div>
+                    <p class="text-sm text-ink-muted">رصيد الخبز المتبقي</p>
+                    <p class="text-3xl font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($deposit->bread_kg_remaining) }}</span> كغ</p>
+                </div>
+                <div>
+                    <p class="text-sm text-ink-muted">من أصل</p>
+                    <p class="text-lg font-medium"><span dir="ltr" class="tabular-nums">{{ $trim($deposit->bread_kg_entitled) }}</span> كغ</p>
+                    <p class="text-sm text-ink-muted">
+                        الأجرة <x-money :amount="$deposit->fee_total" />
+                        @if ($deposit->invoice)
+                            — <a href="{{ route('invoices.show', $deposit->invoice) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">فاتورة {{ $deposit->invoice->number }}</a>
+                        @endif
+                    </p>
+                </div>
+            </div>
+        @endif
+    </section>
+
+    {{-- Waiting for inspection --}}
+    @if ($canInspect)
+        <section class="flex animate-fade-in flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="inspect-title">
+            <h2 id="inspect-title" class="text-lg font-bold">الفحص</h2>
+
+            @if ($rejecting)
+                <form wire:submit="reject" class="flex flex-col gap-4" novalidate>
+                    <x-form.input name="rejectionReason" label="سبب الرفض" autocomplete="off" placeholder="مسوس، رطب، غير نظيف..." autofocus />
+                    <div class="flex gap-2 *:flex-1">
+                        <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="reject">رفض الطحين</x-button>
+                        <x-button variant="secondary" wire:click="$set('rejecting', false)">رجوع</x-button>
+                    </div>
+                </form>
+            @else
+                <div class="flex gap-2 *:flex-1">
+                    <x-button variant="outline-success" wire:click="accept" wire:loading.attr="disabled" wire:target="accept">مقبول</x-button>
+                    <x-button variant="outline-danger" wire:click="$set('rejecting', true)">مرفوض</x-button>
+                </div>
+            @endif
+        </section>
+    @elseif ($deposit->status === \App\Enums\FlourDepositStatus::Pending)
+        <p class="rounded-md bg-warning-soft px-3 py-2.5 text-warning-ink">بانتظار فحص المراقب.</p>
+    @endif
+
+    {{-- Waiting for the fee --}}
+    @if ($canPay)
+        <form wire:submit="pay" class="flex animate-fade-in flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="pay-title" novalidate>
+            <h2 id="pay-title" class="text-lg font-bold">دفع الأجرة</h2>
+
+            @if ($exceedsBags)
+                <p role="alert" class="rounded-md bg-warning-soft px-3 py-2.5 text-sm font-medium text-warning-ink">
+                    الوزن أكبر من {{ $deposit->bags_count }} كيس كامل. الأعدل أن يُحاسَب الزبون بالكيلو.
+                </p>
+            @endif
+
+            @if ($quoteError)
+                <p role="alert" class="rounded-md bg-danger-soft px-3 py-2.5 font-medium text-danger-ink">{{ $quoteError }}</p>
+            @elseif ($quote)
+                <dl class="flex flex-col divide-y divide-line">
+                    <div class="flex justify-between gap-4 py-2 first:pt-0">
+                        <dt class="text-ink-muted">
+                            <span dir="ltr" class="tabular-nums">{{ $trim($quote['quantity']) }}</span> {{ $quote['unit']->symbol() }}
+                            × <x-money :amount="$quote['price']->value" />
+                        </dt>
+                        <dd><x-money :amount="$quote['subtotal']" /></dd>
+                    </div>
+                    @if (bccomp($quote['rounding'], '0', 2) !== 0)
+                        <div class="flex justify-between gap-4 py-2">
+                            <dt class="text-ink-muted">التقريب</dt>
+                            <dd dir="ltr" class="tabular-nums">{{ \App\Support\Money::format($quote['rounding']) }}</dd>
+                        </div>
+                    @endif
+                    <div class="flex justify-between gap-4 py-2 text-lg font-bold">
+                        <dt>الأجرة</dt>
+                        <dd><x-money :amount="$quote['total']" /></dd>
+                    </div>
+                    <div class="flex justify-between gap-4 py-2 last:pb-0">
+                        <dt class="text-ink-muted">رصيد الخبز بعد الدفع</dt>
+                        <dd class="font-medium"><span dir="ltr" class="tabular-nums">{{ $trim($quote['bread_kg']) }}</span> كغ</dd>
+                    </div>
+                </dl>
+
+                <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="طريقة الدفع">
+                    @foreach (\App\Enums\PaymentMethod::cases() as $option)
+                        @php($disabled = $option === \App\Enums\PaymentMethod::Cash && ! $canTakeCash)
+                        <label @class([
+                            'relative flex items-center justify-center rounded-md border border-line px-3 py-2.5 font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft',
+                            'cursor-pointer' => ! $disabled,
+                            'cursor-not-allowed opacity-50' => $disabled,
+                        ])>
+                            <input type="radio" wire:model.live="method" value="{{ $option->value }}" class="sr-only" @disabled($disabled)>
+                            {{ $option->label() }}
+                        </label>
+                    @endforeach
+                </div>
+
+                @error('method')
+                    <p role="alert" class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+                @enderror
+
+                @if (! $canTakeCash)
+                    <p class="text-sm text-ink-muted">النقد يحتاج وردية مفتوحة اليوم. <a href="{{ route('shift') }}" wire:navigate class="text-crust underline-offset-4 hover:underline">الوردية</a></p>
+                @endif
+
+                @if ($method === 'transfer')
+                    <div class="grid animate-fade-in gap-4 sm:grid-cols-2">
+                        <x-form.select name="transferMethodId" label="تطبيق التحويل" wire:model="transferMethodId">
+                            <option value="">اختر...</option>
+                            @foreach ($transferMethods as $transferMethod)
+                                <option value="{{ $transferMethod->id }}">{{ $transferMethod->name }}</option>
+                            @endforeach
+                        </x-form.select>
+                        <x-form.input name="reference" label="رقم الحوالة" autocomplete="off" ltr />
+                    </div>
+                @endif
+
+                <x-form.actions>
+                    <x-button type="submit" size="lg" wire:loading.attr="disabled" wire:target="pay">دفع <x-money :amount="$quote['total']" /></x-button>
+                </x-form.actions>
+            @endif
+        </form>
+    @elseif ($deposit->status === \App\Enums\FlourDepositStatus::Accepted)
+        <p class="rounded-md bg-warning-soft px-3 py-2.5 text-warning-ink">مقبول، بانتظار دفع الأجرة عند الكاشير.</p>
+    @endif
+
+    <div class="flex">
+        <x-button-link :href="route('flour.index')" variant="secondary" class="max-sm:w-full">رجوع إلى خدمة الطحين</x-button-link>
+    </div>
+</div>

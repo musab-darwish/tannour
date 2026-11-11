@@ -10,6 +10,7 @@ use App\Livewire\Activity;
 use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Customers;
+use App\Livewire\Flour;
 use App\Livewire\Home;
 use App\Livewire\Invoices;
 use App\Livewire\Prices;
@@ -18,6 +19,7 @@ use App\Livewire\Sales;
 use App\Livewire\Settings;
 use App\Livewire\Shifts;
 use App\Livewire\Users;
+use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\Route;
 
@@ -78,6 +80,18 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->name('settings.transfer-methods');
 
         Route::get('/branding/logo', BakeryLogoController::class)->name('branding.logo');
+
+        Route::livewire('/flour', Flour\Index::class)
+            ->can('viewAny', FlourDeposit::class)
+            ->name('flour.index');
+
+        Route::livewire('/flour/receive', Flour\Receive::class)
+            ->middleware('can:'.Permission::ManageFlourDeposits->value)
+            ->name('flour.receive');
+
+        Route::livewire('/flour/deposits/{deposit}', Flour\Show::class)
+            ->can('view', 'deposit')
+            ->name('flour.show');
 
         Route::livewire('/invoices', Invoices\Index::class)
             ->can('viewAny', Invoice::class)
