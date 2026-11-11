@@ -27,6 +27,7 @@ return [
     'max' => [
         'file' => 'حجم :attribute يجب ألا يزيد عن :max كيلوبايت.',
         'numeric' => 'حقل :attribute يجب ألا يزيد عن :max.',
+        'file' => ':attribute يجب أن يكون ملفاً.',
         'string' => 'حقل :attribute يجب ألا يزيد عن :max حرفاً.',
     ],
     'mimes' => ':attribute يجب أن يكون بصيغة: :values.',
@@ -44,6 +45,7 @@ return [
     'regex' => 'صيغة :attribute غير صحيحة.',
     'required' => 'حقل :attribute مطلوب.',
     'string' => 'حقل :attribute يجب أن يكون نصاً.',
+    'uploaded' => 'تعذّر رفع :attribute.',
     'unique' => ':attribute مستخدم من قبل.',
 
     'attributes' => [
@@ -61,6 +63,7 @@ return [
         'startMode' => 'بدء العمل',
         'note' => 'السبب',
         'logo' => 'الشعار',
+        'files' => ['0' => 'الملف'],
     ],
 
 ];

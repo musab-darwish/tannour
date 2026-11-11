@@ -280,6 +280,76 @@ class SettingsTest extends TestCase
         $this->assertSame('', $this->settings->get(SettingKey::BakeryLogo));
     }
 
+    public function test_an_image_hiding_code_is_stored_harmlessly_under_a_random_image_name(): void
+    {
+        // Valid PNG bytes with PHP appended: it passes as an image, so what
+        // matters is that it can never run.
+        $polyglot = UploadedFile::fake()->createWithContent('shell.png', base64_decode(self::TINY_PNG).'<?php system("id");');
+
+        Livewire::test(Index::class)->set('logo', $polyglot)->call('save')->assertHasNoErrors();
+
+        $path = $this->settings->get(SettingKey::BakeryLogo);
+
+        // A random name with an image extension, nothing kept from the original.
+        $this->assertMatchesRegularExpression('#^branding/[A-Za-z0-9]{40}\.png$#', $path);
+
+        // Outside the web root, and returned only as an inert image.
+        $this->assertFileDoesNotExist(public_path($path));
+
+        $response = $this->get(route('branding.logo'));
+        $response->assertHeader('Content-Type', 'image/png');
+        $response->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringContainsString('sandbox', $response->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_a_forged_value_for_the_upload_is_refused(): void
+    {
+        foreach (['../../.env', 'livewire-file:../../../.env', 'C:\\Windows\\win.ini'] as $forged) {
+            Livewire::test(Index::class)
+                ->set('logo', $forged)
+                ->assertHasErrors('logo');
+        }
+
+        $this->assertSame('', $this->settings->get(SettingKey::BakeryLogo));
+    }
+
+    public function test_the_upload_endpoint_itself_accepts_only_small_images(): void
+    {
+        $rules = config('livewire.temporary_file_upload.rules');
+
+        $this->assertContains('image', $rules);
+        $this->assertContains('mimes:png,jpg,jpeg', $rules);
+        $this->assertNotContains('svg', config('livewire.temporary_file_upload.preview_mimes'));
+    }
+
+    public function test_the_upload_endpoint_refuses_a_request_without_a_valid_signature(): void
+    {
+        $this->post(route('livewire.upload-file'), ['files' => [$this->png()]])->assertUnauthorized();
+    }
+
+    public function test_a_user_without_the_permission_cannot_start_an_upload(): void
+    {
+        $manager = User::factory()->create()->assignRole(DefaultRole::Accountant);
+        $manager->givePermissionTo(Permission::ManageSettings);
+
+        $page = Livewire::actingAs($manager)->test(Index::class);
+
+        $manager->revokePermissionTo(Permission::ManageSettings);
+        auth()->setUser($manager->fresh());
+
+        $page->call('_startUpload', 'logo', [['name' => 'x.png', 'size' => 10, 'type' => 'image/png']], false)
+            ->assertForbidden();
+    }
+
+    public function test_private_files_have_no_public_route(): void
+    {
+        $this->settings->setLogo($this->png(), $this->owner);
+        $path = $this->settings->get(SettingKey::BakeryLogo);
+
+        $this->assertFalse(app('router')->has('storage.local'));
+        $this->get('/storage/'.$path)->assertNotFound();
+    }
+
     public function test_replacing_the_logo_removes_the_old_file(): void
     {
         $this->settings->setLogo($this->png('first.png'), $this->owner);

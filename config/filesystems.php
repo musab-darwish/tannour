@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // No public /storage route for private files: each file that must be
+            // shown has its own authenticated route (see BakeryLogoController).
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
