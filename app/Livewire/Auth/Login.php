@@ -19,10 +19,12 @@ use Livewire\Component;
 class Login extends Component
 {
     /**
-     * Two limits guard the password:
+     * Three limits guard the password:
      *  - per username and device: 5 failures lock that device for a minute;
      *  - per username alone: 15 failures lock the account for 15 minutes,
-     *    so an attacker who keeps changing address still cannot keep guessing.
+     *    so an attacker who keeps changing address still cannot keep guessing;
+     *  - per address alone: 30 failures lock that address for 15 minutes, so
+     *    one device cannot try a common password against many usernames.
      */
     private const int MAX_ATTEMPTS_PER_DEVICE = 5;
 
@@ -31,6 +33,10 @@ class Login extends Component
     private const int MAX_ATTEMPTS_PER_ACCOUNT = 15;
 
     private const int ACCOUNT_LOCKOUT_SECONDS = 900;
+
+    private const int MAX_ATTEMPTS_PER_ADDRESS = 30;
+
+    private const int ADDRESS_LOCKOUT_SECONDS = 900;
 
     #[Validate('required|string')]
     public string $username = '';
@@ -55,6 +61,7 @@ class Login extends Component
         if (! Auth::attempt($credentials)) {
             RateLimiter::hit($this->deviceKey(), self::DEVICE_LOCKOUT_SECONDS);
             RateLimiter::hit($this->accountKey(), self::ACCOUNT_LOCKOUT_SECONDS);
+            RateLimiter::hit($this->addressKey(), self::ADDRESS_LOCKOUT_SECONDS);
 
             $this->logLockoutIfItJustStarted();
 
@@ -84,6 +91,7 @@ class Login extends Component
     private function ensureIsNotRateLimited(): void
     {
         $lockedKey = match (true) {
+            RateLimiter::tooManyAttempts($this->addressKey(), self::MAX_ATTEMPTS_PER_ADDRESS) => $this->addressKey(),
             RateLimiter::tooManyAttempts($this->accountKey(), self::MAX_ATTEMPTS_PER_ACCOUNT) => $this->accountKey(),
             RateLimiter::tooManyAttempts($this->deviceKey(), self::MAX_ATTEMPTS_PER_DEVICE) => $this->deviceKey(),
             default => null,
@@ -108,6 +116,7 @@ class Login extends Component
     private function logLockoutIfItJustStarted(): void
     {
         $scope = match (true) {
+            RateLimiter::attempts($this->addressKey()) === self::MAX_ATTEMPTS_PER_ADDRESS => 'address',
             RateLimiter::attempts($this->accountKey()) === self::MAX_ATTEMPTS_PER_ACCOUNT => 'account',
             RateLimiter::attempts($this->deviceKey()) === self::MAX_ATTEMPTS_PER_DEVICE => 'device',
             default => null,
@@ -124,9 +133,23 @@ class Login extends Component
         );
     }
 
+    /**
+     * The counter of failed attempts on an account. Public so that resetting
+     * a password from the server can also lift the account's lock.
+     */
+    public static function accountThrottleKey(string $username): string
+    {
+        return 'login:account:'.User::normalizeUsername($username);
+    }
+
     private function accountKey(): string
     {
-        return 'login:account:'.User::normalizeUsername($this->username);
+        return self::accountThrottleKey($this->username);
+    }
+
+    private function addressKey(): string
+    {
+        return 'login:address:'.request()->ip();
     }
 
     private function deviceKey(): string

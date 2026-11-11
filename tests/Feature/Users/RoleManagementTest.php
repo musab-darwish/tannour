@@ -203,16 +203,16 @@ class RoleManagementTest extends TestCase
             ->set('form.name', 'سامي')
             ->set('form.username', 'sami')
             ->set('form.password', 'secret-pass1')
-            ->set('form.roles', [DefaultRole::Cashier->value])
+            ->set('form.roles', [DefaultRole::Accountant->value])
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertTrue(User::where('username', 'sami')->firstOrFail()->hasRole(DefaultRole::Cashier));
+        $this->assertTrue(User::where('username', 'sami')->firstOrFail()->hasRole(DefaultRole::Accountant));
     }
 
     public function test_a_manager_cannot_hand_out_the_owner_role(): void
     {
-        $cashier = User::factory()->create()->assignRole(DefaultRole::Cashier);
+        $cashier = User::factory()->create()->assignRole(DefaultRole::Accountant);
 
         Livewire::actingAs($this->manager())
             ->test(UserEditor::class, ['user' => $cashier])
@@ -289,9 +289,9 @@ class RoleManagementTest extends TestCase
 
     public function test_granting_direct_permissions_needs_role_management(): void
     {
-        $cashier = User::factory()->create()->assignRole(DefaultRole::Cashier);
+        $cashier = User::factory()->create()->assignRole(DefaultRole::Accountant);
 
-        Livewire::actingAs($this->manager())
+        Livewire::actingAs($this->manager()->givePermissionTo(Permission::GiveDiscount))
             ->test(UserEditor::class, ['user' => $cashier])
             ->set('form.permissions', [Permission::GiveDiscount->value])
             ->call('save')
@@ -299,7 +299,7 @@ class RoleManagementTest extends TestCase
 
         $this->assertFalse($cashier->fresh()->can(Permission::GiveDiscount->value));
 
-        Livewire::actingAs($this->manager(managesRoles: true))
+        Livewire::actingAs($this->manager(managesRoles: true)->givePermissionTo(Permission::GiveDiscount))
             ->test(UserEditor::class, ['user' => $cashier])
             ->set('form.permissions', [Permission::GiveDiscount->value])
             ->call('save')

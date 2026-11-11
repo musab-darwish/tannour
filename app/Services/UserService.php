@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\ActivityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
 
 /**
  * Creates and changes staff accounts.
@@ -110,6 +111,7 @@ class UserService
     {
         return DB::transaction(function () use ($user, $active, $actor): User {
             $this->ensureOwnerAccountsAreOnlyTouchedByOwners($user, $actor);
+            $this->ensureAccountIsNotAboveActor($user, $actor);
             $this->ensureNotDeactivatingSelf($user, $actor, $active);
             $this->ensureAnOwnerRemains($user, $active && $user->hasRole(DefaultRole::Owner));
 
@@ -123,7 +125,10 @@ class UserService
      * Stop privilege escalation by someone who manages users without being
      * an owner. Such a person may run ordinary staff accounts, but:
      *  - may not touch an owner's account, nor hand out the owner role;
+     *  - may not touch an account that can do things they cannot (resetting
+     *    its password would let them sign in as it);
      *  - may not change their own roles or direct permissions;
+     *  - may not grant a permission they do not hold themselves;
      *  - may not grant direct permissions unless they also manage roles.
      *
      * @param  list<string>  $roles
@@ -137,6 +142,7 @@ class UserService
 
         if ($user) {
             $this->ensureOwnerAccountsAreOnlyTouchedByOwners($user, $actor);
+            $this->ensureAccountIsNotAboveActor($user, $actor);
         }
 
         if (in_array(DefaultRole::Owner->value, $roles, true)) {
@@ -160,6 +166,54 @@ class UserService
         if ($permissionsChanged && ! $actor->can(Permission::ManageRoles->value)) {
             throw ValidationException::withMessages([
                 'permissions' => 'منح صلاحية منفردة يحتاج صلاحية إدارة الأدوار والصلاحيات.',
+            ]);
+        }
+
+        $this->ensureActorHoldsWhatIsGranted($user, $roles, $permissions, $actor);
+    }
+
+    /**
+     * Whatever a change newly gives must already be the actor's to give.
+     * Roles the account already has are not "given" by this change.
+     *
+     * @param  list<string>  $roles
+     * @param  list<string>  $permissions
+     */
+    private function ensureActorHoldsWhatIsGranted(?User $user, array $roles, array $permissions, User $actor): void
+    {
+        $newRoles = array_diff($roles, $user?->getRoleNames()->all() ?? []);
+        $newDirect = array_diff(
+            $this->sensitiveOnly($permissions),
+            $user ? $this->directPermissions($user) : [],
+        );
+
+        $granted = Role::query()
+            ->whereIn('name', $newRoles)
+            ->with('permissions')
+            ->get()
+            ->flatMap(fn (Role $role) => $role->permissions->pluck('name'))
+            ->merge($newDirect)
+            ->unique()
+            ->all();
+
+        if (array_diff($granted, $actor->getAllPermissions()->pluck('name')->all()) !== []) {
+            throw ValidationException::withMessages([
+                'roles' => 'لا يمكنك منح صلاحيات لا تملكها أنت.',
+            ]);
+        }
+    }
+
+    private function ensureAccountIsNotAboveActor(User $user, User $actor): void
+    {
+        if ($user->is($actor) || $actor->hasRole(DefaultRole::Owner)) {
+            return;
+        }
+
+        $held = $actor->getAllPermissions()->pluck('name')->all();
+
+        if (array_diff($user->getAllPermissions()->pluck('name')->all(), $held) !== []) {
+            throw ValidationException::withMessages([
+                'roles' => 'لا يمكنك تعديل حساب يملك صلاحيات لا تملكها أنت.',
             ]);
         }
     }

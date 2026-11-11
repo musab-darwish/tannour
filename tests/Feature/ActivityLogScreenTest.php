@@ -125,7 +125,7 @@ class ActivityLogScreenTest extends TestCase
 
     public function test_a_deleted_role_is_named_from_the_snapshot(): void
     {
-        $role = app(RoleService::class)->create('مشرف', [Permission::CreateSales->value]);
+        $role = app(RoleService::class)->create('مشرف', [Permission::CreateSales->value], $this->owner);
         app(RoleService::class)->delete($role);
 
         $entry = $this->entry(ActivityDescription::RoleDeleted);

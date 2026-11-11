@@ -18,7 +18,9 @@ use Spatie\Permission\Models\Role;
  *  - default roles keep their name (code refers to it) and cannot be deleted,
  *    but their permissions are the owner's to change;
  *  - a role still held by users cannot be deleted;
- *  - someone who is not an owner cannot edit a role they hold themselves.
+ *  - someone who is not an owner cannot edit a role they hold themselves,
+ *    touch a role that can do more than they can, or put into a role a
+ *    permission they do not hold.
  *
  * Every change is written to the activity log with the permissions before and after.
  */
@@ -27,9 +29,11 @@ class RoleService
     /**
      * @param  list<string>  $permissions
      */
-    public function create(string $name, array $permissions): Role
+    public function create(string $name, array $permissions, User $actor): Role
     {
-        return DB::transaction(function () use ($name, $permissions): Role {
+        return DB::transaction(function () use ($name, $permissions, $actor): Role {
+            $this->ensureActorHolds($permissions, $actor);
+
             $role = Role::create(['name' => $name]);
             $role->syncPermissions($permissions);
 
@@ -49,6 +53,8 @@ class RoleService
         return DB::transaction(function () use ($role, $name, $permissions, $actor): Role {
             $this->ensureNotOwnerRole($role);
             $this->ensureActorDoesNotHold($role, $actor);
+            $this->ensureActorHolds($this->permissionNames($role), $actor);
+            $this->ensureActorHolds($permissions, $actor);
 
             $before = ['name' => [$role->name], 'permissions' => $this->permissionNames($role)];
 
@@ -107,6 +113,22 @@ class RoleService
     public function isDefault(Role $role): bool
     {
         return DefaultRole::tryFrom($role->name) !== null;
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     */
+    private function ensureActorHolds(array $permissions, User $actor): void
+    {
+        if ($actor->hasRole(DefaultRole::Owner)) {
+            return;
+        }
+
+        if (array_diff($permissions, $actor->getAllPermissions()->pluck('name')->all()) !== []) {
+            throw ValidationException::withMessages([
+                'role' => 'لا يمكنك التعامل مع صلاحيات لا تملكها أنت.',
+            ]);
+        }
     }
 
     private function ensureNotOwnerRole(Role $role): void

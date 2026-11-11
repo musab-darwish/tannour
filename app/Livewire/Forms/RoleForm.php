@@ -60,6 +60,6 @@ class RoleForm extends Form
 
         return $this->role
             ? $roles->update($this->role, $this->name, $this->permissions, $actor)
-            : $roles->create($this->name, $this->permissions);
+            : $roles->create($this->name, $this->permissions, $actor);
     }
 }
