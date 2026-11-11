@@ -30,7 +30,7 @@
             <div>
                 <p class="text-sm text-ink-muted">الواجهة والأرقام — ثمانية</p>
                 <p class="mt-1 text-lg">فاتورة رقم 1024 بوزن 2.500 كغ</p>
-                <p class="mt-1 text-3xl font-semibold tabular-nums">17.50 ₪</p>
+                <p class="mt-1 text-3xl font-semibold"><x-money amount="17.50" /></p>
                 <p class="mt-1 tracking-widest text-ink-muted tabular-nums">0123456789</p>
             </div>
         </div>

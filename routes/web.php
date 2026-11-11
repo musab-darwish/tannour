@@ -8,6 +8,7 @@ use App\Livewire\Activity;
 use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Home;
+use App\Livewire\Prices;
 use App\Livewire\Roles;
 use App\Livewire\Users;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +38,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/roles/create', Roles\Editor::class)->name('roles.create');
             Route::livewire('/roles/{role}/edit', Roles\Editor::class)->name('roles.edit');
         });
+
+        Route::livewire('/prices', Prices\Index::class)
+            ->middleware('can:'.Permission::ManagePrices->value)
+            ->name('prices.index');
 
         Route::livewire('/activity', Activity\Index::class)
             ->middleware('can:'.Permission::ViewActivityLog->value)

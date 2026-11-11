@@ -37,5 +37,7 @@ class DatabaseSeeder extends Seeder
             'username' => self::OWNER_USERNAME,
             'password' => self::OWNER_PASSWORD,
         ])->assignRole(DefaultRole::Owner);
+
+        $this->call(PriceSeeder::class);
     }
 }

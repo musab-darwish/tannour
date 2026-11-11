@@ -7,15 +7,20 @@
  */
 return [
 
+    'after' => ':attribute يجب أن يكون بعد اليوم.',
     'array' => 'حقل :attribute غير صالح.',
     'boolean' => 'حقل :attribute غير صالح.',
     'confirmed' => 'تأكيد :attribute غير مطابق.',
     'current_password' => 'كلمة المرور الحالية غير صحيحة.',
+    'date_format' => 'صيغة :attribute غير صحيحة.',
     'decimal' => 'حقل :attribute يجب أن يكون رقماً بخانتين عشريتين على الأكثر.',
     'different' => ':attribute يجب أن تختلف عن الحالية.',
     'digits_between' => 'حقل :attribute يجب أن يكون من :min إلى :max رقماً.',
     'enum' => 'القيمة المختارة في :attribute غير صالحة.',
     'exists' => 'القيمة المختارة في :attribute غير موجودة.',
+    'gt' => [
+        'numeric' => ':attribute يجب أن يكون أكبر من :value.',
+    ],
     'in' => 'القيمة المختارة في :attribute غير صالحة.',
     'max' => [
         'numeric' => 'حقل :attribute يجب ألا يزيد عن :max.',
@@ -26,6 +31,7 @@ return [
         'numeric' => 'حقل :attribute يجب ألا يقل عن :min.',
         'string' => 'حقل :attribute يجب ألا يقل عن :min أحرف.',
     ],
+    'numeric' => ':attribute يجب أن يكون رقماً.',
     'not_in' => ':attribute مستخدم لدور جاهز. اختر اسماً آخر.',
     'password' => [
         'letters' => ':attribute يجب أن تحتوي حرفاً واحداً على الأقل.',
@@ -46,6 +52,10 @@ return [
         'permissions' => 'الصلاحيات',
         'max_discount_percent' => 'أقصى خصم',
         'is_active' => 'حالة الحساب',
+        'value' => 'السعر',
+        'startDate' => 'التاريخ',
+        'startMode' => 'بدء العمل',
+        'note' => 'السبب',
     ],
 
 ];

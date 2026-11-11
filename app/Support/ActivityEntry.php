@@ -6,7 +6,9 @@ use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
+use App\Enums\PriceType;
 use App\Models\Activity;
+use App\Models\Price;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Role;
@@ -32,6 +34,10 @@ class ActivityEntry
         'must_change_password' => 'يجب تغيير كلمة المرور',
         'roles' => 'الأدوار',
         'permissions' => 'الصلاحيات',
+        'type' => 'السعر',
+        'value' => 'القيمة',
+        'effective_from' => 'يبدأ من',
+        'note' => 'السبب',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -87,6 +93,10 @@ class ActivityEntry
 
         if ($subject instanceof Role) {
             return DefaultRole::labelFor($subject->name);
+        }
+
+        if ($subject instanceof Price) {
+            return $subject->type->label();
         }
 
         // A deleted role: its name survives in the entry's snapshot.
@@ -205,6 +215,9 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
+            'value' => Money::format((string) $value).' ₪',
+            'type' => PriceType::tryFrom((string) $value)?->label() ?? (string) $value,
+            'effective_from' => Carbon::parse((string) $value)->translatedFormat('j F Y، H:i'),
             // A role's stored name is a key ("cashier"); a person's name is shown as typed.
             'name' => $this->isRoleEntry() ? DefaultRole::labelFor((string) $value) : (string) $value,
             default => is_array($value) ? implode('، ', $value) : (string) $value,
