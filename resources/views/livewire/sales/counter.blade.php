@@ -3,7 +3,12 @@
     "حفظ" on the end side (from xl), or the total and "حفظ" stuck to the
     bottom of the screen on phones and tablets, always one tap away.
 --}}
-<form wire:submit="save" x-data="saleKeys" x-on:keydown.window="onKey($event)" class="mx-auto grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]" novalidate>
+<form
+    wire:submit="save"
+    x-data="saleKeys"
+    x-on:keydown.window="onKey($event)"
+    x-on:print-invoice.window="$refs.printer.src = $event.detail.url + '?at=' + Date.now()"
+    class="mx-auto grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]" novalidate>
     <div class="flex min-w-0 flex-col gap-6">
         {{-- Can cash be taken? --}}
         @if (! $shift)
@@ -136,9 +141,21 @@
                     <span class="font-bold">{{ \App\Support\Money::display($lastInvoice->total) }}</span>،
                     {{ $lastInvoice->payments->first()?->methodLabel() }}
                 </p>
+
+                {{-- The printer jammed or ran out of paper: print again, marked as a copy. --}}
+                <x-button
+                    variant="secondary"
+                    size="sm"
+                    x-on:click="$dispatch('print-invoice', { url: '{{ route('invoices.print', $lastInvoice) }}' })"
+                >
+                    إعادة الطباعة (نسخة)
+                </x-button>
             </section>
         @endif
     </div>
+
+    {{-- Prints the invoice out of sight: the page inside prints itself once loaded. --}}
+    <iframe x-ref="printer" title="طباعة الفاتورة" tabindex="-1" aria-hidden="true" class="pointer-events-none fixed start-0 top-0 size-0 border-0 opacity-0"></iframe>
 
     {{-- The total and حفظ --}}
     <aside class="flex flex-col gap-4 max-xl:sticky max-xl:bottom-0 max-xl:z-10 max-xl:-mx-4 max-xl:-mb-4 lg:max-xl:-mx-8 lg:max-xl:-mb-8 lg:max-xl:px-8 max-xl:border-t max-xl:border-line max-xl:bg-surface/95 max-xl:px-4 max-xl:py-3 max-xl:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-xl:backdrop-blur-sm xl:sticky xl:top-6 xl:rounded-lg xl:border xl:border-line xl:bg-surface xl:p-5">

@@ -31,12 +31,13 @@ use LogicException;
  * @property string $total
  * @property string $paid
  * @property array{bakery_name: string, bakery_address: ?string, bakery_phone: ?string} $issuer
+ * @property int $printed_count
  * @property ?Carbon $cancelled_at
  */
 #[Fillable([
     'number', 'type', 'status', 'customer_id', 'shift_id', 'issued_at', 'issued_by',
     'subtotal', 'discount', 'discount_reason', 'rounding', 'total', 'paid', 'due_date',
-    'issuer', 'request_token', 'cancelled_at', 'cancelled_by', 'cancelled_reason',
+    'issuer', 'request_token', 'printed_count', 'cancelled_at', 'cancelled_by', 'cancelled_reason',
 ])]
 class Invoice extends Model
 {
@@ -44,7 +45,7 @@ class Invoice extends Model
     use HasFactory;
 
     /** The only columns that may change after the invoice is issued. */
-    private const array CHANGEABLE = ['status', 'paid', 'cancelled_at', 'cancelled_by', 'cancelled_reason', 'updated_at'];
+    private const array CHANGEABLE = ['status', 'paid', 'printed_count', 'cancelled_at', 'cancelled_by', 'cancelled_reason', 'updated_at'];
 
     protected static function booted(): void
     {
@@ -80,6 +81,7 @@ class Invoice extends Model
             'paid' => 'decimal:2',
             'due_date' => 'date',
             'issuer' => 'array',
+            'printed_count' => 'integer',
             'cancelled_at' => 'datetime',
         ];
     }

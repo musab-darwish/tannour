@@ -210,6 +210,9 @@ class Counter extends Component
 
         $this->lastInvoiceId = $invoice->id;
         $this->startNextSale();
+
+        // The view loads the printed invoice in a hidden frame, which prints itself.
+        $this->dispatch('print-invoice', url: route('invoices.print', $invoice));
     }
 
     /**

@@ -61,6 +61,7 @@ class ActivityEntry
         'reference' => 'رقم الحوالة',
         'invoices' => 'الفواتير',
         'number' => 'رقم الفاتورة',
+        'copy' => 'رقم النسخة',
         'quantity' => 'الوزن',
         'total' => 'الإجمالي',
     ];

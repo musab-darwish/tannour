@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\BakeryLogoController;
+use App\Http\Controllers\InvoicePrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Livewire\Activity;
@@ -71,6 +72,9 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->name('settings.transfer-methods');
 
         Route::get('/branding/logo', BakeryLogoController::class)->name('branding.logo');
+
+        // Authorized by InvoicePolicy::print inside the controller.
+        Route::get('/invoices/{invoice}/print', InvoicePrintController::class)->name('invoices.print');
 
         Route::livewire('/activity', Activity\Index::class)
             ->middleware('can:'.Permission::ViewActivityLog->value)
