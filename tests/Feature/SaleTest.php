@@ -166,6 +166,10 @@ class SaleTest extends TestCase
 
         $payment = $invoice->payments()->sole();
         $this->assertSame('TX5001', $payment->reference);
+
+        // The invoice and its payment always sit in the same shift.
+        $this->assertNotNull($invoice->shift_id);
+        $this->assertSame($invoice->shift_id, $payment->shift_id);
         $this->assertTrue($payment->transferMethod->is($this->bank));
         $this->assertSame(InvoiceStatus::Paid, $invoice->status);
     }

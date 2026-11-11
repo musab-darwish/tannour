@@ -104,7 +104,10 @@ class SaleService
                         'number' => $number,
                         'type' => InvoiceType::Direct,
                         'status' => InvoiceStatus::Unpaid,
-                        'shift_id' => Shift::query()->open()->where('user_id', $cashier->id)->value('id'),
+                        // A locking read: it sees the shift as it is now (not as the
+                        // transaction first saw it), and holds it, so the invoice and
+                        // its payment always land in the same shift, or in none.
+                        'shift_id' => Shift::query()->open()->where('user_id', $cashier->id)->lockForUpdate()->value('id'),
                         'issued_at' => now(),
                         'issued_by' => $cashier->id,
                         'subtotal' => $lineTotal,
