@@ -56,8 +56,29 @@ class Current extends Component
 
     public function render(ShiftService $shifts): View
     {
+        $shift = $shifts->openShiftOf(auth()->user());
+        $lastClosed = $shift === null ? $shifts->lastClosed() : null;
+
         return view('livewire.shifts.current', [
-            'shift' => $shifts->openShiftOf(auth()->user()),
+            'shift' => $shift,
+            'lastClosed' => $lastClosed,
+            'handoverDifference' => $lastClosed !== null ? $this->handoverDifference((string) $lastClosed->counted_cash) : null,
         ]);
+    }
+
+    /**
+     * What is typed minus what the last shift counted, while the cashier
+     * types: cash that went missing between two shifts shows at once.
+     * Null until a valid amount is typed.
+     */
+    private function handoverDifference(string $lastCount): ?string
+    {
+        $typed = Numbers::normalizeDigits(trim($this->openingCash));
+
+        if (preg_match('/^\d{1,5}(\.\d{1,2})?$/', $typed) !== 1) {
+            return null;
+        }
+
+        return bcsub($typed, $lastCount, 2);
     }
 }

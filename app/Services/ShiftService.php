@@ -29,6 +29,15 @@ class ShiftService
     }
 
     /**
+     * The last shift closed, by anyone: there is one cash drawer. Its count is
+     * what the next cashier should find in the drawer when opening.
+     */
+    public function lastClosed(): ?Shift
+    {
+        return Shift::query()->whereNotNull('closed_at')->with('user')->latest('closed_at')->latest('id')->first();
+    }
+
+    /**
      * Open a shift for $cashier with the cash counted into the drawer.
      */
     public function open(User $cashier, string $openingCash): Shift

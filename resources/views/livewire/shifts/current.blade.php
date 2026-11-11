@@ -33,16 +33,48 @@
                 <p class="mt-1 text-ink-muted">افتح وردية قبل البيع النقدي. كل نقد يدخل الدرج أو يخرج منه يُحسب عليها حتى إغلاقها.</p>
             </div>
 
-            <x-form.input
-                name="openingCash"
-                label="النقد في الدرج الآن (شيكل)"
-                hint="عُدّ النقد الموجود في الدرج قبل البدء، واكتب صفراً إن كان فارغاً."
-                inputmode="decimal"
-                autocomplete="off"
-                placeholder="0.00"
-                autofocus
-                ltr
-            />
+            {{-- Handing over the drawer: what the last shift left, to compare with what is found. --}}
+            @if ($lastClosed)
+                <p class="rounded-md bg-wheat-soft px-3 py-2.5 text-sm">
+                    عند إغلاق آخر وردية ({{ $lastClosed->user->name }}، {{ $lastClosed->closed_at->translatedFormat('j F، H:i') }})
+                    عُدّ في الدرج <x-money :amount="$lastClosed->counted_cash" class="font-bold" />.
+                </p>
+            @endif
+
+            <div class="flex flex-col gap-2">
+                <x-form.input
+                    name="openingCash"
+                    label="النقد في الدرج الآن (شيكل)"
+                    hint="عُدّ النقد الموجود في الدرج قبل البدء، واكتب صفراً إن كان فارغاً."
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="0.00"
+                    autofocus
+                    live
+                    ltr
+                />
+
+                @if ($handoverDifference !== null)
+                    @php($comparison = bccomp($handoverDifference, '0', 2))
+                    <p
+                        role="status"
+                        wire:key="handover-{{ $comparison }}"
+                        @class([
+                            'animate-fade-in rounded-md px-3 py-2 text-sm font-medium',
+                            'bg-success-soft text-success-ink' => $comparison === 0,
+                            'bg-warning-soft text-warning-ink' => $comparison !== 0,
+                        ])
+                    >
+                        @if ($comparison === 0)
+                            مطابق لما عُدّ عند إغلاق آخر وردية.
+                        @elseif ($comparison < 0)
+                            أقل مما عُدّ عند إغلاق آخر وردية بـ <x-money :amount="ltrim($handoverDifference, '-')" />.
+                        @else
+                            أكثر مما عُدّ عند إغلاق آخر وردية بـ <x-money :amount="$handoverDifference" />.
+                        @endif
+                    </p>
+                @endif
+            </div>
 
             <x-form.actions>
                 <x-button type="submit" size="lg" wire:loading.attr="disabled" wire:target="open">فتح الوردية</x-button>

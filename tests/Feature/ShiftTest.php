@@ -150,6 +150,39 @@ class ShiftTest extends TestCase
         $this->assertSame(2, Shift::query()->open()->count());
     }
 
+    // ---- Handing over the drawer ----------------------------------------------------------
+
+    public function test_opening_shows_what_the_last_shift_counted_and_the_difference(): void
+    {
+        $previous = User::factory()->create(['name' => 'رامي']);
+        Shift::factory()->for($previous)->closed()->create(['opening_cash' => '100.00', 'counted_cash' => '300.00']);
+
+        $page = Livewire::test(Current::class)
+            ->assertSee('رامي')
+            ->assertSee('300.00')
+            ->assertDontSee('مطابق');
+
+        $page->set('openingCash', '250')->assertSee('أقل مما عُدّ عند إغلاق آخر وردية بـ')->assertSee('50.00');
+        $page->set('openingCash', '٣٠٠')->assertSee('مطابق لما عُدّ عند إغلاق آخر وردية.');
+        $page->set('openingCash', '320.5')->assertSee('أكثر مما عُدّ عند إغلاق آخر وردية بـ')->assertSee('20.50');
+        $page->set('openingCash', 'abc')->assertDontSee('مما عُدّ');
+    }
+
+    public function test_the_latest_closed_shift_is_the_one_compared(): void
+    {
+        Shift::factory()->closed()->create(['counted_cash' => '111.00', 'closed_at' => now()->subDays(2)]);
+        Shift::factory()->closed()->create(['counted_cash' => '222.00', 'closed_at' => now()->subHour()]);
+
+        $this->assertSame('222.00', $this->shifts->lastClosed()->counted_cash);
+    }
+
+    public function test_the_first_shift_ever_has_nothing_to_compare(): void
+    {
+        Livewire::test(Current::class)
+            ->set('openingCash', '100')
+            ->assertDontSee('آخر وردية');
+    }
+
     // ---- A shift left open -------------------------------------------------------------
 
     public function test_a_shift_left_open_from_an_earlier_day_is_flagged(): void
