@@ -48,6 +48,7 @@ enum Permission: string
     case ApproveStockCount = 'stock-counts.approve';
     case ConfirmTransfers = 'transfers.confirm';
     case ViewProfit = 'reports.view-profit';
+    case CloseOthersShifts = 'shifts.close-others';
 
     // Administration
     case ViewReports = 'reports.view';
@@ -70,6 +71,7 @@ enum Permission: string
             self::ApproveStockCount,
             self::ConfirmTransfers,
             self::ViewProfit,
+            self::CloseOthersShifts,
         ];
     }
 
@@ -87,7 +89,7 @@ enum Permission: string
             self::RecordProduction, self::VerifyProduction, self::PerformProductCount,
             self::ViewOrders, self::UpdateOrderStatus => 'الإنتاج والطلبات',
             self::GiveDiscount, self::CancelInvoices, self::ManagePrices, self::ApproveStockCount,
-            self::ConfirmTransfers, self::ViewProfit => 'صلاحيات حساسة',
+            self::ConfirmTransfers, self::ViewProfit, self::CloseOthersShifts => 'صلاحيات حساسة',
             self::ViewReports, self::ManageSettings, self::ManageUsers, self::ManageRoles, self::ViewActivityLog => 'الإدارة',
         };
     }
@@ -119,6 +121,7 @@ enum Permission: string
             self::ApproveStockCount => 'اعتماد تسوية الجرد',
             self::ConfirmTransfers => 'تأكيد التحويلات',
             self::ViewProfit => 'رؤية الأرباح والتكاليف',
+            self::CloseOthersShifts => 'إغلاق وردية موظف آخر',
             self::ViewReports => 'التقارير',
             self::ManageSettings => 'الإعدادات',
             self::ManageUsers => 'إدارة المستخدمين',

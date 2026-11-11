@@ -4,6 +4,7 @@ namespace App\Livewire\Shifts;
 
 use App\Enums\Permission;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Shift;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
@@ -61,13 +62,17 @@ class Current extends Component
 
         return view('livewire.shifts.current', [
             'shift' => $shift,
+            // Colleagues' open shifts, for whoever may close them (a forgotten one).
+            'othersOpen' => auth()->user()->can(Permission::CloseOthersShifts->value)
+                ? Shift::query()->open()->with('user')->where('user_id', '!=', auth()->id())->oldest('opened_at')->get()
+                : collect(),
             'lastClosed' => $lastClosed,
-            'handoverDifference' => $lastClosed !== null ? $this->handoverDifference((string) $lastClosed->counted_cash) : null,
+            'handoverDifference' => $lastClosed !== null ? $this->handoverDifference((string) $lastClosed->cash_left) : null,
         ]);
     }
 
     /**
-     * What is typed minus what the last shift counted, while the cashier
+     * What is typed minus what the last shift left in the drawer, while the cashier
      * types: cash that went missing between two shifts shows at once.
      * Null until a valid amount is typed.
      */

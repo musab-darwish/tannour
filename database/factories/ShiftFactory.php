@@ -27,11 +27,15 @@ class ShiftFactory extends Factory
 
     public function closed(): static
     {
+        // A balanced close by its own cashier, everything left in the drawer.
+        // Closures, so an overridden counted_cash flows into the rest.
         return $this->state(fn (array $attributes) => [
             'closed_at' => now(),
             'counted_cash' => $attributes['opening_cash'],
-            'expected_cash' => $attributes['opening_cash'],
+            'expected_cash' => fn (array $attributes) => $attributes['counted_cash'],
             'difference' => '0.00',
+            'cash_left' => fn (array $attributes) => $attributes['counted_cash'],
+            'closed_by' => fn (array $attributes) => $attributes['user_id'],
         ]);
     }
 

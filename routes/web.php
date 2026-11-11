@@ -41,6 +41,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->middleware('can:'.Permission::ManageShifts->value)
             ->name('shift');
 
+        Route::livewire('/shifts/{shift}/close', Shifts\Close::class)
+            ->can('close', 'shift')
+            ->name('shifts.close');
+
         Route::middleware('can:'.Permission::ManageUsers->value)->group(function (): void {
             Route::livewire('/users', Users\Index::class)->name('users.index');
             Route::livewire('/users/create', Users\Editor::class)->name('users.create');

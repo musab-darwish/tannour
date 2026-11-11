@@ -162,10 +162,10 @@ class ShiftTest extends TestCase
             ->assertSee('300.00')
             ->assertDontSee('مطابق');
 
-        $page->set('openingCash', '250')->assertSee('أقل مما عُدّ عند إغلاق آخر وردية بـ')->assertSee('50.00');
-        $page->set('openingCash', '٣٠٠')->assertSee('مطابق لما عُدّ عند إغلاق آخر وردية.');
-        $page->set('openingCash', '320.5')->assertSee('أكثر مما عُدّ عند إغلاق آخر وردية بـ')->assertSee('20.50');
-        $page->set('openingCash', 'abc')->assertDontSee('مما عُدّ');
+        $page->set('openingCash', '250')->assertSee('أقل مما تُرك في الدرج عند إغلاق آخر وردية بـ')->assertSee('50.00');
+        $page->set('openingCash', '٣٠٠')->assertSee('مطابق لما تُرك في الدرج عند إغلاق آخر وردية.');
+        $page->set('openingCash', '320.5')->assertSee('أكثر مما تُرك في الدرج عند إغلاق آخر وردية بـ')->assertSee('20.50');
+        $page->set('openingCash', 'abc')->assertDontSee('مما تُرك');
     }
 
     public function test_the_latest_closed_shift_is_the_one_compared(): void

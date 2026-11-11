@@ -25,6 +25,8 @@
                     <dd class="text-2xl font-bold"><x-money :amount="$shift->opening_cash" /></dd>
                 </div>
             </dl>
+
+            <x-button-link :href="route('shifts.close', $shift)" variant="secondary">إغلاق الوردية</x-button-link>
         </section>
     @else
         <form wire:submit="open" class="flex animate-fade-in flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5" novalidate>
@@ -37,7 +39,7 @@
             @if ($lastClosed)
                 <p class="rounded-md bg-wheat-soft px-3 py-2.5 text-sm">
                     عند إغلاق آخر وردية ({{ $lastClosed->user->name }}، {{ $lastClosed->closed_at->translatedFormat('j F، H:i') }})
-                    عُدّ في الدرج <x-money :amount="$lastClosed->counted_cash" class="font-bold" />.
+                    تُرك في الدرج <x-money :amount="$lastClosed->cash_left" class="font-bold" />.
                 </p>
             @endif
 
@@ -66,11 +68,11 @@
                         ])
                     >
                         @if ($comparison === 0)
-                            مطابق لما عُدّ عند إغلاق آخر وردية.
+                            مطابق لما تُرك في الدرج عند إغلاق آخر وردية.
                         @elseif ($comparison < 0)
-                            أقل مما عُدّ عند إغلاق آخر وردية بـ <x-money :amount="ltrim($handoverDifference, '-')" />.
+                            أقل مما تُرك في الدرج عند إغلاق آخر وردية بـ <x-money :amount="ltrim($handoverDifference, '-')" />.
                         @else
-                            أكثر مما عُدّ عند إغلاق آخر وردية بـ <x-money :amount="$handoverDifference" />.
+                            أكثر مما تُرك في الدرج عند إغلاق آخر وردية بـ <x-money :amount="$handoverDifference" />.
                         @endif
                     </p>
                 @endif
@@ -80,5 +82,28 @@
                 <x-button type="submit" size="lg" wire:loading.attr="disabled" wire:target="open">فتح الوردية</x-button>
             </x-form.actions>
         </form>
+    @endif
+
+    {{-- For whoever may close a colleague's shift: the ones still open. --}}
+    @if ($othersOpen->isNotEmpty())
+        <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="others-title">
+            <h2 id="others-title" class="text-lg font-bold">ورديات مفتوحة لموظفين آخرين</h2>
+
+            <ul class="flex flex-col divide-y divide-line">
+                @foreach ($othersOpen as $other)
+                    <li wire:key="other-{{ $other->id }}" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 first:pt-0 last:pb-0">
+                        <p class="flex flex-wrap items-baseline gap-x-2">
+                            <span class="font-bold">{{ $other->user->name }}</span>
+                            <span class="text-sm text-ink-muted">منذ {{ $other->opened_at->translatedFormat('l j F، H:i') }}</span>
+                            @if ($other->isLeftOver())
+                                <x-badge tone="danger">من يوم سابق</x-badge>
+                            @endif
+                        </p>
+
+                        <x-button-link :href="route('shifts.close', $other)" variant="secondary" size="sm">إغلاق</x-button-link>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
     @endif
 </div>

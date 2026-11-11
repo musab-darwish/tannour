@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use LogicException;
 
@@ -20,7 +21,7 @@ use LogicException;
  * @property string $opening_cash decimal as a string — never a float
  * @property ?Carbon $closed_at
  */
-#[Fillable(['user_id', 'opened_at', 'opening_cash', 'closed_at', 'counted_cash', 'expected_cash', 'difference'])]
+#[Fillable(['user_id', 'opened_at', 'opening_cash', 'closed_at', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'closed_by', 'close_note'])]
 class Shift extends Model
 {
     /** @use HasFactory<ShiftFactory> */
@@ -28,6 +29,12 @@ class Shift extends Model
 
     protected static function booted(): void
     {
+        static::updating(function (self $shift): void {
+            if ($shift->getOriginal('closed_at') !== null) {
+                throw new LogicException('الوردية المغلقة لا تتغير.');
+            }
+        });
+
         static::deleting(fn (): never => throw new LogicException('الوردية لا تُحذف.'));
     }
 
@@ -43,6 +50,7 @@ class Shift extends Model
             'counted_cash' => 'decimal:2',
             'expected_cash' => 'decimal:2',
             'difference' => 'decimal:2',
+            'cash_left' => 'decimal:2',
         ];
     }
 
@@ -52,6 +60,36 @@ class Shift extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /** Closed by someone other than its own cashier (a forgotten shift). */
+    public function wasClosedByAnother(): bool
+    {
+        return $this->closed_by !== null && $this->closed_by !== $this->user_id;
     }
 
     public function isOpen(): bool

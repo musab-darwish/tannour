@@ -3,25 +3,40 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\InvoiceStatus;
+use App\Enums\PaymentKind;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use App\Enums\Permission;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Shift;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Opening (and, from part 2.9, closing) cashier shifts.
+ * Opening and closing cashier shifts.
  *
  * A user has at most one open shift. That rule is checked here under a
  * lock on the user's row, and the database refuses a second open shift
  * as well (unique `open_user_id`), so two quick clicks cannot open two.
+ *
+ * The cash expected at closing comes from the cash movements tied to the
+ * shift, never from invoices: opening cash + cash received − cash refunded
+ * (− cash paid out of the drawer, once expenses and daily purchases exist).
  */
 class ShiftService
 {
     /** Highest opening cash accepted, as a guard against a slipped finger. */
     public const string MAX_OPENING_CASH = '99999.99';
+
+    /** Highest count accepted at closing: a day's takings can be large. */
+    public const string MAX_COUNTED_CASH = '999999.99';
 
     public function openShiftOf(User $user): ?Shift
     {
@@ -29,8 +44,8 @@ class ShiftService
     }
 
     /**
-     * The last shift closed, by anyone: there is one cash drawer. Its count is
-     * what the next cashier should find in the drawer when opening.
+     * The last shift closed, by anyone: there is one cash drawer. What it
+     * left in the drawer is what the next cashier should find when opening.
      */
     public function lastClosed(): ?Shift
     {
@@ -42,7 +57,7 @@ class ShiftService
      */
     public function open(User $cashier, string $openingCash): Shift
     {
-        $this->ensureValidAmount($openingCash);
+        $this->ensureValidAmount($openingCash, self::MAX_OPENING_CASH, 'opening_cash');
 
         try {
             return DB::transaction(function () use ($cashier, $openingCash): Shift {
@@ -71,6 +86,114 @@ class ShiftService
         }
     }
 
+    /**
+     * The cash the drawer should hold now (or held at closing).
+     */
+    public function expectedCash(Shift $shift): string
+    {
+        $summary = $this->summary($shift);
+
+        return $summary['expected'];
+    }
+
+    /**
+     * The shift in figures: its cash movements, its transfers, and once
+     * closed, the count and the difference.
+     *
+     * @return array{opening: string, cash_in: string, cash_refunded: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
+     */
+    public function summary(Shift $shift): array
+    {
+        $sum = fn (PaymentMethod $method, PaymentKind $kind): string => bcadd((string) Payment::query()
+            ->where('shift_id', $shift->id)
+            ->where('method', $method)
+            ->where('kind', $kind)
+            ->where('status', PaymentStatus::Confirmed)
+            ->sum('amount'), '0', 2);
+
+        $cashIn = $sum(PaymentMethod::Cash, PaymentKind::Payment);
+        $cashRefunded = $sum(PaymentMethod::Cash, PaymentKind::Refund);
+
+        return [
+            'opening' => $shift->opening_cash,
+            'cash_in' => $cashIn,
+            'cash_refunded' => $cashRefunded,
+            'expected' => bcsub(bcadd($shift->opening_cash, $cashIn, 2), $cashRefunded, 2),
+            'transfers_total' => bcsub(
+                $sum(PaymentMethod::Transfer, PaymentKind::Payment),
+                $sum(PaymentMethod::Transfer, PaymentKind::Refund),
+                2,
+            ),
+            'transfers_count' => Payment::query()->where('shift_id', $shift->id)->where('method', PaymentMethod::Transfer)
+                ->where('kind', PaymentKind::Payment)->count(),
+            'sales_count' => Invoice::query()->where('shift_id', $shift->id)->where('status', '!=', InvoiceStatus::Cancelled)->count(),
+            'counted' => $shift->counted_cash,
+            'difference' => $shift->difference,
+            'cash_left' => $shift->cash_left,
+        ];
+    }
+
+    /**
+     * Close a shift with the cash counted in the drawer, and what is left in
+     * it for the next shift once the takings are handed over.
+     *
+     * The cashier closes their own shift. Closing a colleague's (one left
+     * open by a power cut, or forgotten) needs the "close another's shift"
+     * permission and a written reason.
+     */
+    public function close(Shift $shift, User $closer, string $countedCash, string $cashLeft, ?string $note = null): Shift
+    {
+        $ownShift = $shift->user_id === $closer->id;
+        $note = $note !== null && trim($note) !== '' ? trim($note) : null;
+
+        Gate::forUser($closer)->authorize($ownShift ? Permission::ManageShifts->value : Permission::CloseOthersShifts->value);
+
+        $this->ensureValidAmount($countedCash, self::MAX_COUNTED_CASH, 'counted_cash');
+        $this->ensureValidAmount($cashLeft, self::MAX_COUNTED_CASH, 'cash_left');
+
+        if (bccomp($cashLeft, $countedCash, 2) > 0) {
+            throw ValidationException::withMessages(['cash_left' => 'لا يُترك في الدرج أكثر مما عُدّ فيه.']);
+        }
+
+        if (! $ownShift && ($note === null || mb_strlen($note) < 5)) {
+            throw ValidationException::withMessages(['note' => 'اكتب سبب إغلاق وردية موظف آخر.']);
+        }
+
+        return DB::transaction(function () use ($shift, $closer, $countedCash, $cashLeft, $note, $ownShift): Shift {
+            // Locked: a cash sale arriving now waits, then finds the shift closed.
+            $shift = Shift::query()->with('user')->lockForUpdate()->findOrFail($shift->id);
+
+            if (! $shift->isOpen()) {
+                throw ValidationException::withMessages(['counted_cash' => 'هذه الوردية أُغلقت من قبل.']);
+            }
+
+            $expected = $this->expectedCash($shift);
+
+            $shift->update([
+                'closed_at' => now(),
+                'counted_cash' => $countedCash,
+                'expected_cash' => $expected,
+                'difference' => bcsub($countedCash, $expected, 2),
+                'cash_left' => $cashLeft,
+                'closed_by' => $closer->id,
+                'close_note' => $note,
+            ]);
+
+            ActivityLog::record(ActivityDescription::ShiftClosed, $shift, [
+                'attributes' => [
+                    'counted_cash' => $shift->counted_cash,
+                    'expected_cash' => $shift->expected_cash,
+                    'difference' => $shift->difference,
+                    'cash_left' => $shift->cash_left,
+                    'cashier' => $ownShift ? null : $shift->user->name,
+                    'note' => $note,
+                ],
+            ], causer: $closer);
+
+            return $shift;
+        });
+    }
+
     private function ensureNoOpenShift(User $cashier): void
     {
         $open = $this->openShiftOf($cashier);
@@ -82,14 +205,14 @@ class ShiftService
         }
     }
 
-    private function ensureValidAmount(string $amount): void
+    private function ensureValidAmount(string $amount, string $max, string $field): void
     {
-        $valid = preg_match('/^\d{1,5}(\.\d{1,2})?$/', $amount) === 1
-            && bccomp($amount, self::MAX_OPENING_CASH, 2) <= 0;
+        $valid = preg_match('/^\d{1,6}(\.\d{1,2})?$/', $amount) === 1
+            && bccomp($amount, $max, 2) <= 0;
 
         if (! $valid) {
             throw ValidationException::withMessages([
-                'opening_cash' => 'المبلغ رقم من صفر حتى '.Money::format(self::MAX_OPENING_CASH).'، بخانتين عشريتين على الأكثر.',
+                $field => 'المبلغ رقم من صفر حتى '.Money::format($max).'، بخانتين عشريتين على الأكثر.',
             ]);
         }
     }
