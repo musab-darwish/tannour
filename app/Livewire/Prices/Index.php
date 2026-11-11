@@ -8,6 +8,7 @@ use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Price;
 use App\Services\PriceService;
 use App\Support\Money;
+use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
@@ -127,7 +128,7 @@ class Index extends Component
             throw $exception;
         }
 
-        $amount = Money::format($price->value).' ₪';
+        $amount = Money::display($price->value);
 
         $this->toast($price->isUpcoming()
             ? "{$type->label()} سيصبح {$amount} ابتداءً من {$price->effective_from->translatedFormat('j F Y')}."
@@ -186,11 +187,7 @@ class Index extends Component
      */
     private function normalizeValue(): void
     {
-        $this->value = strtr(trim($this->value), [
-            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-            '٫' => '.',
-        ]);
+        $this->value = Numbers::normalizeDigits($this->value);
     }
 
     /**

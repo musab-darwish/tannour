@@ -23,6 +23,8 @@ enum ActivityDescription: string
 
     case PriceChanged = 'price.changed';
 
+    case SettingsChanged = 'settings.changed';
+
     case SignedIn = 'auth.signed_in';
     case SignedOut = 'auth.signed_out';
     case SignInFailed = 'auth.sign_in_failed';
@@ -40,6 +42,7 @@ enum ActivityDescription: string
             self::RoleUpdated => 'عدّل دوراً',
             self::RoleDeleted => 'حذف دوراً',
             self::PriceChanged => 'حدّد سعراً جديداً',
+            self::SettingsChanged => 'عدّل الإعدادات',
             self::SignedIn => 'سجّل الدخول',
             self::SignedOut => 'سجّل الخروج',
             self::SignInFailed => 'محاولة دخول فاشلة',
@@ -54,6 +57,7 @@ enum ActivityDescription: string
             self::UserPasswordChanged, self::UserPasswordReset => ActivityLogName::Users,
             self::RoleCreated, self::RoleUpdated, self::RoleDeleted => ActivityLogName::Roles,
             self::PriceChanged => ActivityLogName::Prices,
+            self::SettingsChanged => ActivityLogName::Settings,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
         };
     }

@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Enums;
+
+use App\Rules\WeightList;
+use Illuminate\Validation\Rule;
+
+/**
+ * Every general setting: its key, default, Arabic name and validation.
+ * Adding a setting means adding a case here; nothing else needs to know.
+ */
+enum SettingKey: string
+{
+    case BakeryName = 'bakery_name';
+    case BakeryAddress = 'bakery_address';
+    case BakeryPhone = 'bakery_phone';
+    case BakeryLogo = 'bakery_logo';
+
+    case FlourToBreadRatio = 'flour_to_bread_ratio';
+    case StandardBagWeightKg = 'standard_bag_weight_kg';
+
+    case QuickWeights = 'quick_weights';
+    case RoundingStep = 'rounding_step';
+    case CurrencyDisplay = 'currency_display';
+
+    case MinFlourStockKg = 'min_flour_stock_kg';
+    case MinDepositBalanceKg = 'min_deposit_balance_kg';
+    case MaxBreadCountDifferenceKg = 'max_bread_count_difference_kg';
+
+    public const array ROUNDING_STEPS = ['0.01', '0.10', '0.50', '1.00'];
+
+    public const array CURRENCY_FORMS = ['₪', 'شيكل', 'ش'];
+
+    /** A decimal with up to 4 whole digits and 3 decimals, like a weight. */
+    private const string DECIMAL_PATTERN = 'regex:/^\d{1,4}(\.\d{1,3})?$/';
+
+    /**
+     * The settings edited as text fields. The logo is a file and has its own path.
+     *
+     * @return list<self>
+     */
+    public static function editable(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $key): bool => $key !== self::BakeryLogo));
+    }
+
+    public function default(): string
+    {
+        return match ($this) {
+            self::BakeryName => 'تنّور',
+            self::BakeryAddress, self::BakeryPhone, self::BakeryLogo => '',
+            self::FlourToBreadRatio => '1.000',
+            self::StandardBagWeightKg => '25.000',
+            self::QuickWeights => '1,1.5,2,3',
+            self::RoundingStep => '0.10',
+            self::CurrencyDisplay => '₪',
+            self::MinFlourStockKg => '100.000',
+            self::MinDepositBalanceKg => '5.000',
+            self::MaxBreadCountDifferenceKg => '2.000',
+        };
+    }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::BakeryName => 'اسم المخبز',
+            self::BakeryAddress => 'العنوان',
+            self::BakeryPhone => 'الجوال',
+            self::BakeryLogo => 'الشعار',
+            self::FlourToBreadRatio => 'الخبز الناتج من كيلو طحين (كغ)',
+            self::StandardBagWeightKg => 'وزن الكيس القياسي (كغ)',
+            self::QuickWeights => 'أزرار الوزن السريعة (كغ)',
+            self::RoundingStep => 'درجة تقريب الفاتورة',
+            self::CurrencyDisplay => 'شكل العملة',
+            self::MinFlourStockKg => 'أقل كمية طحين (كغ)',
+            self::MinDepositBalanceKg => 'أقل رصيد إيداع (كغ)',
+            self::MaxBreadCountDifferenceKg => 'أقصى فرق في مطابقة الخبز (كغ)',
+        };
+    }
+
+    /** Stored with exactly three decimals, like the weights in the database. */
+    public function isDecimal(): bool
+    {
+        return in_array($this, [
+            self::FlourToBreadRatio,
+            self::StandardBagWeightKg,
+            self::MinFlourStockKg,
+            self::MinDepositBalanceKg,
+            self::MaxBreadCountDifferenceKg,
+        ], true);
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    public function rules(): array
+    {
+        return match ($this) {
+            self::BakeryName => ['required', 'string', 'max:100'],
+            self::BakeryAddress => ['nullable', 'string', 'max:200'],
+            self::BakeryPhone => ['nullable', 'string', 'digits_between:7,15'],
+            self::BakeryLogo => ['nullable', 'string'],
+            self::FlourToBreadRatio => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:5'],
+            self::StandardBagWeightKg => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:200'],
+            self::QuickWeights => ['required', 'string', new WeightList],
+            self::RoundingStep => ['required', 'string', Rule::in(self::ROUNDING_STEPS)],
+            self::CurrencyDisplay => ['required', 'string', Rule::in(self::CURRENCY_FORMS)],
+            self::MinFlourStockKg, self::MinDepositBalanceKg, self::MaxBreadCountDifferenceKg => [
+                'required', 'string', self::DECIMAL_PATTERN, 'numeric', 'min:0',
+            ],
+        };
+    }
+}

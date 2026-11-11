@@ -6,6 +6,7 @@ use App\Enums\DefaultRole;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\User;
+use App\Services\SettingsService;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -19,7 +20,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One instance per request, so settings are read from the database once.
+        $this->app->scoped(SettingsService::class);
     }
 
     /**

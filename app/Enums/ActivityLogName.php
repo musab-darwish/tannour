@@ -11,6 +11,7 @@ enum ActivityLogName: string
     case Roles = 'roles';
     case Auth = 'auth';
     case Prices = 'prices';
+    case Settings = 'settings';
 
     public function label(): string
     {
@@ -19,6 +20,7 @@ enum ActivityLogName: string
             self::Roles => 'الأدوار والصلاحيات',
             self::Auth => 'الدخول والخروج',
             self::Prices => 'الأسعار',
+            self::Settings => 'الإعدادات',
         };
     }
 }

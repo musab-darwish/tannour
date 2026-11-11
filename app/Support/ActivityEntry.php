@@ -7,6 +7,7 @@ use App\Enums\ActivityLogName;
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
 use App\Enums\PriceType;
+use App\Enums\SettingKey;
 use App\Models\Activity;
 use App\Models\Price;
 use App\Models\User;
@@ -148,7 +149,7 @@ class ActivityEntry
             $hasOld = array_key_exists($field, $old);
             $hasNew = array_key_exists($field, $new);
             $row = [
-                'label' => self::FIELD_LABELS[$field] ?? $field,
+                'label' => self::FIELD_LABELS[$field] ?? SettingKey::tryFrom($field)?->label() ?? $field,
                 'kind' => 'value',
                 'old' => null,
                 'new' => null,
@@ -215,7 +216,9 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value' => Money::format((string) $value).' ₪',
+            'value' => Money::display((string) $value),
+            // The stored path means nothing to a reader; what matters is that it changed.
+            SettingKey::BakeryLogo->value => 'مرفوع',
             'type' => PriceType::tryFrom((string) $value)?->label() ?? (string) $value,
             'effective_from' => Carbon::parse((string) $value)->translatedFormat('j F Y، H:i'),
             // A role's stored name is a key ("cashier"); a person's name is shown as typed.

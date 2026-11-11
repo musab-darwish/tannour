@@ -1,6 +1,7 @@
 @props([
     'name',
     'label',
+    'hint' => null,
 ])
 
 @php($id = str_replace('.', '-', $name))
@@ -15,4 +16,12 @@
     >
         {{ $slot }}
     </select>
+
+    @error($name)
+        <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+    @else
+        @if ($hint)
+            <p class="text-sm text-ink-muted">{{ $hint }}</p>
+        @endif
+    @enderror
 </div>

@@ -64,6 +64,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can(\App\Enums\Permission::ManageSettings->value)
+            <x-layout.nav-link :href="route('settings.index')" :active="request()->routeIs('settings.*')">
+                الإعدادات
+            </x-layout.nav-link>
+        @endcan
+
         @can(\App\Enums\Permission::ViewActivityLog->value)
             <x-layout.nav-link :href="route('activity.index')" :active="request()->routeIs('activity.*')">
                 سجل النشاطات

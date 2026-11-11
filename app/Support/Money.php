@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Enums\SettingKey;
+use App\Services\SettingsService;
 use InvalidArgumentException;
 
 /**
@@ -38,5 +40,21 @@ class Money
         $whole = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole);
 
         return ($negative ? '-' : '').$whole.'.'.str_pad($fraction, 2, '0');
+    }
+
+    /**
+     * The currency as the bakery chose to show it: ₪, شيكل or ش.
+     */
+    public static function symbol(): string
+    {
+        return app(SettingsService::class)->get(SettingKey::CurrencyDisplay);
+    }
+
+    /**
+     * An amount with its currency, for plain text such as a toast: "6.50 ₪".
+     */
+    public static function display(string|int $amount): string
+    {
+        return self::format($amount).' '.self::symbol();
     }
 }

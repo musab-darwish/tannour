@@ -19,13 +19,17 @@ return [
     'enum' => 'القيمة المختارة في :attribute غير صالحة.',
     'exists' => 'القيمة المختارة في :attribute غير موجودة.',
     'gt' => [
+        'dimensions' => 'أبعاد :attribute كبيرة جداً.',
         'numeric' => ':attribute يجب أن يكون أكبر من :value.',
     ],
+    'image' => ':attribute يجب أن يكون صورة.',
     'in' => 'القيمة المختارة في :attribute غير صالحة.',
     'max' => [
+        'file' => 'حجم :attribute يجب ألا يزيد عن :max كيلوبايت.',
         'numeric' => 'حقل :attribute يجب ألا يزيد عن :max.',
         'string' => 'حقل :attribute يجب ألا يزيد عن :max حرفاً.',
     ],
+    'mimes' => ':attribute يجب أن يكون بصيغة: :values.',
     'min' => [
         'array' => 'اختر واحداً على الأقل في :attribute.',
         'numeric' => 'حقل :attribute يجب ألا يقل عن :min.',
@@ -56,6 +60,7 @@ return [
         'startDate' => 'التاريخ',
         'startMode' => 'بدء العمل',
         'note' => 'السبب',
+        'logo' => 'الشعار',
     ],
 
 ];
