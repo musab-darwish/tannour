@@ -10,6 +10,7 @@ use App\Enums\PriceType;
 use App\Enums\SettingKey;
 use App\Models\Activity;
 use App\Models\Price;
+use App\Models\TransferMethod;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Role;
@@ -100,6 +101,10 @@ class ActivityEntry
             return $subject->type->label();
         }
 
+        if ($subject instanceof TransferMethod) {
+            return $subject->name;
+        }
+
         // A deleted role: its name survives in the entry's snapshot.
         $snapshotName = $this->changesOf('old')['name'] ?? null;
 
@@ -149,7 +154,7 @@ class ActivityEntry
             $hasOld = array_key_exists($field, $old);
             $hasNew = array_key_exists($field, $new);
             $row = [
-                'label' => self::FIELD_LABELS[$field] ?? SettingKey::tryFrom($field)?->label() ?? $field,
+                'label' => $this->fieldLabel($field),
                 'kind' => 'value',
                 'old' => null,
                 'new' => null,
@@ -181,6 +186,16 @@ class ActivityEntry
         }
 
         return $rows;
+    }
+
+    private function fieldLabel(string $field): string
+    {
+        // "Account status" only makes sense for a person.
+        if ($field === 'is_active' && $this->activity->action()?->logName() !== ActivityLogName::Users) {
+            return 'الحالة';
+        }
+
+        return self::FIELD_LABELS[$field] ?? SettingKey::tryFrom($field)?->label() ?? $field;
     }
 
     private function isRoleEntry(): bool

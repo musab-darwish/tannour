@@ -24,6 +24,8 @@ enum ActivityDescription: string
     case PriceChanged = 'price.changed';
 
     case SettingsChanged = 'settings.changed';
+    case TransferMethodCreated = 'transfer_method.created';
+    case TransferMethodUpdated = 'transfer_method.updated';
 
     case SignedIn = 'auth.signed_in';
     case SignedOut = 'auth.signed_out';
@@ -43,6 +45,8 @@ enum ActivityDescription: string
             self::RoleDeleted => 'حذف دوراً',
             self::PriceChanged => 'حدّد سعراً جديداً',
             self::SettingsChanged => 'عدّل الإعدادات',
+            self::TransferMethodCreated => 'أضاف طريقة تحويل',
+            self::TransferMethodUpdated => 'عدّل طريقة تحويل',
             self::SignedIn => 'سجّل الدخول',
             self::SignedOut => 'سجّل الخروج',
             self::SignInFailed => 'محاولة دخول فاشلة',
@@ -57,7 +61,7 @@ enum ActivityDescription: string
             self::UserPasswordChanged, self::UserPasswordReset => ActivityLogName::Users,
             self::RoleCreated, self::RoleUpdated, self::RoleDeleted => ActivityLogName::Roles,
             self::PriceChanged => ActivityLogName::Prices,
-            self::SettingsChanged => ActivityLogName::Settings,
+            self::SettingsChanged, self::TransferMethodCreated, self::TransferMethodUpdated => ActivityLogName::Settings,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
         };
     }

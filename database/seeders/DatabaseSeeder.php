@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(RolesAndPermissionsSeeder::class);
+        $this->call([RolesAndPermissionsSeeder::class, TransferMethodSeeder::class]);
 
         // The demo owner has a publicly known password. On a real server the
         // first owner is created with `php artisan app:create-owner` instead.

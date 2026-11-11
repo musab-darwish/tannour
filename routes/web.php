@@ -49,6 +49,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->middleware('can:'.Permission::ManageSettings->value)
             ->name('settings.index');
 
+        Route::livewire('/settings/transfer-methods', Settings\TransferMethods::class)
+            ->middleware('can:'.Permission::ManageSettings->value)
+            ->name('settings.transfer-methods');
+
         Route::get('/branding/logo', BakeryLogoController::class)->name('branding.logo');
 
         Route::livewire('/activity', Activity\Index::class)

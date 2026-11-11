@@ -89,6 +89,15 @@
     <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <h2 class="text-xl font-bold">البيع والفواتير</h2>
 
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-dough/70 px-3 py-2.5">
+            <div>
+                <p class="font-medium">طرق التحويل</p>
+                <p class="text-sm text-ink-muted">البنوك والتطبيقات المقبولة عند الدفع بتحويل.</p>
+            </div>
+
+            <x-button-link :href="route('settings.transfer-methods')" variant="secondary" size="sm">إدارة الطرق</x-button-link>
+        </div>
+
         <x-form.input
             name="values.quick_weights"
             :label="$key::QuickWeights->label()"
