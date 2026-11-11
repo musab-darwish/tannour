@@ -4,8 +4,10 @@ namespace App\Livewire\Prices;
 
 use App\Enums\Permission;
 use App\Enums\PriceType;
+use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Price;
+use App\Models\Product;
 use App\Services\PriceService;
 use App\Support\Money;
 use App\Support\Numbers;
@@ -36,6 +38,10 @@ class Index extends Component
      */
     #[Locked]
     public ?string $editing = null;
+
+    /** For a sale price: the product whose price is being changed. */
+    #[Locked]
+    public ?int $editingProductId = null;
 
     #[Locked]
     public bool $reviewing = false;
@@ -71,16 +77,41 @@ class Index extends Component
         ];
     }
 
-    public function startEditing(string $type): void
+    /**
+     * Both arguments come from the browser: a type that does not exist, or a
+     * product that is archived or does not fit the type, opens nothing.
+     */
+    public function startEditing(string $type, ?int $productId = null): void
     {
         $this->closeForm();
 
-        $this->editing = PriceType::tryFrom($type)?->value;
+        $type = PriceType::tryFrom($type);
+
+        if ($type === null) {
+            return;
+        }
+
+        if ($type->belongsToProduct()) {
+            $product = $productId !== null ? Product::query()->active()->find($productId) : null;
+
+            if ($product === null) {
+                return;
+            }
+
+            $this->editingProductId = $product->id;
+        }
+
+        $this->editing = $type->value;
+    }
+
+    public function isEditing(PriceType $type, ?Product $product): bool
+    {
+        return $this->editing === $type->value && $this->editingProductId === $product?->id;
     }
 
     public function closeForm(): void
     {
-        $this->reset('editing', 'reviewing', 'value', 'startMode', 'startDate', 'note');
+        $this->reset('editing', 'editingProductId', 'reviewing', 'value', 'startMode', 'startDate', 'note');
         $this->resetValidation();
     }
 
@@ -115,14 +146,24 @@ class Index extends Component
         }
 
         $type = PriceType::from($this->editing);
+        $product = $this->editingProduct();
 
         $this->normalizeValue();
 
         try {
             $this->validate();
 
-            $price = $prices->set($type, $this->value, $this->startsAt(), $this->note, auth()->user());
+            $price = $prices->set($type, $product, $this->value, $this->startsAt(), $this->note, auth()->user());
         } catch (ValidationException $exception) {
+            // The product was archived while the form was open: its card is
+            // gone from the page, so the form closes and a toast says why.
+            if (array_key_exists('product', $exception->errors())) {
+                $this->closeForm();
+                $this->toast($exception->validator->errors()->first('product'), ToastType::Error);
+
+                return;
+            }
+
             $this->reviewing = false;
 
             throw $exception;
@@ -131,8 +172,8 @@ class Index extends Component
         $amount = Money::display($price->value);
 
         $this->toast($price->isUpcoming()
-            ? "{$type->label()} سيصبح {$amount} ابتداءً من {$price->effective_from->translatedFormat('j F Y')}."
-            : "{$type->label()} صار {$amount}.");
+            ? "{$price->title()} سيصبح {$amount} ابتداءً من {$price->effective_from->translatedFormat('j F Y')}."
+            : "{$price->title()} صار {$amount}.");
 
         $this->closeForm();
         $this->resetPage();
@@ -141,15 +182,16 @@ class Index extends Component
     /**
      * What the review step says about the change.
      *
-     * @return array{type: PriceType, current: ?string, new: string, starts: string, isLargeChange: bool}
+     * @return array{title: string, current: ?string, new: string, starts: string, isLargeChange: bool}
      */
     public function summary(PriceService $prices): array
     {
         $type = PriceType::from((string) $this->editing);
-        $current = $prices->current($type)?->value;
+        $product = $this->editingProduct();
+        $current = $prices->current($type, $product)?->value;
 
         return [
-            'type' => $type,
+            'title' => $type->titleFor($product),
             'current' => $current,
             'new' => $this->value,
             'starts' => $this->startMode === 'date'
@@ -161,18 +203,26 @@ class Index extends Component
 
     public function render(PriceService $prices): View
     {
-        $cards = collect(PriceType::cases())->map(fn (PriceType $type): array => [
-            'type' => $type,
-            'current' => $prices->current($type),
-            'next' => $prices->upcoming($type)->first(),
+        $cards = $prices->slots()->map(fn (array $slot): array => $slot + [
+            'current' => $prices->current($slot['type'], $slot['product']),
+            'next' => $prices->upcoming($slot['type'], $slot['product'])->first(),
         ]);
 
         return view('livewire.prices.index', [
             'cards' => $cards,
             'currentIds' => $cards->pluck('current.id')->filter()->all(),
-            'history' => Price::query()->with('createdBy')->latest('id')->paginate(15),
+            'history' => Price::query()->with(['createdBy', 'product'])->latest('id')->paginate(15),
             'summary' => $this->reviewing ? $this->summary($prices) : null,
         ]);
+    }
+
+    /**
+     * Looked up again on every request; an archived product is still
+     * returned, so the service can say why it refuses.
+     */
+    private function editingProduct(): ?Product
+    {
+        return $this->editingProductId !== null ? Product::query()->find($this->editingProductId) : null;
     }
 
     private function startsAt(): ?Carbon

@@ -39,6 +39,7 @@ class ActivityEntry
         'roles' => 'الأدوار',
         'permissions' => 'الصلاحيات',
         'type' => 'السعر',
+        'product' => 'المنتج',
         'value' => 'القيمة',
         'effective_from' => 'يبدأ من',
         'note' => 'السبب',
@@ -105,7 +106,7 @@ class ActivityEntry
         }
 
         if ($subject instanceof Price) {
-            return $subject->type->label();
+            return $subject->title();
         }
 
         if ($subject instanceof TransferMethod || $subject instanceof Customer) {

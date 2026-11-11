@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityDescription;
 use App\Enums\PriceType;
 use App\Models\Price;
+use App\Models\Product;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
@@ -13,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * Prices over time.
@@ -21,16 +23,23 @@ use Illuminate\Validation\ValidationException;
  * `effective_from` is not after that moment; if two start at the same
  * moment, the one entered last wins. That is also how a mistake is fixed:
  * enter the right price for the same start, and it takes precedence.
+ *
+ * A sale price (PriceType::belongsToProduct) is always asked for and set
+ * for one product; the baking fees never have one. Mixing them up is a
+ * programming mistake, so it throws instead of guessing.
  */
 class PriceService
 {
     /** Highest price accepted, as a guard against a slipped finger (60 instead of 6.0). */
     public const string MAX_VALUE = '9999.99';
 
-    public function current(PriceType $type, ?DateTimeInterface $at = null): ?Price
+    public function current(PriceType $type, ?Product $product = null, ?DateTimeInterface $at = null): ?Price
     {
+        $this->ensureProductFits($type, $product);
+
         return Price::query()
             ->where('type', $type)
+            ->where('product_id', $product?->id)
             ->where('effective_from', '<=', $at ?? now())
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
@@ -42,10 +51,13 @@ class PriceService
      *
      * @return Collection<int, Price>
      */
-    public function upcoming(PriceType $type): Collection
+    public function upcoming(PriceType $type, ?Product $product = null): Collection
     {
+        $this->ensureProductFits($type, $product);
+
         return Price::query()
             ->where('type', $type)
+            ->where('product_id', $product?->id)
             ->where('effective_from', '>', now())
             ->orderBy('effective_from')
             ->orderBy('id')
@@ -53,12 +65,36 @@ class PriceService
     }
 
     /**
+     * Every price the bakery sets: one per type, and a sale price for each
+     * product on sale. Archived products are left out: nothing is sold at
+     * their price any more.
+     *
+     * @return Collection<int, array{type: PriceType, product: ?Product}>
+     */
+    public function slots(): Collection
+    {
+        $products = Product::query()->active()->orderBy('id')->get();
+
+        return collect(PriceType::cases())->flatMap(fn (PriceType $type): Collection => $type->belongsToProduct()
+            ? $products->map(fn (Product $product): array => ['type' => $type, 'product' => $product])
+            : collect([['type' => $type, 'product' => null]]));
+    }
+
+    /**
      * Add a price. It never replaces a row: it starts to apply at
      * $effectiveFrom (now when null), which may not be in the past.
      */
-    public function set(PriceType $type, string $value, ?DateTimeInterface $effectiveFrom, ?string $note, User $actor): Price
+    public function set(PriceType $type, ?Product $product, string $value, ?DateTimeInterface $effectiveFrom, ?string $note, User $actor): Price
     {
+        $this->ensureProductFits($type, $product);
+
         $effectiveFrom = $effectiveFrom ? Carbon::instance($effectiveFrom) : now();
+
+        if ($product !== null && ! $product->is_active) {
+            throw ValidationException::withMessages([
+                'product' => "{$product->name} مؤرشف: لا يُحدَّد له سعر جديد.",
+            ]);
+        }
 
         $this->ensureValidValue($value);
 
@@ -70,11 +106,12 @@ class PriceService
             ]);
         }
 
-        return DB::transaction(function () use ($type, $value, $effectiveFrom, $note, $actor): Price {
-            $previous = $this->current($type, $effectiveFrom);
+        return DB::transaction(function () use ($type, $product, $value, $effectiveFrom, $note, $actor): Price {
+            $previous = $this->current($type, $product, $effectiveFrom);
 
             $price = Price::create([
                 'type' => $type,
+                'product_id' => $product?->id,
                 'value' => $value,
                 'effective_from' => $effectiveFrom,
                 'note' => $note !== null && trim($note) !== '' ? trim($note) : null,
@@ -85,6 +122,7 @@ class PriceService
                 'old' => ['value' => $previous?->value],
                 'attributes' => [
                     'type' => $type->value,
+                    'product' => $product?->name,
                     'value' => $price->value,
                     'effective_from' => $price->effective_from->toDateTimeString(),
                     'note' => $price->note,
@@ -93,6 +131,15 @@ class PriceService
 
             return $price;
         });
+    }
+
+    private function ensureProductFits(PriceType $type, ?Product $product): void
+    {
+        if ($type->belongsToProduct() !== ($product !== null)) {
+            throw new InvalidArgumentException($type->belongsToProduct()
+                ? "{$type->value} is set per product: pass the product."
+                : "{$type->value} belongs to no product: pass null.");
+        }
     }
 
     private function ensureValidValue(string $value): void

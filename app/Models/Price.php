@@ -17,7 +17,7 @@ use LogicException;
  * @property PriceType $type
  * @property string $value decimal as a string, e.g. "6.50" — never a float
  */
-#[Fillable(['type', 'value', 'effective_from', 'note', 'created_by'])]
+#[Fillable(['type', 'product_id', 'value', 'effective_from', 'note', 'created_by'])]
 class Price extends Model
 {
     /** @use HasFactory<PriceFactory> */
@@ -47,6 +47,20 @@ class Price extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return BelongsTo<Product, $this>
+     */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    /** "سعر خبز بلدي" for a product's price, the type's name otherwise. */
+    public function title(): string
+    {
+        return $this->type->titleFor($this->product);
     }
 
     public function isUpcoming(): bool

@@ -5,9 +5,9 @@
 
     <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         @foreach ($cards as $card)
-            <section wire:key="price-{{ $card['type']->value }}" class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
+            <section wire:key="price-{{ $card['type']->value }}-{{ $card['product']?->id }}" class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
                 <div>
-                    <h2 class="text-lg font-bold">{{ $card['type']->label() }}</h2>
+                    <h2 class="text-lg font-bold">{{ $card['type']->titleFor($card['product']) }}</h2>
                     <p class="mt-1 text-sm text-ink-muted">{{ $card['type']->description() }}</p>
                 </div>
 
@@ -15,7 +15,7 @@
                     <div>
                         <p class="text-3xl font-bold">
                             <x-money :amount="$card['current']->value" />
-                            <span class="text-base font-medium text-ink-muted">{{ $card['type']->unit() }}</span>
+                            <span class="text-base font-medium text-ink-muted">{{ $card['product']?->unit->perLabel() ?? $card['type']->unit() }}</span>
                         </p>
                         <p class="mt-1 text-sm text-ink-muted">
                             ساري منذ {{ $card['current']->effective_from->translatedFormat('j F Y') }}
@@ -34,15 +34,15 @@
                     </p>
                 @endif
 
-                @if ($editing !== $card['type']->value)
-                    <x-button variant="secondary" wire:click="startEditing('{{ $card['type']->value }}')">
+                @if (! $this->isEditing($card['type'], $card['product']))
+                    <x-button variant="secondary" wire:click="startEditing('{{ $card['type']->value }}', {{ $card['product']?->id ?? 'null' }})">
                         {{ $card['current'] ? 'تغيير السعر' : 'تحديد السعر' }}
                     </x-button>
                 @elseif ($summary)
                     {{-- Step two: say exactly what will change, before it becomes permanent. --}}
                     <div class="flex animate-fade-in flex-col gap-3 border-t border-line pt-4">
                         <p class="leading-relaxed">
-                            سيصبح {{ $summary['type']->label() }}
+                            سيصبح {{ $summary['title'] }}
                             <x-money :amount="$summary['new']" class="font-bold" />
                             @if ($summary['current'])
                                 بدل <x-money :amount="$summary['current']" />
@@ -129,7 +129,7 @@
                 <tbody>
                     @foreach ($history as $price)
                         <tr wire:key="history-{{ $price->id }}" class="transition-colors md:hover:bg-dough/60">
-                            <td class="cell-title">{{ $price->type->label() }}</td>
+                            <td class="cell-title">{{ $price->title() }}</td>
                             <td data-label="القيمة"><x-money :amount="$price->value" /></td>
                             <td data-label="يبدأ من" class="tabular-nums">{{ $price->effective_from->translatedFormat('j F Y، H:i') }}</td>
                             <td data-label="الحالة">

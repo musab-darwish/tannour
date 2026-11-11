@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\PriceType;
 use App\Models\Price;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -16,6 +17,7 @@ class PriceSeeder extends Seeder
     public function run(): void
     {
         $owner = User::query()->firstOrFail();
+        $bread = Product::query()->orderBy('id')->firstOrFail();
 
         $prices = [
             [PriceType::BreadPerKg, '5.50', 60, 'السعر عند الافتتاح'],
@@ -27,6 +29,7 @@ class PriceSeeder extends Seeder
         foreach ($prices as [$type, $value, $daysAgo, $note]) {
             Price::create([
                 'type' => $type,
+                'product_id' => $type->belongsToProduct() ? $bread->id : null,
                 'value' => $value,
                 'effective_from' => now()->subDays($daysAgo),
                 'note' => $note,
