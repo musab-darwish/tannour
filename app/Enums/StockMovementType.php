@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Why stock moved. Each phase adds its own: purchases, production,
+ * counts and donations come with the stock and production phases.
+ */
+enum StockMovementType: string
+{
+    /** A customer's flour, accepted and paid for, joins the bakery's flour. */
+    case FlourDeposit = 'flour_deposit';
+
+    /** A cancelled deposit: the customer takes their flour back. */
+    case FlourDepositReturn = 'flour_deposit_return';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::FlourDeposit => 'إيداع طحين زبون',
+            self::FlourDepositReturn => 'إرجاع طحين زبون',
+        };
+    }
+}

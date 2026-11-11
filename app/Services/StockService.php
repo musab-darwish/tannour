@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\StockDirection;
+use App\Enums\StockMovementType;
+use App\Models\Material;
+use App\Models\StockMovement;
+use App\Models\User;
+use App\Support\Numbers;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Stock as the sum of its movements. A balance is never stored or edited:
+ * it is worked out from what came in and went out, so it always has a
+ * history behind it.
+ *
+ * Recording a movement locks the material's row: two movements of the same
+ * material wait for each other, and an outgoing one checks the balance it
+ * would leave with nothing else moving at the same moment.
+ */
+class StockService
+{
+    /** Largest single movement accepted, as a guard against a slipped finger. */
+    public const string MAX_QUANTITY = '999999.999';
+
+    /**
+     * What is in stock now (or at $at): everything in, minus everything out.
+     */
+    public function balance(Material $material, ?DateTimeInterface $at = null): string
+    {
+        $sum = fn (StockDirection $direction): string => bcadd((string) StockMovement::query()
+            ->where('material_id', $material->id)
+            ->where('direction', $direction)
+            ->when($at !== null, fn ($query) => $query->where('created_at', '<=', $at))
+            ->sum('quantity'), '0', 3);
+
+        return bcsub($sum(StockDirection::In), $sum(StockDirection::Out), 3);
+    }
+
+    /**
+     * Record a movement. Never takes stock below zero: what is not in the
+     * store cannot leave it. Call it inside the transaction of the operation
+     * that causes it (a deposit, a purchase...), with that operation as the
+     * source, so both are saved or neither.
+     */
+    public function record(
+        Material $material,
+        StockDirection $direction,
+        string $quantity,
+        StockMovementType $type,
+        User $by,
+        ?Model $source = null,
+        ?string $note = null,
+    ): StockMovement {
+        $this->ensureValidQuantity($quantity);
+
+        return DB::transaction(function () use ($material, $direction, $quantity, $type, $by, $source, $note): StockMovement {
+            $material = Material::query()->lockForUpdate()->findOrFail($material->id);
+
+            if ($direction === StockDirection::Out && bccomp($quantity, $this->balance($material), 3) > 0) {
+                throw ValidationException::withMessages([
+                    'quantity' => 'لا يكفي المخزون: في المخزن '.Numbers::trimDecimal($this->balance($material))." {$material->unit->symbol()} من {$material->name}.",
+                ]);
+            }
+
+            return StockMovement::create([
+                'material_id' => $material->id,
+                'direction' => $direction,
+                'quantity' => $quantity,
+                'type' => $type,
+                'source_type' => $source?->getMorphClass(),
+                'source_id' => $source?->getKey(),
+                'note' => $note !== null && trim($note) !== '' ? trim($note) : null,
+                'user_id' => $by->id,
+            ]);
+        });
+    }
+
+    private function ensureValidQuantity(string $quantity): void
+    {
+        $valid = preg_match('/^\d{1,6}(\.\d{1,3})?$/', $quantity) === 1
+            && bccomp($quantity, '0', 3) > 0
+            && bccomp($quantity, self::MAX_QUANTITY, 3) <= 0;
+
+        if (! $valid) {
+            throw ValidationException::withMessages([
+                'quantity' => 'الكمية رقم أكبر من صفر، بثلاث خانات عشرية على الأكثر.',
+            ]);
+        }
+    }
+}
