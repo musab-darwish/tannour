@@ -46,6 +46,12 @@
         </x-layout.nav-link>
 
         {{-- A link only shows for users who may open the screen behind it. --}}
+        @can(\App\Enums\Permission::ManageShifts->value)
+            <x-layout.nav-link :href="route('shift')" :active="request()->routeIs('shift')">
+                الوردية
+            </x-layout.nav-link>
+        @endcan
+
         @can(\App\Enums\Permission::ManageCustomers->value)
             <x-layout.nav-link :href="route('customers.index')" :active="request()->routeIs('customers.*')">
                 العملاء

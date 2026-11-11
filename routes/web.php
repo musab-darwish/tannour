@@ -13,6 +13,7 @@ use App\Livewire\Home;
 use App\Livewire\Prices;
 use App\Livewire\Roles;
 use App\Livewire\Settings;
+use App\Livewire\Shifts;
 use App\Livewire\Users;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
     // A user holding a temporary password can reach only the two routes above.
     Route::middleware(EnsurePasswordIsChanged::class)->group(function (): void {
         Route::livewire('/', Home::class)->name('home');
+
+        Route::livewire('/shift', Shifts\Current::class)
+            ->middleware('can:'.Permission::ManageShifts->value)
+            ->name('shift');
 
         Route::middleware('can:'.Permission::ManageUsers->value)->group(function (): void {
             Route::livewire('/users', Users\Index::class)->name('users.index');

@@ -13,6 +13,7 @@ use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Price;
 use App\Models\Sequence;
+use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -50,6 +51,7 @@ class ActivityEntry
         'address' => 'العنوان',
         'notes' => 'ملاحظات',
         'next_value' => 'الرقم التالي',
+        'opening_cash' => 'المبلغ الافتتاحي',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -109,6 +111,10 @@ class ActivityEntry
 
         if ($subject instanceof Price) {
             return $subject->title();
+        }
+
+        if ($subject instanceof Shift) {
+            return "وردية #{$subject->id}";
         }
 
         if ($subject instanceof Sequence) {
@@ -249,7 +255,7 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value' => Money::display((string) $value),
+            'value', 'opening_cash' => Money::display((string) $value),
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',
             'type' => PriceType::tryFrom((string) $value)?->label() ?? CustomerType::tryFrom((string) $value)?->label() ?? (string) $value,
