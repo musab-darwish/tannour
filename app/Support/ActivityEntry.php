@@ -76,6 +76,7 @@ class ActivityEntry
         'direction' => 'الحركة',
         'receipt' => 'الإيصال',
         'flour_kg' => 'وزن الطحين',
+        'bread_kg' => 'وزن السحب',
         'file' => 'الملف',
         'size' => 'الحجم',
         'error' => 'الخطأ',
@@ -179,6 +180,7 @@ class ActivityEntry
     {
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
+            ActivityDescription::FlourWithdrawalCorrected => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',
@@ -299,7 +301,7 @@ class ActivityEntry
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund' => Money::display((string) $value),
             'discount_percent' => $value.'%',
             'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
-            'quantity', 'flour_kg' => Numbers::trimDecimal((string) $value).' كغ',
+            'quantity', 'flour_kg', 'bread_kg' => Numbers::trimDecimal((string) $value).' كغ',
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',

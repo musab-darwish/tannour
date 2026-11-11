@@ -41,7 +41,10 @@ enum FlourDepositStatus: string
         };
     }
 
-    /** Nothing changes any more once a deposit gets here. */
+    /**
+     * No more bread moves: rejected and cancelled for good; closed until a
+     * wrong last withdrawal is corrected.
+     */
     public function isFinal(): bool
     {
         return in_array($this, [self::Rejected, self::Closed, self::Cancelled], true);

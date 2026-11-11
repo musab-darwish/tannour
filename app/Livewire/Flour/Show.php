@@ -56,6 +56,14 @@ class Show extends Component
     #[Locked]
     public bool $reviewingWithdrawal = false;
 
+    /** The withdrawal being corrected. Only the server sets it, after checking it belongs here. */
+    #[Locked]
+    public ?int $correctingId = null;
+
+    public string $correctionKg = '';
+
+    public string $correctionReason = '';
+
     public function mount(FlourDeposit $deposit, ShiftService $shifts): void
     {
         $this->depositId = $deposit->id;
@@ -189,9 +197,53 @@ class Show extends Component
             : 'سُلّم '.Numbers::trimDecimal($withdrawal->bread_kg).' كغ، وانتهى الرصيد. أُغلق الإيصال.');
     }
 
+    public function startCorrecting(int $withdrawalId): void
+    {
+        Gate::authorize(Permission::CorrectFlourWithdrawals->value);
+
+        $withdrawal = $this->deposit()->withdrawals()->whereDoesntHave('reversal')->find($withdrawalId);
+
+        if ($withdrawal !== null) {
+            $this->correctingId = $withdrawal->id;
+            $this->correctionKg = Numbers::trimDecimal($withdrawal->bread_kg);
+            $this->correctionReason = '';
+            $this->resetValidation();
+        }
+    }
+
+    public function stopCorrecting(): void
+    {
+        $this->reset('correctingId', 'correctionKg', 'correctionReason');
+        $this->resetValidation();
+    }
+
+    /**
+     * Give back the bread a wrong withdrawal took (all of it, or part).
+     */
+    public function correct(FlourService $flour): void
+    {
+        if ($this->correctingId === null) {
+            return;
+        }
+
+        $withdrawal = $this->deposit()->withdrawals()->findOrFail($this->correctingId);
+        $this->correctionKg = Numbers::normalizeDigits(trim($this->correctionKg));
+
+        try {
+            $reversal = $flour->correctWithdrawal($withdrawal, auth()->user(), $this->correctionKg, $this->correctionReason);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(collect($exception->errors())
+                ->mapWithKeys(fn (array $messages, string $field): array => [$field === 'reason' ? 'correctionReason' : 'correctionKg' => $messages])
+                ->all());
+        }
+
+        $this->stopCorrecting();
+        $this->toast('أُعيد '.Numbers::trimDecimal($reversal->bread_kg).' كغ إلى الرصيد. الرصيد الآن '.Numbers::trimDecimal($this->deposit()->bread_kg_remaining).' كغ.');
+    }
+
     public function render(FlourService $flour, ShiftService $shifts): View
     {
-        $deposit = $this->deposit()->load(['customer', 'receivedBy', 'inspectedBy', 'invoice', 'withdrawals' => fn ($query) => $query->with('user')->latest('id')]);
+        $deposit = $this->deposit()->load(['customer', 'receivedBy', 'inspectedBy', 'invoice', 'withdrawals' => fn ($query) => $query->with(['user', 'reversal.user'])->latest('id')]);
         $user = auth()->user();
         $quote = null;
         $quoteError = null;
@@ -211,6 +263,8 @@ class Show extends Component
             'canInspect' => $deposit->status === FlourDepositStatus::Pending && $user->can(Permission::InspectFlour->value),
             'canPay' => $deposit->status === FlourDepositStatus::Accepted && $user->can(Permission::ManageFlourDeposits->value),
             'canWithdraw' => $deposit->isActive() && $user->can(Permission::ManageFlourDeposits->value),
+            'canCorrect' => in_array($deposit->status, [FlourDepositStatus::Active, FlourDepositStatus::Closed], true)
+                && $user->can(Permission::CorrectFlourWithdrawals->value),
             'remainingAfter' => $this->reviewingWithdrawal && $deposit->isActive() && preg_match('/^\d{1,4}(\.\d{1,3})?$/', $this->breadKg) === 1
                 ? bcsub($deposit->bread_kg_remaining, $this->breadKg, 3)
                 : null,

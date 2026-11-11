@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 /**
@@ -38,6 +39,14 @@ class FlourWithdrawal extends Model
     public function deposit(): BelongsTo
     {
         return $this->belongsTo(FlourDeposit::class, 'flour_deposit_id');
+    }
+
+    /**
+     * @return HasOne<FlourWithdrawalReversal, $this>
+     */
+    public function reversal(): HasOne
+    {
+        return $this->hasOne(FlourWithdrawalReversal::class);
     }
 
     /**

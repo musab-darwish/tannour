@@ -46,8 +46,15 @@ class FlourDeposit extends Model
     protected static function booted(): void
     {
         static::updating(function (self $deposit): void {
-            if ($deposit->getOriginal('status')?->isFinal()) {
-                throw new LogicException('الإيداع المنتهي (مرفوض أو مغلق أو ملغى) لا يتغير.');
+            $was = $deposit->getOriginal('status');
+
+            if (in_array($was, [FlourDepositStatus::Rejected, FlourDepositStatus::Cancelled], true)) {
+                throw new LogicException('الإيداع المرفوض أو الملغى لا يتغير.');
+            }
+
+            // A closed deposit only reopens, when its last withdrawal is corrected.
+            if ($was === FlourDepositStatus::Closed && $deposit->status !== FlourDepositStatus::Active) {
+                throw new LogicException('الإيداع المغلق لا يتغير إلا إذا صُحّح سحب منه.');
             }
         });
 

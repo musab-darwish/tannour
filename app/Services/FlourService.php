@@ -18,6 +18,7 @@ use App\Enums\Unit;
 use App\Models\Customer;
 use App\Models\FlourDeposit;
 use App\Models\FlourWithdrawal;
+use App\Models\FlourWithdrawalReversal;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Material;
@@ -353,6 +354,64 @@ class FlourService
 
             return $done !== null ? $this->sameWithdrawal($done, $deposit, $by) : throw $exception;
         }
+    }
+
+    /**
+     * Give bread back to a balance because a withdrawal was wrong (10 typed
+     * instead of 1). The withdrawal stays as it was; the correction is its
+     * own record, with the reason, at most once per withdrawal and never
+     * more than it took. A deposit the mistake closed opens again.
+     */
+    public function correctWithdrawal(FlourWithdrawal $withdrawal, User $by, string $breadKg, string $reason): FlourWithdrawalReversal
+    {
+        Gate::forUser($by)->authorize(Permission::CorrectFlourWithdrawals->value);
+
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 300) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب التصحيح (من 5 أحرف حتى 300).']);
+        }
+
+        if (preg_match('/^\d{1,4}(\.\d{1,3})?$/', $breadKg) !== 1 || bccomp($breadKg, '0', 3) <= 0) {
+            throw ValidationException::withMessages(['bread_kg' => 'الوزن المُعاد رقم أكبر من صفر، بثلاث خانات عشرية على الأكثر.']);
+        }
+
+        return DB::transaction(function () use ($withdrawal, $by, $breadKg, $reason): FlourWithdrawalReversal {
+            $deposit = FlourDeposit::query()->lockForUpdate()->findOrFail($withdrawal->flour_deposit_id);
+            $withdrawal = FlourWithdrawal::query()->with('reversal')->findOrFail($withdrawal->id);
+
+            if (! in_array($deposit->status, [FlourDepositStatus::Active, FlourDepositStatus::Closed], true)) {
+                throw ValidationException::withMessages(['bread_kg' => "الإيصال {$deposit->receipt_number} {$deposit->status->label()}، ولا يُصحَّح."]);
+            }
+
+            if ($withdrawal->reversal !== null) {
+                throw ValidationException::withMessages(['bread_kg' => 'هذا السحب صُحّح من قبل.']);
+            }
+
+            if (bccomp($breadKg, $withdrawal->bread_kg, 3) > 0) {
+                throw ValidationException::withMessages(['bread_kg' => 'لا يُعاد أكثر مما سُحب ('.Numbers::trimDecimal($withdrawal->bread_kg).' كغ).']);
+            }
+
+            $reversal = FlourWithdrawalReversal::create([
+                'flour_withdrawal_id' => $withdrawal->id,
+                'bread_kg' => $breadKg,
+                'reason' => $reason,
+                'user_id' => $by->id,
+            ]);
+
+            $deposit->update([
+                'bread_kg_remaining' => bcadd($deposit->bread_kg_remaining, $breadKg, 3),
+                'status' => FlourDepositStatus::Active,
+                'closed_at' => null,
+            ]);
+
+            ActivityLog::record(ActivityDescription::FlourWithdrawalCorrected, $deposit, [
+                'old' => ['bread_kg' => $withdrawal->bread_kg],
+                'attributes' => ['bread_kg' => bcsub($withdrawal->bread_kg, $breadKg, 3), 'note' => $reason],
+            ], causer: $by);
+
+            return $reversal;
+        });
     }
 
     private function sameWithdrawal(FlourWithdrawal $done, FlourDeposit $deposit, User $by): FlourWithdrawal

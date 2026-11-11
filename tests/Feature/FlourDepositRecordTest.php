@@ -74,7 +74,7 @@ class FlourDepositRecordTest extends TestCase
         ));
     }
 
-    public function test_a_paid_deposit_cannot_be_rewritten_and_its_balance_only_goes_down(): void
+    public function test_a_paid_deposit_cannot_be_rewritten_and_its_balance_follows_its_withdrawals(): void
     {
         $deposit = FlourDeposit::factory()->active()->create();
 
@@ -84,13 +84,21 @@ class FlourDepositRecordTest extends TestCase
             ));
         }
 
-        // Drawing bread lowers the balance...
+        // The balance cannot move on its own, down or up...
+        foreach (['20', '25.001'] as $remaining) {
+            $this->assertStringContainsString('must match its withdrawals', $this->refused(
+                fn () => DB::table('flour_deposits')->where('id', $deposit->id)->update(['bread_kg_remaining' => $remaining])
+            ));
+        }
+
+        // ...only together with a recorded withdrawal.
+        DB::table('flour_withdrawals')->insert([
+            'flour_deposit_id' => $deposit->id, 'bread_kg' => '5', 'user_id' => User::factory()->create()->id,
+            'request_token' => '00000000-0000-0000-0000-000000000001', 'created_at' => now(), 'updated_at' => now(),
+        ]);
         DB::table('flour_deposits')->where('id', $deposit->id)->update(['bread_kg_remaining' => '20']);
 
-        // ...and nothing raises it again.
-        $this->assertStringContainsString('only goes down', $this->refused(
-            fn () => DB::table('flour_deposits')->where('id', $deposit->id)->update(['bread_kg_remaining' => '21'])
-        ));
+        $this->assertSame('20.000', $deposit->fresh()->bread_kg_remaining);
     }
 
     public function test_a_finished_deposit_never_changes_and_none_is_deleted(): void

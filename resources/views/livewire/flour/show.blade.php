@@ -207,9 +207,39 @@
 
             <ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-4">
                 @foreach ($deposit->withdrawals as $withdrawal)
-                    <li wire:key="withdrawal-{{ $withdrawal->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
-                        <span class="font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($withdrawal->bread_kg) }}</span> كغ</span>
-                        <span class="text-sm text-ink-muted">{{ $withdrawal->user->name }}، <span class="tabular-nums">{{ $withdrawal->created_at->translatedFormat('j F، H:i') }}</span></span>
+                    <li wire:key="withdrawal-{{ $withdrawal->id }}" class="flex flex-col gap-2 py-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                            <span @class(['font-bold', 'text-ink-muted line-through' => $withdrawal->reversal && bccomp($withdrawal->reversal->bread_kg, $withdrawal->bread_kg, 3) === 0])>
+                                <span dir="ltr" class="tabular-nums">{{ $trim($withdrawal->bread_kg) }}</span> كغ
+                            </span>
+                            <span class="flex items-center gap-3 text-sm text-ink-muted">
+                                <span>{{ $withdrawal->user->name }}، <span class="tabular-nums">{{ $withdrawal->created_at->translatedFormat('j F، H:i') }}</span></span>
+                                @if ($canCorrect && ! $withdrawal->reversal && $correctingId !== $withdrawal->id)
+                                    <x-button variant="ghost" size="sm" wire:click="startCorrecting({{ $withdrawal->id }})">تصحيح</x-button>
+                                @endif
+                            </span>
+                        </div>
+
+                        @if ($withdrawal->reversal)
+                            <p class="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-ink">
+                                صُحّح: أُعيد <span dir="ltr" class="tabular-nums">{{ $trim($withdrawal->reversal->bread_kg) }}</span> كغ إلى الرصيد
+                                ({{ $withdrawal->reversal->user->name }}). السبب: {{ $withdrawal->reversal->reason }}
+                            </p>
+                        @endif
+
+                        {{-- Correcting: rare and sensitive, so the reason is required and logged. --}}
+                        @if ($correctingId === $withdrawal->id)
+                            <form wire:submit="correct" class="flex animate-fade-in flex-col gap-3 rounded-md border border-warning/40 p-3" novalidate>
+                                <div class="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                                    <x-form.input name="correctionKg" label="يُعاد للرصيد (كغ)" inputmode="decimal" autocomplete="off" compact ltr />
+                                    <x-form.input name="correctionReason" label="السبب" autocomplete="off" placeholder="مثلاً: كُتب 10 بدل 1" compact />
+                                </div>
+                                <div class="flex gap-2 *:flex-1">
+                                    <x-button type="submit" size="sm" wire:loading.attr="disabled" wire:target="correct">إعادة إلى الرصيد</x-button>
+                                    <x-button variant="secondary" size="sm" wire:click="stopCorrecting">إلغاء</x-button>
+                                </div>
+                            </form>
+                        @endif
                     </li>
                 @endforeach
             </ul>
