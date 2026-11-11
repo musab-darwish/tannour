@@ -31,6 +31,7 @@ enum ActivityDescription: string
 
     case ShiftOpened = 'shift.opened';
 
+    case InvoiceIssued = 'invoice.issued';
     case PaymentReceived = 'payment.received';
     case PaymentConfirmed = 'payment.confirmed';
 
@@ -59,6 +60,7 @@ enum ActivityDescription: string
             self::TransferMethodUpdated => 'عدّل طريقة تحويل',
             self::SequenceStarted => 'ضبط رقم بداية الترقيم',
             self::ShiftOpened => 'فتح وردية',
+            self::InvoiceIssued => 'أصدر فاتورة',
             self::PaymentReceived => 'استلم دفعة',
             self::PaymentConfirmed => 'أكّد وصول حوالة',
             self::CustomerCreated => 'أضاف عميلاً',
@@ -81,7 +83,7 @@ enum ActivityDescription: string
             self::SequenceStarted => ActivityLogName::Settings,
             self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
             self::ShiftOpened => ActivityLogName::Shifts,
-            self::PaymentReceived, self::PaymentConfirmed => ActivityLogName::Sales,
+            self::InvoiceIssued, self::PaymentReceived, self::PaymentConfirmed => ActivityLogName::Sales,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
         };
     }

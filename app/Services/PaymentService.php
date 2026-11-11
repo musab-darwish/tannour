@@ -71,6 +71,7 @@ class PaymentService
      *
      * @param  array<int, string>  $allocations  invoice id => amount; together exactly $amount
      * @param  bool  $confirmed  false for a transfer nobody has checked yet
+     * @param  bool  $logged  false when the caller logs the whole operation itself (a sale is one entry, not two)
      */
     public function receive(
         User $receiver,
@@ -81,6 +82,7 @@ class PaymentService
         ?string $reference = null,
         ?Customer $customer = null,
         bool $confirmed = true,
+        bool $logged = true,
     ): Payment {
         $this->ensureValidAmount($amount);
         $this->ensureAllocationsAddUp($amount, $allocations);
@@ -98,7 +100,7 @@ class PaymentService
         }
 
         try {
-            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed): Payment {
+            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged): Payment {
                 $shift = $this->receiverShift($receiver, $method);
                 $invoices = $this->lockedInvoices(array_keys($allocations));
 
@@ -126,6 +128,10 @@ class PaymentService
                 }
 
                 $invoices->each(fn (Invoice $invoice) => $this->refreshPaid($invoice));
+
+                if (! $logged) {
+                    return $payment;
+                }
 
                 ActivityLog::record(ActivityDescription::PaymentReceived, $payment, [
                     'attributes' => [

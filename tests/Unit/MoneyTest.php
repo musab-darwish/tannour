@@ -45,4 +45,36 @@ class MoneyTest extends TestCase
             }
         }
     }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function roundings(): array
+    {
+        return [
+            'up to the coin' => ['9.75', '0.10', '9.80'],
+            'down to the coin' => ['9.74', '0.10', '9.70'],
+            'already round' => ['9.70', '0.10', '9.70'],
+            'to the agora (unchanged)' => ['9.75', '0.01', '9.75'],
+            'half shekel, up' => ['9.75', '0.50', '10.00'],
+            'half shekel, down' => ['9.74', '0.50', '9.50'],
+            'whole shekel, half up' => ['12.50', '1.00', '13.00'],
+            'whole shekel, down' => ['12.49', '1.00', '12.00'],
+            'tiny amount to zero' => ['0.04', '0.10', '0.00'],
+            'large amount' => ['123456.45', '0.10', '123456.50'],
+        ];
+    }
+
+    #[DataProvider('roundings')]
+    public function test_an_amount_is_rounded_to_the_nearest_step(string $amount, string $step, string $expected): void
+    {
+        $this->assertSame($expected, Money::roundToStep($amount, $step));
+    }
+
+    public function test_a_zero_step_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Money::roundToStep('9.75', '0');
+    }
 }

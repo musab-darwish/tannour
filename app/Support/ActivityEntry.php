@@ -12,6 +12,7 @@ use App\Enums\PriceType;
 use App\Enums\SettingKey;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Price;
 use App\Models\Sequence;
@@ -59,6 +60,9 @@ class ActivityEntry
         'transfer_method' => 'تطبيق التحويل',
         'reference' => 'رقم الحوالة',
         'invoices' => 'الفواتير',
+        'number' => 'رقم الفاتورة',
+        'quantity' => 'الوزن',
+        'total' => 'الإجمالي',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -118,6 +122,10 @@ class ActivityEntry
 
         if ($subject instanceof Price) {
             return $subject->title();
+        }
+
+        if ($subject instanceof Invoice) {
+            return "فاتورة {$subject->number}";
         }
 
         if ($subject instanceof Payment) {
@@ -266,7 +274,8 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value', 'opening_cash', 'amount' => Money::display((string) $value),
+            'value', 'opening_cash', 'amount', 'total' => Money::display((string) $value),
+            'quantity' => Numbers::trimDecimal((string) $value).' كغ',
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',

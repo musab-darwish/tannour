@@ -43,6 +43,22 @@ class Money
     }
 
     /**
+     * Round an amount to the nearest multiple of $step (half up), e.g. to
+     * the smallest coin in circulation: 9.75 with a step of 0.10 → 9.80,
+     * 9.74 → 9.70. Exact: the division and product stay in BCMath.
+     */
+    public static function roundToStep(string $amount, string $step): string
+    {
+        if (bccomp($step, '0', 2) <= 0) {
+            throw new InvalidArgumentException("Not a rounding step: [{$step}]");
+        }
+
+        $steps = bcround(bcdiv($amount, $step, 10), 0);
+
+        return bcmul($steps, $step, 2);
+    }
+
+    /**
      * The currency as the bakery chose to show it: ₪, شيكل or ش.
      */
     public static function symbol(): string
