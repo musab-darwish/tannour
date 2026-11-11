@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use LogicException;
 
@@ -105,6 +106,14 @@ class FlourDeposit extends Model
     public function inspectedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'inspected_by');
+    }
+
+    /**
+     * @return HasMany<FlourWithdrawal, $this>
+     */
+    public function withdrawals(): HasMany
+    {
+        return $this->hasMany(FlourWithdrawal::class);
     }
 
     /** Bread can be drawn from it. */

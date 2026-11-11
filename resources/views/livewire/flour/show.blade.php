@@ -164,6 +164,58 @@
         <p class="rounded-md bg-warning-soft px-3 py-2.5 text-warning-ink">مقبول، بانتظار دفع الأجرة عند الكاشير.</p>
     @endif
 
+    {{-- Bread drawn from the balance --}}
+    @if ($canWithdraw)
+        <form wire:submit="reviewWithdrawal" class="flex animate-fade-in flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="withdraw-title" novalidate>
+            <h2 id="withdraw-title" class="text-lg font-bold">سحب خبز</h2>
+
+            @if ($reviewingWithdrawal && $remainingAfter !== null)
+                {{-- The check before handing out: the right customer, the right weight. --}}
+                <div class="flex animate-fade-in flex-col gap-3 rounded-md bg-wheat-soft p-4">
+                    <p class="leading-relaxed">
+                        سيُسلَّم <span class="font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($breadKg) }}</span> كغ</span>
+                        إلى <span class="font-bold">{{ $deposit->customer->name }}</span>
+                        (<span dir="ltr" class="tabular-nums">{{ $deposit->customer->phone }}</span>)،
+                        ويبقى <span class="font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($remainingAfter) }}</span> كغ</span>.
+                    </p>
+                    <p class="text-sm font-medium">اسأل الزبون عن اسمه قبل التسليم: الإيصال وحده لا يكفي.</p>
+
+                    <div class="flex gap-2 *:flex-1">
+                        <x-button wire:click="withdraw" wire:loading.attr="disabled" wire:target="withdraw">تسليم الخبز</x-button>
+                        <x-button variant="secondary" wire:click="backToWithdrawal">تعديل</x-button>
+                    </div>
+                </div>
+            @else
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="min-w-40 flex-1">
+                        <x-form.input name="breadKg" label="وزن الخبز (كغ)" inputmode="decimal" autocomplete="off" placeholder="0.000" ltr />
+                    </div>
+                    <x-button variant="secondary" wire:click="takeAll">الرصيد كله</x-button>
+                </div>
+
+                <x-form.actions>
+                    <x-button type="submit" wire:loading.attr="disabled" wire:target="reviewWithdrawal">مراجعة</x-button>
+                </x-form.actions>
+            @endif
+        </form>
+    @endif
+
+    {{-- Every withdrawal, newest first --}}
+    @if ($deposit->withdrawals->isNotEmpty())
+        <section class="flex flex-col gap-3" aria-labelledby="withdrawals-title">
+            <h2 id="withdrawals-title" class="text-lg font-bold">السحوبات</h2>
+
+            <ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-4">
+                @foreach ($deposit->withdrawals as $withdrawal)
+                    <li wire:key="withdrawal-{{ $withdrawal->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                        <span class="font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($withdrawal->bread_kg) }}</span> كغ</span>
+                        <span class="text-sm text-ink-muted">{{ $withdrawal->user->name }}، <span class="tabular-nums">{{ $withdrawal->created_at->translatedFormat('j F، H:i') }}</span></span>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     <div class="flex">
         <x-button-link :href="route('flour.index')" variant="secondary" class="max-sm:w-full">رجوع إلى خدمة الطحين</x-button-link>
     </div>

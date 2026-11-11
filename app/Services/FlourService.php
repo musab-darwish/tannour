@@ -17,6 +17,7 @@ use App\Enums\StockMovementType;
 use App\Enums\Unit;
 use App\Models\Customer;
 use App\Models\FlourDeposit;
+use App\Models\FlourWithdrawal;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Material;
@@ -282,6 +283,85 @@ class FlourService
 
             return $paidBefore !== null ? $this->depositPaidBy($paidBefore, $deposit, $cashier) : throw $exception;
         }
+    }
+
+    /**
+     * Hand out bread from a deposit's balance. Never more than what is left:
+     * the deposit is locked, so two withdrawals at once cannot both take the
+     * last kilos. At zero the deposit closes on its own. No invoice: the fee
+     * was paid up front.
+     *
+     * The same request twice (double click, resent request) hands out the
+     * bread once and returns the first withdrawal.
+     */
+    public function withdraw(FlourDeposit $deposit, User $by, string $breadKg, string $requestToken): FlourWithdrawal
+    {
+        Gate::forUser($by)->authorize(Permission::ManageFlourDeposits->value);
+
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        $done = FlourWithdrawal::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $this->sameWithdrawal($done, $deposit, $by);
+        }
+
+        $valid = preg_match('/^\d{1,4}(\.\d{1,3})?$/', $breadKg) === 1 && bccomp($breadKg, '0', 3) > 0;
+
+        if (! $valid) {
+            throw ValidationException::withMessages(['bread_kg' => 'وزن الخبز رقم أكبر من صفر، بثلاث خانات عشرية على الأكثر.']);
+        }
+
+        try {
+            return DB::transaction(function () use ($deposit, $by, $breadKg, $requestToken): FlourWithdrawal {
+                $deposit = FlourDeposit::query()->lockForUpdate()->findOrFail($deposit->id);
+
+                if (! $deposit->isActive()) {
+                    throw ValidationException::withMessages([
+                        'bread_kg' => "الإيصال {$deposit->receipt_number} {$deposit->status->label()}، ولا يُسحب منه.",
+                    ]);
+                }
+
+                if (bccomp($breadKg, $deposit->bread_kg_remaining, 3) > 0) {
+                    throw ValidationException::withMessages([
+                        'bread_kg' => 'الرصيد '.Numbers::trimDecimal($deposit->bread_kg_remaining).' كغ فقط.',
+                    ]);
+                }
+
+                $withdrawal = FlourWithdrawal::create([
+                    'flour_deposit_id' => $deposit->id,
+                    'bread_kg' => $breadKg,
+                    'user_id' => $by->id,
+                    'request_token' => $requestToken,
+                ]);
+
+                $remaining = bcsub($deposit->bread_kg_remaining, $breadKg, 3);
+                $finished = bccomp($remaining, '0', 3) === 0;
+
+                $deposit->update([
+                    'bread_kg_remaining' => $remaining,
+                    'status' => $finished ? FlourDepositStatus::Closed : FlourDepositStatus::Active,
+                    'closed_at' => $finished ? now() : null,
+                ]);
+
+                return $withdrawal;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $done = FlourWithdrawal::query()->where('request_token', $requestToken)->first();
+
+            return $done !== null ? $this->sameWithdrawal($done, $deposit, $by) : throw $exception;
+        }
+    }
+
+    private function sameWithdrawal(FlourWithdrawal $done, FlourDeposit $deposit, User $by): FlourWithdrawal
+    {
+        if ($done->flour_deposit_id !== $deposit->id || $done->user_id !== $by->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return $done;
     }
 
     /**

@@ -45,10 +45,22 @@ class Show extends Component
 
     public string $reference = '';
 
+    /** Bread to hand out, in kilos, kept as text. */
+    public string $breadKg = '';
+
+    /** One per withdrawal, renewed after each: a double click hands out bread once. */
+    #[Locked]
+    public string $withdrawToken = '';
+
+    /** Showing "this much to this customer, this much left" before handing out. */
+    #[Locked]
+    public bool $reviewingWithdrawal = false;
+
     public function mount(FlourDeposit $deposit, ShiftService $shifts): void
     {
         $this->depositId = $deposit->id;
         $this->requestToken = (string) Str::uuid();
+        $this->withdrawToken = (string) Str::uuid();
 
         $shift = $shifts->openShiftOf(auth()->user());
 
@@ -111,9 +123,75 @@ class Show extends Component
         $this->toast('دُفعت الأجرة '.Money::display($deposit->fee_total).'، ورصيد الخبز '.Numbers::trimDecimal($deposit->bread_kg_remaining).' كغ.');
     }
 
+    /** The whole balance, in one tap. */
+    public function takeAll(): void
+    {
+        $deposit = $this->deposit();
+
+        if ($deposit->isActive()) {
+            $this->breadKg = Numbers::trimDecimal($deposit->bread_kg_remaining);
+            $this->reviewingWithdrawal = false;
+        }
+    }
+
+    public function updatedBreadKg(): void
+    {
+        $this->reviewingWithdrawal = false;
+    }
+
+    /**
+     * Step one: check the weight against the balance, then show who gets
+     * what and what is left, so the cashier can check it is the right
+     * customer before handing out bread.
+     */
+    public function reviewWithdrawal(): void
+    {
+        $this->breadKg = Numbers::normalizeDigits(trim($this->breadKg));
+        $deposit = $this->deposit();
+
+        $this->validate(['breadKg' => ['required', 'regex:/^\d{1,4}(\.\d{1,3})?$/', 'numeric', 'gt:0']], attributes: ['breadKg' => 'وزن الخبز']);
+
+        if ($deposit->isActive() && bccomp($this->breadKg, $deposit->bread_kg_remaining, 3) > 0) {
+            throw ValidationException::withMessages(['breadKg' => 'الرصيد '.Numbers::trimDecimal($deposit->bread_kg_remaining).' كغ فقط.']);
+        }
+
+        $this->reviewingWithdrawal = true;
+    }
+
+    public function backToWithdrawal(): void
+    {
+        $this->reviewingWithdrawal = false;
+    }
+
+    /**
+     * Step two: hand it out. The service checks everything again.
+     */
+    public function withdraw(FlourService $flour): void
+    {
+        if (! $this->reviewingWithdrawal) {
+            return;
+        }
+
+        try {
+            $withdrawal = $flour->withdraw($this->deposit(), auth()->user(), $this->breadKg, $this->withdrawToken);
+        } catch (ValidationException $exception) {
+            $this->reviewingWithdrawal = false;
+
+            throw ValidationException::withMessages(['breadKg' => $exception->validator->errors()->first()]);
+        }
+
+        $deposit = $this->deposit();
+        $this->reset('breadKg', 'reviewingWithdrawal');
+        $this->withdrawToken = (string) Str::uuid();
+
+        $this->toast($deposit->isActive()
+            ? 'سُلّم '.Numbers::trimDecimal($withdrawal->bread_kg).' كغ. الرصيد المتبقي '.Numbers::trimDecimal($deposit->bread_kg_remaining).' كغ.'
+            : 'سُلّم '.Numbers::trimDecimal($withdrawal->bread_kg).' كغ، وانتهى الرصيد. أُغلق الإيصال.');
+    }
+
     public function render(FlourService $flour, ShiftService $shifts): View
     {
-        $deposit = $this->deposit()->load(['customer', 'receivedBy', 'inspectedBy', 'invoice']);
+        $deposit = $this->deposit()->load(['customer', 'receivedBy', 'inspectedBy', 'invoice', 'withdrawals' => fn ($query) => $query->with('user')->latest('id')]);
         $user = auth()->user();
         $quote = null;
         $quoteError = null;
@@ -132,6 +210,10 @@ class Show extends Component
             'deposit' => $deposit,
             'canInspect' => $deposit->status === FlourDepositStatus::Pending && $user->can(Permission::InspectFlour->value),
             'canPay' => $deposit->status === FlourDepositStatus::Accepted && $user->can(Permission::ManageFlourDeposits->value),
+            'canWithdraw' => $deposit->isActive() && $user->can(Permission::ManageFlourDeposits->value),
+            'remainingAfter' => $this->reviewingWithdrawal && $deposit->isActive() && preg_match('/^\d{1,4}(\.\d{1,3})?$/', $this->breadKg) === 1
+                ? bcsub($deposit->bread_kg_remaining, $this->breadKg, 3)
+                : null,
             'canTakeCash' => $shift !== null && ! $shift->isLeftOver(),
             'quote' => $quote,
             'quoteError' => $quoteError,
