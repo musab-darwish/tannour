@@ -42,7 +42,13 @@
                 </div>
                 <div class="flex justify-between gap-4 py-2">
                     <dt class="text-ink-muted">الفواتير</dt>
-                    <dd class="font-medium tabular-nums">{{ $summary['sales_count'] }}</dd>
+                    <dd class="font-medium tabular-nums">
+                        @can('viewAny', \App\Models\Invoice::class)
+                            <a href="{{ route('invoices.index', ['shift' => $shift->id]) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">{{ $summary['sales_count'] }}</a>
+                        @else
+                            {{ $summary['sales_count'] }}
+                        @endcan
+                    </dd>
                 </div>
             </dl>
 

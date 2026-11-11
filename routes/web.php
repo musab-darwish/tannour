@@ -11,12 +11,14 @@ use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Customers;
 use App\Livewire\Home;
+use App\Livewire\Invoices;
 use App\Livewire\Prices;
 use App\Livewire\Roles;
 use App\Livewire\Sales;
 use App\Livewire\Settings;
 use App\Livewire\Shifts;
 use App\Livewire\Users;
+use App\Models\Invoice;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -76,6 +78,14 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->name('settings.transfer-methods');
 
         Route::get('/branding/logo', BakeryLogoController::class)->name('branding.logo');
+
+        Route::livewire('/invoices', Invoices\Index::class)
+            ->can('viewAny', Invoice::class)
+            ->name('invoices.index');
+
+        Route::livewire('/invoices/{invoice}', Invoices\Show::class)
+            ->can('view', 'invoice')
+            ->name('invoices.show');
 
         // Authorized by InvoicePolicy::print inside the controller.
         Route::get('/invoices/{invoice}/print', InvoicePrintController::class)->name('invoices.print');

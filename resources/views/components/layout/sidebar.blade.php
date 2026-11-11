@@ -52,6 +52,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can('viewAny', \App\Models\Invoice::class)
+            <x-layout.nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
+                الفواتير
+            </x-layout.nav-link>
+        @endcan
+
         @can(\App\Enums\Permission::ManageShifts->value)
             <x-layout.nav-link :href="route('shift')" :active="request()->routeIs('shift')">
                 الوردية
