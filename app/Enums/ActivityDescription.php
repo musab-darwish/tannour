@@ -27,6 +27,9 @@ enum ActivityDescription: string
     case TransferMethodCreated = 'transfer_method.created';
     case TransferMethodUpdated = 'transfer_method.updated';
 
+    case CustomerCreated = 'customer.created';
+    case CustomerUpdated = 'customer.updated';
+
     case SignedIn = 'auth.signed_in';
     case SignedOut = 'auth.signed_out';
     case SignInFailed = 'auth.sign_in_failed';
@@ -47,6 +50,8 @@ enum ActivityDescription: string
             self::SettingsChanged => 'عدّل الإعدادات',
             self::TransferMethodCreated => 'أضاف طريقة تحويل',
             self::TransferMethodUpdated => 'عدّل طريقة تحويل',
+            self::CustomerCreated => 'أضاف عميلاً',
+            self::CustomerUpdated => 'عدّل بيانات عميل',
             self::SignedIn => 'سجّل الدخول',
             self::SignedOut => 'سجّل الخروج',
             self::SignInFailed => 'محاولة دخول فاشلة',
@@ -62,6 +67,7 @@ enum ActivityDescription: string
             self::RoleCreated, self::RoleUpdated, self::RoleDeleted => ActivityLogName::Roles,
             self::PriceChanged => ActivityLogName::Prices,
             self::SettingsChanged, self::TransferMethodCreated, self::TransferMethodUpdated => ActivityLogName::Settings,
+            self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
         };
     }

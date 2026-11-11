@@ -9,15 +9,26 @@ namespace App\Support;
 class Numbers
 {
     /**
-     * Phones with an Arabic keyboard type ٦٫٥ and ١، ٢ — read them as 6.5 and 1, 2.
+     * Phones with an Arabic keyboard type ٦٫٥ and ١، ٢ — read them as 6.5
+     * and 1, 2. Some keyboards use the Persian forms (۶) instead.
      */
     public static function normalizeDigits(string $value): string
     {
         return strtr(trim($value), [
             '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
             '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
             '٫' => '.', '،' => ',',
         ]);
+    }
+
+    /**
+     * "059-900 0001" and "٠٥٩٩٠٠٠٠٠١" → "0599000001": a phone number as digits only.
+     */
+    public static function phoneDigits(string $value): string
+    {
+        return (string) preg_replace('/\D+/', '', self::normalizeDigits($value));
     }
 
     /**

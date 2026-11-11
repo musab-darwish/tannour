@@ -6,6 +6,9 @@
     'ltr' => false,
     // Send each change to the server at once (filters), instead of on submit.
     'live' => false,
+    // Send the value when the field is left (to check it while the form is still open).
+    // Livewire 4: `.blur` alone only updates the browser copy; `.live.blur` reaches the server.
+    'blur' => false,
     // Smaller field, for filter bars.
     'compact' => false,
 ])
@@ -23,7 +26,7 @@
     <input
         id="{{ $id }}"
         type="{{ $type }}"
-        @if ($live) wire:model.live="{{ $name }}" @else wire:model="{{ $name }}" @endif
+        @if ($live) wire:model.live="{{ $name }}" @elseif ($blur) wire:model.live.blur="{{ $name }}" @else wire:model="{{ $name }}" @endif
         @if ($ltr) dir="ltr" @endif
         @if ($hasError) aria-invalid="true" @endif
         @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif

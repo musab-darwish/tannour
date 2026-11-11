@@ -46,6 +46,12 @@
         </x-layout.nav-link>
 
         {{-- A link only shows for users who may open the screen behind it. --}}
+        @can(\App\Enums\Permission::ManageCustomers->value)
+            <x-layout.nav-link :href="route('customers.index')" :active="request()->routeIs('customers.*')">
+                العملاء
+            </x-layout.nav-link>
+        @endcan
+
         @can(\App\Enums\Permission::ManagePrices->value)
             <x-layout.nav-link :href="route('prices.index')" :active="request()->routeIs('prices.*')">
                 الأسعار

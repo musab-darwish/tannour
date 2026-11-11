@@ -1,0 +1,81 @@
+<form wire:submit="save" class="mx-auto flex max-w-2xl flex-col gap-6" novalidate>
+    <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
+        <fieldset class="flex flex-col gap-2">
+            <legend class="mb-2 font-medium">النوع</legend>
+
+            <div class="grid grid-cols-2 gap-2">
+                @foreach ($types as $option)
+                    <label class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-3 transition-colors has-checked:border-crust has-checked:bg-wheat-soft">
+                        <input type="radio" wire:model.live="form.type" value="{{ $option->value }}" class="size-4 accent-crust">
+                        <span class="font-medium">{{ $option->label() }}</span>
+                    </label>
+                @endforeach
+            </div>
+
+            <p class="text-sm text-ink-muted">
+                {{ $form->isInstitution()
+                    ? 'المؤسسة وحدها يُسمح لها بالدفع لاحقاً أو على دفعات.'
+                    : 'الفرد يدفع دائماً كاملاً وفوراً، ولا دَين عليه.' }}
+            </p>
+        </fieldset>
+
+        <x-form.input name="form.name" :label="$form->isInstitution() ? 'اسم المؤسسة' : 'الاسم'" autocomplete="off" />
+
+        <div class="flex flex-col gap-2">
+            <x-form.input
+                name="form.phone"
+                label="الجوال"
+                type="tel"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="0599000000"
+                blur
+                ltr
+            />
+
+            {{-- Not an error: relatives may share a phone. Usually it is the same person entered twice. --}}
+            @if ($samePhone->isNotEmpty())
+                <div role="status" class="animate-fade-in rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
+                    <p class="font-medium">يوجد عميل بنفس الرقم، تأكد أنه ليس الشخص نفسه:</p>
+                    <ul class="mt-1 list-inside list-disc">
+                        @foreach ($samePhone as $match)
+                            <li wire:key="same-{{ $match->id }}">
+                                <a href="{{ route('customers.edit', $match) }}" wire:navigate class="underline underline-offset-4">{{ $match->name }}</a>
+                                ({{ $match->type->label() }})
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+        </div>
+
+        @if ($form->isInstitution())
+            <div class="grid animate-fade-in gap-5 sm:grid-cols-2">
+                <x-form.input name="form.contact_person" label="الشخص المسؤول (اختياري)" autocomplete="off" />
+                <x-form.input name="form.address" label="عنوان التسليم (اختياري)" autocomplete="off" />
+            </div>
+        @endif
+
+        <div class="flex flex-col gap-2">
+            <label for="form-notes" class="font-medium">ملاحظات (اختياري)</label>
+            <textarea
+                id="form-notes"
+                wire:model="form.notes"
+                rows="3"
+                @class([
+                    'rounded-md border bg-surface px-4 py-3 transition-[border-color,box-shadow] duration-150 focus:ring-3 focus:outline-none',
+                    'border-danger focus:ring-danger/20' => $errors->has('form.notes'),
+                    'border-line hover:border-ink-muted/40 focus:border-crust focus:ring-crust/20' => ! $errors->has('form.notes'),
+                ])
+            ></textarea>
+            @error('form.notes')
+                <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+            @enderror
+        </div>
+    </section>
+
+    <x-form.actions>
+        <x-button type="submit" wire:loading.attr="disabled" wire:target="save">حفظ</x-button>
+        <x-button-link :href="route('customers.index')" variant="secondary">رجوع</x-button-link>
+    </x-form.actions>
+</form>

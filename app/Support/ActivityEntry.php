@@ -4,11 +4,13 @@ namespace App\Support;
 
 use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
+use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
 use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Enums\SettingKey;
 use App\Models\Activity;
+use App\Models\Customer;
 use App\Models\Price;
 use App\Models\TransferMethod;
 use App\Models\User;
@@ -42,6 +44,9 @@ class ActivityEntry
         'note' => 'السبب',
         'account_holder' => 'صاحب الحساب',
         'account_number' => 'رقم الحساب',
+        'contact_person' => 'الشخص المسؤول',
+        'address' => 'العنوان',
+        'notes' => 'ملاحظات',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -103,7 +108,7 @@ class ActivityEntry
             return $subject->type->label();
         }
 
-        if ($subject instanceof TransferMethod) {
+        if ($subject instanceof TransferMethod || $subject instanceof Customer) {
             return $subject->name;
         }
 
@@ -197,6 +202,10 @@ class ActivityEntry
             return 'الحالة';
         }
 
+        if ($field === 'type' && $this->activity->action()?->logName() === ActivityLogName::Customers) {
+            return 'النوع';
+        }
+
         return self::FIELD_LABELS[$field] ?? SettingKey::tryFrom($field)?->label() ?? $field;
     }
 
@@ -236,7 +245,7 @@ class ActivityEntry
             'value' => Money::display((string) $value),
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',
-            'type' => PriceType::tryFrom((string) $value)?->label() ?? (string) $value,
+            'type' => PriceType::tryFrom((string) $value)?->label() ?? CustomerType::tryFrom((string) $value)?->label() ?? (string) $value,
             'effective_from' => Carbon::parse((string) $value)->translatedFormat('j F Y، H:i'),
             // A role's stored name is a key ("cashier"); a person's name is shown as typed.
             'name' => $this->isRoleEntry() ? DefaultRole::labelFor((string) $value) : (string) $value,

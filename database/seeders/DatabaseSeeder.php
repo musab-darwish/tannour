@@ -38,6 +38,6 @@ class DatabaseSeeder extends Seeder
             'password' => self::OWNER_PASSWORD,
         ])->assignRole(DefaultRole::Owner);
 
-        $this->call(PriceSeeder::class);
+        $this->call([PriceSeeder::class, CustomerSeeder::class]);
     }
 }

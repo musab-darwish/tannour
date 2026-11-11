@@ -49,11 +49,13 @@ enum DefaultRole: string
                 Permission::ManageShifts,
                 Permission::ManageInstitutionInvoices,
                 Permission::RecordPayments,
+                Permission::ManageCustomers,
                 Permission::ManageFlourDeposits,
                 Permission::RecordDailyPurchases,
             ],
             self::Accountant => [
                 Permission::ManagePurchases,
+                Permission::ManageCustomers,
                 Permission::ManageExpenses,
                 Permission::PerformStockCount,
                 Permission::ConfirmTransfers,

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
+use App\Support\Numbers;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -63,12 +64,12 @@ class User extends Authenticatable
     }
 
     /**
-     * Reduce a phone number to its digits, so "059-900 0001" and "0599000001"
-     * are stored the same way.
+     * Reduce a phone number to its digits, so "059-900 0001", "0599000001"
+     * and the same number typed with Arabic digits are stored the same way.
      */
     public static function normalizePhone(string $phone): string
     {
-        return preg_replace('/\D+/', '', $phone) ?? '';
+        return Numbers::phoneDigits($phone);
     }
 
     /**

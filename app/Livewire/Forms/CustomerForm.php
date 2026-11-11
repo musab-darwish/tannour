@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Livewire\Forms;
+
+use App\Enums\CustomerType;
+use App\Models\Customer;
+use App\Services\CustomerService;
+use Livewire\Form;
+
+/**
+ * The fields of the create/edit customer screen.
+ */
+class CustomerForm extends Form
+{
+    public ?Customer $customer = null;
+
+    public string $type = 'individual';
+
+    public string $name = '';
+
+    public string $phone = '';
+
+    public string $contact_person = '';
+
+    public string $address = '';
+
+    public string $notes = '';
+
+    public function setCustomer(Customer $customer): void
+    {
+        $this->customer = $customer;
+        $this->type = $customer->type->value;
+        $this->name = $customer->name;
+        $this->phone = $customer->phone;
+        $this->contact_person = (string) $customer->contact_person;
+        $this->address = (string) $customer->address;
+        $this->notes = (string) $customer->notes;
+    }
+
+    public function isInstitution(): bool
+    {
+        return $this->type === CustomerType::Institution->value;
+    }
+
+    public function save(CustomerService $customers): Customer
+    {
+        $input = CustomerService::clean($this->all());
+
+        // Show the tidied values in the form, then check them.
+        foreach ($input as $field => $value) {
+            if (property_exists($this, $field) && is_string($value)) {
+                $this->{$field} = $value;
+            }
+        }
+
+        $this->validate(CustomerService::rules());
+
+        return $customers->save($this->customer, $input);
+    }
+}

@@ -16,6 +16,7 @@ enum Permission: string
     case ManageShifts = 'shifts.manage';
     case ManageInstitutionInvoices = 'institution-invoices.manage';
     case RecordPayments = 'payments.record';
+    case ManageCustomers = 'customers.manage';
 
     // Flour service
     case ManageFlourDeposits = 'flour-deposits.manage';
@@ -78,7 +79,8 @@ enum Permission: string
     public function group(): string
     {
         return match ($this) {
-            self::CreateSales, self::ManageShifts, self::ManageInstitutionInvoices, self::RecordPayments => 'البيع',
+            self::CreateSales, self::ManageShifts, self::ManageInstitutionInvoices, self::RecordPayments,
+            self::ManageCustomers => 'البيع',
             self::ManageFlourDeposits, self::InspectFlour => 'خدمة الطحين',
             self::RecordDailyPurchases, self::ManagePurchases, self::PerformStockCount => 'المخزون والمشتريات',
             self::ManageExpenses, self::ManagePayroll, self::RecordAttendance => 'المصاريف والعمال',
@@ -97,6 +99,7 @@ enum Permission: string
             self::ManageShifts => 'فتح الوردية وإغلاقها',
             self::ManageInstitutionInvoices => 'فواتير المؤسسات',
             self::RecordPayments => 'تسجيل الدفعات',
+            self::ManageCustomers => 'العملاء',
             self::ManageFlourDeposits => 'استلام الطحين وسحب الخبز',
             self::InspectFlour => 'فحص طحين الزبائن',
             self::RecordDailyPurchases => 'المشتريات اليومية',
