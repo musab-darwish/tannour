@@ -28,6 +28,52 @@
 
             <x-button-link :href="route('shifts.close', $shift)" variant="secondary">إغلاق الوردية</x-button-link>
         </section>
+
+        {{-- Cash handed over or added during the shift, so the closing count still balances. --}}
+        @unless ($shift->isLeftOver())
+            <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="drawer-title">
+                <div>
+                    <h2 id="drawer-title" class="text-lg font-bold">حركات الدرج</h2>
+                    <p class="mt-1 text-sm text-ink-muted">نقد يُسلَّم لصاحب المخبز أثناء الوردية، أو فكّة تُضاف. الخطأ يُصحَّح بحركة معاكسة.</p>
+                </div>
+
+                <form wire:submit="moveCash" class="flex flex-col gap-4" novalidate>
+                    <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="نوع الحركة">
+                        @foreach (\App\Enums\DrawerDirection::cases() as $option)
+                            <label class="relative flex cursor-pointer items-center justify-center rounded-md border border-line px-3 py-2.5 font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft">
+                                <input type="radio" wire:model.live="drawerDirection" value="{{ $option->value }}" class="sr-only">
+                                {{ $option->label() }}
+                            </label>
+                        @endforeach
+                    </div>
+
+                    <div class="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                        <x-form.input name="drawerAmount" label="المبلغ (شيكل)" inputmode="decimal" autocomplete="off" placeholder="0.00" ltr />
+                        <x-form.input name="drawerNote" label="السبب" autocomplete="off" :placeholder="$drawerDirection === 'out' ? 'مثلاً: تسليم لصاحب المخبز' : 'مثلاً: فكّة من صاحب المخبز'" />
+                    </div>
+
+                    <div class="flex">
+                        <x-button type="submit" variant="secondary" wire:loading.attr="disabled" wire:target="moveCash" class="max-sm:w-full">تسجيل</x-button>
+                    </div>
+                </form>
+
+                @if ($movements->isNotEmpty())
+                    <ul class="flex flex-col divide-y divide-line border-t border-line">
+                        @foreach ($movements as $movement)
+                            <li wire:key="move-{{ $movement->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                                <p>
+                                    <span @class(['font-bold', 'text-danger-ink' => $movement->direction === \App\Enums\DrawerDirection::Out, 'text-success-ink' => $movement->direction === \App\Enums\DrawerDirection::In])>
+                                        {{ $movement->direction === \App\Enums\DrawerDirection::Out ? '−' : '+' }}{{ \App\Support\Money::display($movement->amount) }}
+                                    </span>
+                                    <span class="text-ink-muted">{{ $movement->note }}</span>
+                                </p>
+                                <p class="text-sm text-ink-muted">{{ $movement->recordedBy->name }}، <span class="tabular-nums">{{ $movement->created_at->format('H:i') }}</span></p>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+        @endunless
     @else
         <form wire:submit="open" class="flex animate-fade-in flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5" novalidate>
             <div>

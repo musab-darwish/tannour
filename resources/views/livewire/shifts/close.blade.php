@@ -26,6 +26,8 @@
                     ['النقد عند البدء', $summary['opening']],
                     ['النقد المستلم', $summary['cash_in']],
                     ['المردود نقداً', $summary['cash_refunded']],
+                    ['أُضيف إلى الدرج', $summary['drawer_in']],
+                    ['سُحب من الدرج', $summary['drawer_out']],
                     ['النقد المتوقع', $summary['expected']],
                     ['النقد المعدود', $summary['counted']],
                     ['المتروك في الدرج', $summary['cash_left']],

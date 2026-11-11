@@ -79,6 +79,14 @@ class Shift extends Model
     }
 
     /**
+     * @return HasMany<DrawerMovement, $this>
+     */
+    public function drawerMovements(): HasMany
+    {
+        return $this->hasMany(DrawerMovement::class);
+    }
+
+    /**
      * @return HasMany<Invoice, $this>
      */
     public function invoices(): HasMany

@@ -6,6 +6,7 @@ use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
 use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
+use App\Enums\DrawerDirection;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
@@ -71,6 +72,7 @@ class ActivityEntry
         'discount' => 'الخصم',
         'discount_percent' => 'نسبة الخصم',
         'refund' => 'المبلغ المردود',
+        'direction' => 'الحركة',
         'file' => 'الملف',
         'size' => 'الحجم',
         'error' => 'الخطأ',
@@ -289,6 +291,7 @@ class ActivityEntry
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund' => Money::display((string) $value),
             'discount_percent' => $value.'%',
+            'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
             'quantity' => Numbers::trimDecimal((string) $value).' كغ',
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
             // The stored path means nothing to a reader; what matters is that it changed.

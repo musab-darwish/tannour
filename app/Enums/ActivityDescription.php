@@ -31,6 +31,7 @@ enum ActivityDescription: string
 
     case ShiftOpened = 'shift.opened';
     case ShiftClosed = 'shift.closed';
+    case DrawerCashMoved = 'shift.cash_moved';
 
     /** No longer recorded (ordinary sales live in the invoices list); kept so older entries still read well. */
     case InvoiceIssued = 'invoice.issued';
@@ -69,6 +70,7 @@ enum ActivityDescription: string
             self::SequenceStarted => 'ضبط رقم بداية الترقيم',
             self::ShiftOpened => 'فتح وردية',
             self::ShiftClosed => 'أغلق وردية',
+            self::DrawerCashMoved => 'حرّك نقداً في الدرج',
             self::InvoiceIssued => 'أصدر فاتورة',
             self::InvoiceReprinted => 'أعاد طباعة فاتورة',
             self::DiscountGiven => 'أعطى خصماً',
@@ -96,7 +98,7 @@ enum ActivityDescription: string
             self::SettingsChanged, self::TransferMethodCreated, self::TransferMethodUpdated,
             self::SequenceStarted => ActivityLogName::Settings,
             self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
-            self::ShiftOpened, self::ShiftClosed => ActivityLogName::Shifts,
+            self::ShiftOpened, self::ShiftClosed, self::DrawerCashMoved => ActivityLogName::Shifts,
             self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::InvoiceCancelled,
             self::PaymentReceived, self::PaymentConfirmed => ActivityLogName::Sales,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,

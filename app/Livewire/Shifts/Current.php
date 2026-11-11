@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Shifts;
 
+use App\Enums\DrawerDirection;
 use App\Enums\Permission;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Shift;
@@ -25,6 +26,13 @@ class Current extends Component
 
     /** Kept as text: an amount never passes through a float. */
     public string $openingCash = '';
+
+    /** Cash moved in or out of the drawer during the shift. */
+    public string $drawerDirection = 'out';
+
+    public string $drawerAmount = '';
+
+    public string $drawerNote = '';
 
     /**
      * Runs on every request, so a permission removed while the page is
@@ -55,6 +63,34 @@ class Current extends Component
         $this->toast('فُتحت الوردية، وفي الدرج '.Money::display($shift->opening_cash).'.');
     }
 
+    /**
+     * Record cash taken out of the drawer (takings handed over) or put into
+     * it (change). Recorded at once: a mistake is corrected with a movement
+     * the other way, never by editing.
+     */
+    public function moveCash(ShiftService $shifts): void
+    {
+        $shift = $shifts->openShiftOf(auth()->user());
+
+        if ($shift === null) {
+            return;
+        }
+
+        $this->drawerAmount = Numbers::normalizeDigits(trim($this->drawerAmount));
+        $direction = DrawerDirection::tryFrom($this->drawerDirection) ?? DrawerDirection::Out;
+
+        try {
+            $movement = $shifts->moveCash($shift, auth()->user(), $direction, $this->drawerAmount, $this->drawerNote);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(collect($exception->errors())
+                ->mapWithKeys(fn (array $messages, string $field): array => [$field === 'note' ? 'drawerNote' : 'drawerAmount' => $messages])
+                ->all());
+        }
+
+        $this->reset('drawerAmount', 'drawerNote');
+        $this->toast(($direction === DrawerDirection::Out ? 'سُحب من الدرج ' : 'أُضيف إلى الدرج ').Money::display($movement->amount).'.');
+    }
+
     public function render(ShiftService $shifts): View
     {
         $shift = $shifts->openShiftOf(auth()->user());
@@ -62,6 +98,7 @@ class Current extends Component
 
         return view('livewire.shifts.current', [
             'shift' => $shift,
+            'movements' => $shift?->drawerMovements()->with('recordedBy')->latest('id')->get() ?? collect(),
             // Colleagues' open shifts, for whoever may close them (a forgotten one).
             'othersOpen' => auth()->user()->can(Permission::CloseOthersShifts->value)
                 ? Shift::query()->open()->with('user')->where('user_id', '!=', auth()->id())->oldest('opened_at')->get()

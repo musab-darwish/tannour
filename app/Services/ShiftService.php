@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\DrawerDirection;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\Permission;
+use App\Models\DrawerMovement;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Shift;
@@ -28,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  *
  * The cash expected at closing comes from the cash movements tied to the
  * shift, never from invoices: opening cash + cash received − cash refunded
- * (− cash paid out of the drawer, once expenses and daily purchases exist).
+ * + cash added to the drawer − cash taken out of it (− cash paid out for
+ * expenses and daily purchases, once they exist).
  */
 class ShiftService
 {
@@ -100,7 +103,7 @@ class ShiftService
      * The shift in figures: its cash movements, its transfers, and once
      * closed, the count and the difference.
      *
-     * @return array{opening: string, cash_in: string, cash_refunded: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
+     * @return array{opening: string, cash_in: string, cash_refunded: string, drawer_in: string, drawer_out: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
      */
     public function summary(Shift $shift): array
     {
@@ -113,12 +116,21 @@ class ShiftService
 
         $cashIn = $sum(PaymentMethod::Cash, PaymentKind::Payment);
         $cashRefunded = $sum(PaymentMethod::Cash, PaymentKind::Refund);
+        $drawer = fn (DrawerDirection $direction): string => bcadd(
+            (string) DrawerMovement::query()->where('shift_id', $shift->id)->where('direction', $direction)->sum('amount'),
+            '0',
+            2,
+        );
+        $drawerIn = $drawer(DrawerDirection::In);
+        $drawerOut = $drawer(DrawerDirection::Out);
 
         return [
             'opening' => $shift->opening_cash,
             'cash_in' => $cashIn,
             'cash_refunded' => $cashRefunded,
-            'expected' => bcsub(bcadd($shift->opening_cash, $cashIn, 2), $cashRefunded, 2),
+            'drawer_in' => $drawerIn,
+            'drawer_out' => $drawerOut,
+            'expected' => bcsub(bcadd(bcsub(bcadd($shift->opening_cash, $cashIn, 2), $cashRefunded, 2), $drawerIn, 2), $drawerOut, 2),
             'transfers_total' => bcsub(
                 $sum(PaymentMethod::Transfer, PaymentKind::Payment),
                 $sum(PaymentMethod::Transfer, PaymentKind::Refund),
@@ -191,6 +203,61 @@ class ShiftService
             ], causer: $closer);
 
             return $shift;
+        });
+    }
+
+    /**
+     * Cash put into the drawer (change) or taken out of it (takings handed
+     * to the owner) during a shift. Its own cashier records it, or whoever
+     * may manage a colleague's shift. Never more out than the drawer should
+     * hold.
+     */
+    public function moveCash(Shift $shift, User $by, DrawerDirection $direction, string $amount, string $note): DrawerMovement
+    {
+        Gate::forUser($by)->authorize($shift->user_id === $by->id ? Permission::ManageShifts->value : Permission::CloseOthersShifts->value);
+
+        $this->ensureValidAmount($amount, self::MAX_COUNTED_CASH, 'amount');
+
+        if (bccomp($amount, '0', 2) <= 0) {
+            throw ValidationException::withMessages(['amount' => 'المبلغ أكبر من صفر.']);
+        }
+
+        $note = trim($note);
+
+        if (mb_strlen($note) < 3 || mb_strlen($note) > 200) {
+            throw ValidationException::withMessages(['note' => 'اكتب لماذا (من 3 أحرف حتى 200)، مثلاً: تسليم لصاحب المخبز.']);
+        }
+
+        return DB::transaction(function () use ($shift, $by, $direction, $amount, $note): DrawerMovement {
+            $shift = Shift::query()->lockForUpdate()->findOrFail($shift->id);
+
+            if (! $shift->isOpen()) {
+                throw ValidationException::withMessages(['amount' => 'الوردية مغلقة.']);
+            }
+
+            if ($shift->isLeftOver()) {
+                throw ValidationException::withMessages(['amount' => 'الوردية مفتوحة منذ يوم سابق. أغلقها بعدّ النقد أولاً.']);
+            }
+
+            if ($direction === DrawerDirection::Out && bccomp($amount, $this->expectedCash($shift), 2) > 0) {
+                throw ValidationException::withMessages([
+                    'amount' => 'لا يُسحب أكثر مما يُفترض في الدرج ('.Money::display($this->expectedCash($shift)).').',
+                ]);
+            }
+
+            $movement = DrawerMovement::create([
+                'shift_id' => $shift->id,
+                'direction' => $direction,
+                'amount' => $amount,
+                'note' => $note,
+                'recorded_by' => $by->id,
+            ]);
+
+            ActivityLog::record(ActivityDescription::DrawerCashMoved, $shift, [
+                'attributes' => ['direction' => $direction->value, 'amount' => $movement->amount, 'note' => $note],
+            ], causer: $by);
+
+            return $movement;
         });
     }
 
