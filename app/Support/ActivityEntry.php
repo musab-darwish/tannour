@@ -6,11 +6,13 @@ use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
 use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
+use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Enums\SettingKey;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\Payment;
 use App\Models\Price;
 use App\Models\Sequence;
 use App\Models\Shift;
@@ -52,6 +54,11 @@ class ActivityEntry
         'notes' => 'ملاحظات',
         'next_value' => 'الرقم التالي',
         'opening_cash' => 'المبلغ الافتتاحي',
+        'amount' => 'المبلغ',
+        'method' => 'طريقة الدفع',
+        'transfer_method' => 'تطبيق التحويل',
+        'reference' => 'رقم الحوالة',
+        'invoices' => 'الفواتير',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -111,6 +118,10 @@ class ActivityEntry
 
         if ($subject instanceof Price) {
             return $subject->title();
+        }
+
+        if ($subject instanceof Payment) {
+            return "دفعة #{$subject->id}";
         }
 
         if ($subject instanceof Shift) {
@@ -255,7 +266,8 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value', 'opening_cash' => Money::display((string) $value),
+            'value', 'opening_cash', 'amount' => Money::display((string) $value),
+            'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',
             'type' => PriceType::tryFrom((string) $value)?->label() ?? CustomerType::tryFrom((string) $value)?->label() ?? (string) $value,

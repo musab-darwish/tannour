@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\PaymentKind;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use Database\Factories\PaymentFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use LogicException;
+
+/**
+ * Money received, recorded only through App\Services\PaymentService.
+ * Never deleted; the only change it allows is confirming a pending
+ * transfer (also enforced by database triggers).
+ *
+ * @property PaymentKind $kind
+ * @property PaymentMethod $method
+ * @property string $amount decimal string, never a float
+ * @property ?string $reference the transfer number, normalized (see PaymentService::normalizeReference)
+ * @property PaymentStatus $status
+ * @property Carbon $received_at
+ */
+#[Fillable([
+    'kind', 'method', 'amount', 'customer_id', 'shift_id', 'transfer_method_id', 'reference',
+    'status', 'received_at', 'received_by', 'confirmed_at', 'confirmed_by',
+])]
+class Payment extends Model
+{
+    /** @use HasFactory<PaymentFactory> */
+    use HasFactory;
+
+    private const array CONFIRMATION = ['status', 'confirmed_at', 'confirmed_by', 'updated_at'];
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $payment): void {
+            $onlyConfirming = $payment->getOriginal('status') === PaymentStatus::Pending
+                && array_diff(array_keys($payment->getDirty()), self::CONFIRMATION) === [];
+
+            if (! $onlyConfirming) {
+                throw new LogicException('الدفعة المسجلة لا تُعدَّل؛ يُؤكَّد التحويل المعلّق فقط.');
+            }
+        });
+
+        static::deleting(fn (): never => throw new LogicException('الدفعة لا تُحذف.'));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'kind' => PaymentKind::class,
+            'method' => PaymentMethod::class,
+            'amount' => 'decimal:2',
+            'status' => PaymentStatus::class,
+            'received_at' => 'datetime',
+            'confirmed_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return HasMany<PaymentAllocation, $this>
+     */
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(PaymentAllocation::class);
+    }
+
+    /**
+     * @return BelongsToMany<Invoice, $this>
+     */
+    public function invoices(): BelongsToMany
+    {
+        return $this->belongsToMany(Invoice::class, 'payment_allocations')->withPivot('amount')->withTimestamps();
+    }
+
+    /**
+     * @return BelongsTo<TransferMethod, $this>
+     */
+    public function transferMethod(): BelongsTo
+    {
+        return $this->belongsTo(TransferMethod::class);
+    }
+
+    /**
+     * @return BelongsTo<Shift, $this>
+     */
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(Shift::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function receivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
+
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /** "نقدي", or the transfer method's name: "تحويل — بنك فلسطين". */
+    public function methodLabel(): string
+    {
+        return $this->method === PaymentMethod::Transfer && $this->transferMethod !== null
+            ? $this->method->label().' — '.$this->transferMethod->name
+            : $this->method->label();
+    }
+}

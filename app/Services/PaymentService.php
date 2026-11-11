@@ -1,0 +1,323 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ActivityDescription;
+use App\Enums\InvoiceStatus;
+use App\Enums\PaymentKind;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\PaymentAllocation;
+use App\Models\Shift;
+use App\Models\TransferMethod;
+use App\Models\User;
+use App\Support\ActivityLog;
+use App\Support\Money;
+use App\Support\Numbers;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Receiving money and settling invoices with it.
+ *
+ * Every rule is checked here, inside one transaction with the affected
+ * rows locked, and most of them again by the database (see the payments
+ * and payment_allocations migrations):
+ *  - cash only into the receiver's open shift;
+ *  - a transfer needs an active transfer method and a reference that was
+ *    never used in that method (even if its invoice was cancelled);
+ *  - the whole amount is spread over the invoices, none beyond what it
+ *    still owes, none cancelled.
+ *
+ * An invoice's `paid` counts confirmed payments only: a pending transfer
+ * settles nothing until someone confirms it arrived.
+ */
+class PaymentService
+{
+    public const string MAX_AMOUNT = '999999.99';
+
+    /**
+     * A transfer number as people type it ("tx-123 45", "١٢٣٤٥") to the form
+     * it is stored and compared in ("TX12345"): Western digits, upper case,
+     * no spaces or dashes. Two ways of writing the same transfer are then
+     * one reference, and cannot both be used.
+     */
+    public static function normalizeReference(string $reference): string
+    {
+        return strtoupper((string) preg_replace('/[\s\-_.\/]+/u', '', Numbers::normalizeDigits($reference)));
+    }
+
+    /**
+     * The payment that already used this reference in this transfer method,
+     * if any. For a friendly message before saving; the unique index is
+     * what actually guarantees it.
+     */
+    public function paymentWithReference(TransferMethod $method, string $reference): ?Payment
+    {
+        return Payment::query()
+            ->with('invoices')
+            ->where('transfer_method_id', $method->id)
+            ->where('reference', self::normalizeReference($reference))
+            ->first();
+    }
+
+    /**
+     * Record money received and spread it over invoices.
+     *
+     * @param  array<int, string>  $allocations  invoice id => amount; together exactly $amount
+     * @param  bool  $confirmed  false for a transfer nobody has checked yet
+     */
+    public function receive(
+        User $receiver,
+        string $amount,
+        PaymentMethod $method,
+        array $allocations,
+        ?TransferMethod $transferMethod = null,
+        ?string $reference = null,
+        ?Customer $customer = null,
+        bool $confirmed = true,
+    ): Payment {
+        $this->ensureValidAmount($amount);
+        $this->ensureAllocationsAddUp($amount, $allocations);
+
+        $reference = $reference !== null ? self::normalizeReference($reference) : null;
+
+        if ($method === PaymentMethod::Transfer) {
+            $this->ensureValidTransfer($transferMethod, $reference);
+        } elseif ($transferMethod !== null || $reference !== null) {
+            throw ValidationException::withMessages(['method' => 'الدفع النقدي بلا تطبيق تحويل ولا رقم حوالة.']);
+        }
+
+        if ($method === PaymentMethod::Cash && ! $confirmed) {
+            throw ValidationException::withMessages(['method' => 'النقد يُستلم باليد، فهو مؤكد دائماً.']);
+        }
+
+        try {
+            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed): Payment {
+                $shift = $this->receiverShift($receiver, $method);
+                $invoices = $this->lockedInvoices(array_keys($allocations));
+
+                foreach ($allocations as $invoiceId => $share) {
+                    $this->ensureInvoiceCanTake($invoices[$invoiceId], $share);
+                }
+
+                $payment = Payment::create([
+                    'kind' => PaymentKind::Payment,
+                    'method' => $method,
+                    'amount' => $amount,
+                    'customer_id' => $customer?->id,
+                    'shift_id' => $shift?->id,
+                    'transfer_method_id' => $transferMethod?->id,
+                    'reference' => $reference,
+                    'status' => $confirmed ? PaymentStatus::Confirmed : PaymentStatus::Pending,
+                    'received_at' => now(),
+                    'received_by' => $receiver->id,
+                    'confirmed_at' => $confirmed ? now() : null,
+                    'confirmed_by' => $confirmed ? $receiver->id : null,
+                ]);
+
+                foreach ($allocations as $invoiceId => $share) {
+                    PaymentAllocation::create(['payment_id' => $payment->id, 'invoice_id' => $invoiceId, 'amount' => $share]);
+                }
+
+                $invoices->each(fn (Invoice $invoice) => $this->refreshPaid($invoice));
+
+                ActivityLog::record(ActivityDescription::PaymentReceived, $payment, [
+                    'attributes' => [
+                        'amount' => $payment->amount,
+                        'method' => $payment->method->value,
+                        'transfer_method' => $transferMethod?->name,
+                        'reference' => $reference,
+                        'invoices' => $invoices->pluck('number')->map(fn (int $number): string => (string) $number)->values()->all(),
+                    ],
+                ], causer: $receiver);
+
+                return $payment;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Two requests with the same reference at the same moment: the
+            // index let the first through, and the second ends up here.
+            $this->ensureReferenceIsFree($transferMethod, (string) $reference);
+
+            throw ValidationException::withMessages(['reference' => 'رقم الحوالة مستخدم.']);
+        }
+    }
+
+    /**
+     * Confirm that a pending transfer arrived; only then does it count
+     * toward the invoices it was spread over.
+     */
+    public function confirm(Payment $payment, User $confirmer): Payment
+    {
+        return DB::transaction(function () use ($payment, $confirmer): Payment {
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+
+            if ($payment->status !== PaymentStatus::Pending) {
+                throw ValidationException::withMessages(['payment' => 'هذه الدفعة مؤكدة من قبل.']);
+            }
+
+            $invoices = $this->lockedInvoices($payment->allocations()->pluck('invoice_id')->all());
+
+            $payment->update([
+                'status' => PaymentStatus::Confirmed,
+                'confirmed_at' => now(),
+                'confirmed_by' => $confirmer->id,
+            ]);
+
+            $invoices->each(fn (Invoice $invoice) => $this->refreshPaid($invoice));
+
+            ActivityLog::record(ActivityDescription::PaymentConfirmed, $payment, causer: $confirmer);
+
+            return $payment;
+        });
+    }
+
+    /**
+     * Set what an invoice has been paid, from its confirmed payments minus
+     * confirmed refunds, and its status with it. A cancelled invoice keeps
+     * its status.
+     */
+    private function refreshPaid(Invoice $invoice): void
+    {
+        $paid = PaymentAllocation::query()
+            ->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
+            ->where('payment_allocations.invoice_id', $invoice->id)
+            ->where('payments.status', PaymentStatus::Confirmed)
+            ->selectRaw("COALESCE(SUM(CASE WHEN payments.kind = 'refund' THEN -payment_allocations.amount ELSE payment_allocations.amount END), 0) AS paid")
+            ->value('paid');
+
+        $paid = bcadd((string) $paid, '0', 2);
+
+        $invoice->update([
+            'paid' => $paid,
+            'status' => $invoice->isCancelled() ? InvoiceStatus::Cancelled : InvoiceStatus::fromAmounts($paid, $invoice->total),
+        ]);
+    }
+
+    /**
+     * Cash goes into the receiver's open shift, and cannot come in without
+     * one. A transfer is linked to the shift if there is one, so the shift's
+     * report can list its transfers apart from its cash.
+     */
+    private function receiverShift(User $receiver, PaymentMethod $method): ?Shift
+    {
+        $shift = Shift::query()->open()->where('user_id', $receiver->id)->lockForUpdate()->first();
+
+        if ($shift === null && $method === PaymentMethod::Cash) {
+            throw ValidationException::withMessages(['method' => 'لا يُستلم نقد بلا وردية مفتوحة. افتح وردية أولاً.']);
+        }
+
+        if ($shift !== null && $shift->isLeftOver() && $method === PaymentMethod::Cash) {
+            throw ValidationException::withMessages(['method' => 'ورديتك مفتوحة منذ يوم سابق. أغلقها بعدّ النقد قبل استلام نقد جديد.']);
+        }
+
+        return $shift;
+    }
+
+    /**
+     * The invoices, locked in id order (always the same order, so two
+     * payments touching the same invoices cannot deadlock).
+     *
+     * @param  list<int>  $ids
+     * @return Collection<int, Invoice> keyed by id
+     */
+    private function lockedInvoices(array $ids): Collection
+    {
+        $invoices = Invoice::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+        if ($invoices->count() !== count(array_unique($ids))) {
+            throw ValidationException::withMessages(['allocations' => 'إحدى الفواتير غير موجودة.']);
+        }
+
+        return $invoices;
+    }
+
+    private function ensureInvoiceCanTake(Invoice $invoice, string $share): void
+    {
+        if ($invoice->isCancelled()) {
+            throw ValidationException::withMessages(['allocations' => "الفاتورة {$invoice->number} ملغاة ولا تُدفع."]);
+        }
+
+        // What it still owes, counting pending payments too: the same debt
+        // must not be claimed by two transfers while one awaits confirmation.
+        $claimed = PaymentAllocation::query()->where('invoice_id', $invoice->id)
+            ->whereHas('payment', fn ($query) => $query->where('kind', PaymentKind::Payment))
+            ->sum('amount');
+        $open = bcsub($invoice->total, bcadd((string) $claimed, '0', 2), 2);
+
+        if (bccomp($share, $open, 2) > 0) {
+            throw ValidationException::withMessages([
+                'allocations' => "الفاتورة {$invoice->number} عليها ".Money::display(bccomp($open, '0', 2) > 0 ? $open : '0.00').' فقط.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $allocations
+     */
+    private function ensureAllocationsAddUp(string $amount, array $allocations): void
+    {
+        if ($allocations === []) {
+            throw ValidationException::withMessages(['allocations' => 'الدفعة تُخصَّص لفاتورة واحدة على الأقل.']);
+        }
+
+        $sum = '0.00';
+
+        foreach ($allocations as $share) {
+            $this->ensureValidAmount((string) $share, 'allocations');
+            $sum = bcadd($sum, (string) $share, 2);
+        }
+
+        if (bccomp($sum, $amount, 2) !== 0) {
+            throw ValidationException::withMessages(['allocations' => 'مجموع ما خُصّص للفواتير لا يساوي مبلغ الدفعة.']);
+        }
+    }
+
+    private function ensureValidTransfer(?TransferMethod $transferMethod, ?string $reference): void
+    {
+        if ($transferMethod === null || ! $transferMethod->is_active) {
+            throw ValidationException::withMessages(['transfer_method' => 'اختر تطبيق تحويل فعّالاً.']);
+        }
+
+        if ($reference === null || preg_match('/^[A-Z0-9]{4,40}$/', $reference) !== 1) {
+            throw ValidationException::withMessages(['reference' => 'رقم الحوالة إجباري: أحرف إنجليزية وأرقام، من 4 خانات إلى 40.']);
+        }
+
+        $this->ensureReferenceIsFree($transferMethod, $reference);
+    }
+
+    private function ensureReferenceIsFree(?TransferMethod $transferMethod, string $reference): void
+    {
+        if ($transferMethod === null) {
+            return;
+        }
+
+        $used = $this->paymentWithReference($transferMethod, $reference);
+
+        if ($used !== null) {
+            $where = $used->invoices->isNotEmpty() ? ' في الفاتورة '.$used->invoices->pluck('number')->implode('، ') : '';
+
+            throw ValidationException::withMessages([
+                'reference' => "رقم الحوالة {$used->reference} استُخدم في {$transferMethod->name}{$where} بتاريخ {$used->received_at->format('Y-m-d H:i')}. لا تُقبل الحوالة نفسها مرتين.",
+            ]);
+        }
+    }
+
+    private function ensureValidAmount(string $amount, string $field = 'amount'): void
+    {
+        $valid = preg_match('/^\d{1,6}(\.\d{1,2})?$/', $amount) === 1
+            && bccomp($amount, '0', 2) > 0
+            && bccomp($amount, self::MAX_AMOUNT, 2) <= 0;
+
+        if (! $valid) {
+            throw ValidationException::withMessages([
+                $field => 'المبلغ رقم أكبر من صفر وحتى '.Money::format(self::MAX_AMOUNT).'، بخانتين عشريتين على الأكثر.',
+            ]);
+        }
+    }
+}

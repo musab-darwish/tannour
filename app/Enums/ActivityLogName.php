@@ -14,6 +14,7 @@ enum ActivityLogName: string
     case Settings = 'settings';
     case Customers = 'customers';
     case Shifts = 'shifts';
+    case Sales = 'sales';
 
     public function label(): string
     {
@@ -25,6 +26,7 @@ enum ActivityLogName: string
             self::Settings => 'الإعدادات',
             self::Customers => 'العملاء',
             self::Shifts => 'الورديات',
+            self::Sales => 'البيع والدفعات',
         };
     }
 }
