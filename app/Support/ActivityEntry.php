@@ -12,6 +12,7 @@ use App\Enums\SettingKey;
 use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Price;
+use App\Models\Sequence;
 use App\Models\TransferMethod;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -48,6 +49,7 @@ class ActivityEntry
         'contact_person' => 'الشخص المسؤول',
         'address' => 'العنوان',
         'notes' => 'ملاحظات',
+        'next_value' => 'الرقم التالي',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -107,6 +109,10 @@ class ActivityEntry
 
         if ($subject instanceof Price) {
             return $subject->title();
+        }
+
+        if ($subject instanceof Sequence) {
+            return $subject->name->label();
         }
 
         if ($subject instanceof TransferMethod || $subject instanceof Customer) {

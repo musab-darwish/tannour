@@ -27,6 +27,8 @@ enum ActivityDescription: string
     case TransferMethodCreated = 'transfer_method.created';
     case TransferMethodUpdated = 'transfer_method.updated';
 
+    case SequenceStarted = 'sequence.started';
+
     case CustomerCreated = 'customer.created';
     case CustomerUpdated = 'customer.updated';
 
@@ -50,6 +52,7 @@ enum ActivityDescription: string
             self::SettingsChanged => 'عدّل الإعدادات',
             self::TransferMethodCreated => 'أضاف طريقة تحويل',
             self::TransferMethodUpdated => 'عدّل طريقة تحويل',
+            self::SequenceStarted => 'ضبط رقم بداية الترقيم',
             self::CustomerCreated => 'أضاف عميلاً',
             self::CustomerUpdated => 'عدّل بيانات عميل',
             self::SignedIn => 'سجّل الدخول',
@@ -66,7 +69,8 @@ enum ActivityDescription: string
             self::UserPasswordChanged, self::UserPasswordReset => ActivityLogName::Users,
             self::RoleCreated, self::RoleUpdated, self::RoleDeleted => ActivityLogName::Roles,
             self::PriceChanged => ActivityLogName::Prices,
-            self::SettingsChanged, self::TransferMethodCreated, self::TransferMethodUpdated => ActivityLogName::Settings,
+            self::SettingsChanged, self::TransferMethodCreated, self::TransferMethodUpdated,
+            self::SequenceStarted => ActivityLogName::Settings,
             self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
         };

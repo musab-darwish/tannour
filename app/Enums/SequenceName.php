@@ -9,4 +9,11 @@ namespace App\Enums;
 enum SequenceName: string
 {
     case Invoices = 'invoices';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Invoices => 'ترقيم الفواتير',
+        };
+    }
 }

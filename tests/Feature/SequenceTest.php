@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ActivityDescription;
 use App\Enums\SequenceName;
+use App\Models\Activity;
 use App\Models\Sequence;
 use App\Services\SequenceService;
+use App\Support\ActivityEntry;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -77,6 +81,64 @@ class SequenceTest extends TestCase
         }
 
         $this->assertSame(2, $this->issueInvoiceNumber());
+    }
+
+    // ---- Starting number (carrying on from a paper invoice book) ---------------
+
+    public function test_the_first_invoice_number_can_be_set_before_any_invoice(): void
+    {
+        $this->artisan('app:start-invoice-numbers', ['number' => '2351'])
+            ->expectsConfirmation('ستحمل أول فاتورة الرقم 2351، ولا يمكن تغيير ذلك بعد إصدارها. متابعة؟', 'yes')
+            ->expectsOutput('ستبدأ الفواتير من الرقم 2351.')
+            ->assertSuccessful();
+
+        // A typo can still be corrected, as long as nothing was issued.
+        $this->sequences->startAt(SequenceName::Invoices, 2350);
+
+        $this->assertSame(2350, $this->issueInvoiceNumber());
+        $this->assertSame(2351, $this->issueInvoiceNumber());
+    }
+
+    public function test_the_starting_number_is_logged(): void
+    {
+        $this->sequences->startAt(SequenceName::Invoices, 2351);
+
+        $entry = new ActivityEntry(Activity::where('description', ActivityDescription::SequenceStarted->value)->firstOrFail());
+        $change = collect($entry->changes())->firstWhere('label', 'الرقم التالي');
+
+        $this->assertSame('ترقيم الفواتير', $entry->subjectName());
+        $this->assertSame(['1', '2351'], [$change['old'], $change['new']]);
+    }
+
+    public function test_the_starting_number_cannot_move_once_an_invoice_is_issued(): void
+    {
+        $this->issueInvoiceNumber();
+
+        $this->artisan('app:start-invoice-numbers', ['number' => '2351'])
+            ->expectsConfirmation('ستحمل أول فاتورة الرقم 2351، ولا يمكن تغيير ذلك بعد إصدارها. متابعة؟', 'yes')
+            ->assertFailed();
+
+        $this->assertSame(2, $this->issueInvoiceNumber());
+        $this->assertSame(0, Activity::where('description', ActivityDescription::SequenceStarted->value)->count());
+    }
+
+    public function test_a_starting_number_must_be_a_positive_whole_number(): void
+    {
+        foreach (['0', '-5', '12.5', 'abc', '1234567890'] as $input) {
+            $this->artisan('app:start-invoice-numbers', ['number' => $input])->assertFailed();
+        }
+
+        $this->expectException(ValidationException::class);
+        $this->sequences->startAt(SequenceName::Invoices, 0);
+    }
+
+    public function test_declining_the_confirmation_changes_nothing(): void
+    {
+        $this->artisan('app:start-invoice-numbers', ['number' => '2351'])
+            ->expectsConfirmation('ستحمل أول فاتورة الرقم 2351، ولا يمكن تغيير ذلك بعد إصدارها. متابعة؟', 'no')
+            ->expectsOutput('لم يتغير شيء.');
+
+        $this->assertSame(1, $this->issueInvoiceNumber());
     }
 
     /**

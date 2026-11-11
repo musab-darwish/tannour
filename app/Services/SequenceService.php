@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityDescription;
 use App\Enums\SequenceName;
 use App\Models\Sequence;
+use App\Support\ActivityLog;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Hands out numbers with no repeats and no gaps.
@@ -18,6 +21,9 @@ use Illuminate\Support\Facades\DB;
  */
 class SequenceService
 {
+    /** Highest starting number accepted: far beyond any real invoice book. */
+    public const int MAX_START = 999_999_999;
+
     /**
      * Take the next number of $name and give it to $use, which saves
      * whatever carries it (an invoice...). Returns what $use returns.
@@ -35,9 +41,43 @@ class SequenceService
 
             $result = $use($number);
 
-            $sequence->update(['next_value' => $number + 1]);
+            $sequence->update(['next_value' => $number + 1, 'last_issued_at' => now()]);
 
             return $result;
+        });
+    }
+
+    /**
+     * Set the first number a sequence hands out, e.g. to carry on from a
+     * paper invoice book. Only before its first number is issued: moving a
+     * counter in use would leave a gap, or repeat numbers if moved back.
+     */
+    public function startAt(SequenceName $name, int $first): Sequence
+    {
+        if ($first < 1 || $first > self::MAX_START) {
+            throw ValidationException::withMessages([
+                'number' => 'رقم البداية بين 1 و'.number_format(self::MAX_START).'.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($name, $first): Sequence {
+            $sequence = $this->lockedRow($name);
+
+            if ($sequence->last_issued_at !== null) {
+                throw ValidationException::withMessages([
+                    'number' => "صدر أول رقم في {$name->label()} في {$sequence->last_issued_at->format('Y-m-d H:i')}، فلم يعد تغيير البداية ممكناً.",
+                ]);
+            }
+
+            $previous = $sequence->next_value;
+            $sequence->update(['next_value' => $first]);
+
+            ActivityLog::record(ActivityDescription::SequenceStarted, $sequence, [
+                'old' => ['next_value' => $previous],
+                'attributes' => ['next_value' => $first],
+            ]);
+
+            return $sequence;
         });
     }
 
