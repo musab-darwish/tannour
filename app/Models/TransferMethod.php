@@ -18,7 +18,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * A bank or app a transfer can arrive through. Deactivated, never deleted:
  * payments keep pointing to it.
  */
-#[Fillable(['name', 'is_active'])]
+#[Fillable(['name', 'account_holder', 'account_number', 'is_active'])]
 class TransferMethod extends Model
 {
     /** @use HasFactory<TransferMethodFactory> */
@@ -53,7 +53,7 @@ class TransferMethod extends Model
     {
         return LogOptions::defaults()
             ->useLogName(ActivityLogName::Settings)
-            ->logOnly(['name', 'is_active'])
+            ->logOnly(['name', 'account_holder', 'account_number', 'is_active'])
             ->logOnlyDirty()
             ->dontLogIfAttributesChangedOnly(['updated_at'])
             ->dontLogEmptyChanges()

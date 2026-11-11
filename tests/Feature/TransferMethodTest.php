@@ -165,10 +165,10 @@ class TransferMethodTest extends TestCase
             ->call('startEditing', $method->id)
             ->assertSet('editingName', 'بال باى')
             ->set('editingName', 'بال باي')
-            ->call('saveName')
+            ->call('saveEdit')
             ->assertHasNoErrors()
             ->assertSet('editingId', null)
-            ->assertDispatched('toast', message: 'حُفظ الاسم: بال باي.', type: 'success');
+            ->assertDispatched('toast', message: 'حُفظت بيانات بال باي.', type: 'success');
 
         $this->assertSame('بال باي', $method->fresh()->name);
     }
@@ -179,7 +179,7 @@ class TransferMethodTest extends TestCase
 
         Livewire::test(TransferMethods::class)
             ->call('startEditing', $method->id)
-            ->call('saveName')
+            ->call('saveEdit')
             ->assertHasNoErrors();
     }
 
@@ -191,7 +191,7 @@ class TransferMethodTest extends TestCase
         Livewire::test(TransferMethods::class)
             ->call('startEditing', $method->id)
             ->set('editingName', 'PalPay')
-            ->call('saveName')
+            ->call('saveEdit')
             ->assertHasErrors(['editingName' => 'unique']);
 
         $this->assertSame('جوال باي', $method->fresh()->name);
@@ -221,6 +221,144 @@ class TransferMethodTest extends TestCase
         $this->assertTrue($method->fresh()->is_active);
     }
 
+    public function test_account_details_can_be_added_and_are_tidied(): void
+    {
+        Livewire::test(TransferMethods::class)
+            ->set('newName', 'بنك فلسطين')
+            ->set('newHolder', '  مخبز   تنّور ')
+            ->set('newNumber', 'ps92 ٠٥٩٩')
+            ->call('add')
+            ->assertHasNoErrors();
+
+        $method = TransferMethod::query()->firstOrFail();
+
+        $this->assertSame('مخبز تنّور', $method->account_holder);
+        $this->assertSame('PS92 0599', $method->account_number);
+    }
+
+    public function test_account_details_are_optional_and_stored_as_empty(): void
+    {
+        $method = app(TransferMethodService::class)->create('PalPay');
+
+        $this->assertNull($method->account_holder);
+        $this->assertNull($method->account_number);
+    }
+
+    public function test_a_malformed_account_number_is_refused(): void
+    {
+        foreach (['<script>', '123;DROP', 'رقم عربي', str_repeat('1', 51)] as $number) {
+            Livewire::test(TransferMethods::class)
+                ->set('newName', 'بنك')
+                ->set('newNumber', $number)
+                ->call('add')
+                ->assertHasErrors('newNumber');
+        }
+
+        $this->assertSame(0, TransferMethod::count());
+    }
+
+    public function test_setting_a_number_for_the_first_time_needs_no_confirmation(): void
+    {
+        $method = TransferMethod::factory()->create(['account_number' => null]);
+
+        Livewire::test(TransferMethods::class)
+            ->call('startEditing', $method->id)
+            ->set('editingNumber', '0599123456')
+            ->call('saveEdit')
+            ->assertSet('confirmingNumber', false)
+            ->assertSet('editingId', null);
+
+        $this->assertSame('0599123456', $method->fresh()->account_number);
+    }
+
+    public function test_changing_an_existing_number_asks_first_and_saves_only_on_confirmation(): void
+    {
+        $method = TransferMethod::factory()->create(['account_number' => '0599111111']);
+
+        $page = Livewire::test(TransferMethods::class)
+            ->call('startEditing', $method->id)
+            ->set('editingNumber', '0599222222')
+            ->call('saveEdit')
+            ->assertSet('confirmingNumber', true)
+            ->assertSee('0599111111')
+            ->assertSee('0599222222');
+
+        $this->assertSame('0599111111', $method->fresh()->account_number);
+
+        $page->call('confirmNumberChange')->assertSet('editingId', null);
+
+        $this->assertSame('0599222222', $method->fresh()->account_number);
+    }
+
+    public function test_removing_an_existing_number_also_asks_first(): void
+    {
+        $method = TransferMethod::factory()->create(['account_number' => '0599111111']);
+
+        Livewire::test(TransferMethods::class)
+            ->call('startEditing', $method->id)
+            ->set('editingNumber', '')
+            ->call('saveEdit')
+            ->assertSet('confirmingNumber', true);
+
+        $this->assertSame('0599111111', $method->fresh()->account_number);
+    }
+
+    public function test_the_same_number_written_differently_is_not_a_change(): void
+    {
+        $method = TransferMethod::factory()->create(['account_number' => 'PS92 0599']);
+
+        Livewire::test(TransferMethods::class)
+            ->call('startEditing', $method->id)
+            ->set('editingNumber', ' ps92   0599 ')
+            ->call('saveEdit')
+            ->assertSet('confirmingNumber', false)
+            ->assertSet('editingId', null);
+    }
+
+    public function test_going_back_from_the_confirmation_changes_nothing(): void
+    {
+        $method = TransferMethod::factory()->create(['account_number' => '0599111111']);
+
+        Livewire::test(TransferMethods::class)
+            ->call('startEditing', $method->id)
+            ->set('editingNumber', '0599222222')
+            ->call('saveEdit')
+            ->call('backToEdit')
+            ->assertSet('confirmingNumber', false)
+            ->assertSet('editingId', $method->id);
+
+        $this->assertSame('0599111111', $method->fresh()->account_number);
+    }
+
+    public function test_the_confirmation_cannot_be_skipped_from_the_browser(): void
+    {
+        $method = TransferMethod::factory()->create(['account_number' => '0599111111']);
+
+        $page = Livewire::test(TransferMethods::class)
+            ->call('startEditing', $method->id)
+            ->set('editingNumber', '0599222222');
+
+        // Calling the confirm action without having been asked does nothing.
+        $page->call('confirmNumberChange');
+        $this->assertSame('0599111111', $method->fresh()->account_number);
+
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+        $page->set('confirmingNumber', true);
+    }
+
+    public function test_a_changed_account_number_is_in_the_activity_log_with_old_and_new(): void
+    {
+        $method = TransferMethod::factory()->create(['name' => 'PalPay', 'account_number' => '0599111111']);
+
+        app(TransferMethodService::class)->update($method, 'PalPay', '', '0599222222');
+
+        $activity = Activity::where('description', ActivityDescription::TransferMethodUpdated->value)->latest('id')->firstOrFail();
+        $row = collect((new ActivityEntry($activity))->changes())->firstWhere('label', 'رقم الحساب');
+
+        $this->assertTrue($activity->causer->is($this->owner));
+        $this->assertSame(['0599111111', '0599222222'], [$row['old'], $row['new']]);
+    }
+
     public function test_an_unknown_id_is_not_found(): void
     {
         Livewire::test(TransferMethods::class)->call('setActive', 999999, false)->assertNotFound();
@@ -242,7 +380,7 @@ class TransferMethodTest extends TestCase
         $this->assertSame('أبو خالد', $created->actorName());
         $this->assertSame('بال باى', $created->subjectName());
 
-        $service->rename($method, 'بال باي');
+        $service->update($method, 'بال باي', '', '');
         $service->setActive($method, false);
 
         $updates = Activity::where('description', ActivityDescription::TransferMethodUpdated->value)->orderBy('id')->get();

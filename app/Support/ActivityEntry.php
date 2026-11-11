@@ -40,6 +40,8 @@ class ActivityEntry
         'value' => 'القيمة',
         'effective_from' => 'يبدأ من',
         'note' => 'السبب',
+        'account_holder' => 'صاحب الحساب',
+        'account_number' => 'رقم الحساب',
     ];
 
     public function __construct(public readonly Activity $activity) {}

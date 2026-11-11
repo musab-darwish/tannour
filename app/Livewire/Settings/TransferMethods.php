@@ -17,13 +17,37 @@ class TransferMethods extends Component
 {
     use ShowsToasts;
 
+    private const array ATTRIBUTES = [
+        'newName' => 'اسم الطريقة',
+        'newHolder' => 'صاحب الحساب',
+        'newNumber' => 'رقم الحساب',
+        'editingName' => 'اسم الطريقة',
+        'editingHolder' => 'صاحب الحساب',
+        'editingNumber' => 'رقم الحساب',
+    ];
+
     public string $newName = '';
 
-    /** The method being renamed. Only the server may change it. */
+    public string $newHolder = '';
+
+    public string $newNumber = '';
+
+    /** The method being edited. Only the server may change it. */
     #[Locked]
     public ?int $editingId = null;
 
     public string $editingName = '';
+
+    public string $editingHolder = '';
+
+    public string $editingNumber = '';
+
+    /**
+     * True while asking to confirm a changed account number. Locked, so the
+     * browser cannot claim the question was already answered.
+     */
+    #[Locked]
+    public bool $confirmingNumber = false;
 
     /**
      * Runs on every request, so a permission removed while the page is
@@ -36,16 +60,21 @@ class TransferMethods extends Component
 
     public function add(TransferMethodService $methods): void
     {
-        $this->newName = TransferMethodService::cleanName($this->newName);
+        $this->newName = TransferMethodService::cleanText($this->newName);
+        $this->newHolder = TransferMethodService::cleanText($this->newHolder);
+        $this->newNumber = TransferMethodService::cleanNumber($this->newNumber);
 
-        $this->validate(
-            ['newName' => TransferMethodService::nameRules()],
-            attributes: ['newName' => 'اسم الطريقة'],
-        );
+        $rules = TransferMethodService::rules();
 
-        $method = $methods->create($this->newName);
+        $this->validate([
+            'newName' => $rules['name'],
+            'newHolder' => $rules['account_holder'],
+            'newNumber' => $rules['account_number'],
+        ], attributes: self::ATTRIBUTES);
 
-        $this->reset('newName');
+        $method = $methods->create($this->newName, $this->newHolder, $this->newNumber);
+
+        $this->reset('newName', 'newHolder', 'newNumber');
         $this->toast("أُضيفت طريقة {$method->name}.");
     }
 
@@ -54,17 +83,20 @@ class TransferMethods extends Component
         $method = TransferMethod::findOrFail($id);
 
         $this->resetValidation();
+        $this->confirmingNumber = false;
         $this->editingId = $method->id;
         $this->editingName = $method->name;
+        $this->editingHolder = (string) $method->account_holder;
+        $this->editingNumber = (string) $method->account_number;
     }
 
     public function cancelEditing(): void
     {
-        $this->reset('editingId', 'editingName');
+        $this->reset('editingId', 'editingName', 'editingHolder', 'editingNumber', 'confirmingNumber');
         $this->resetValidation();
     }
 
-    public function saveName(TransferMethodService $methods): void
+    public function saveEdit(TransferMethodService $methods): void
     {
         if ($this->editingId === null) {
             return;
@@ -72,17 +104,33 @@ class TransferMethods extends Component
 
         $method = TransferMethod::findOrFail($this->editingId);
 
-        $this->editingName = TransferMethodService::cleanName($this->editingName);
+        $this->validateEdit($method);
 
-        $this->validate(
-            ['editingName' => TransferMethodService::nameRules($method)],
-            attributes: ['editingName' => 'اسم الطريقة'],
-        );
+        // Replacing a number redirects the bakery's money: ask first.
+        if ($method->account_number !== null && $method->account_number !== $this->editingNumber) {
+            $this->confirmingNumber = true;
 
-        $methods->rename($method, $this->editingName);
+            return;
+        }
 
-        $this->cancelEditing();
-        $this->toast("حُفظ الاسم: {$method->name}.");
+        $this->persist($method, $methods);
+    }
+
+    public function confirmNumberChange(TransferMethodService $methods): void
+    {
+        if ($this->editingId === null || ! $this->confirmingNumber) {
+            return;
+        }
+
+        $method = TransferMethod::findOrFail($this->editingId);
+
+        $this->validateEdit($method);
+        $this->persist($method, $methods);
+    }
+
+    public function backToEdit(): void
+    {
+        $this->confirmingNumber = false;
     }
 
     public function setActive(int $id, bool $active, TransferMethodService $methods): void
@@ -100,5 +148,28 @@ class TransferMethods extends Component
             // Active first, so what the cashier sees is on top.
             'methods' => TransferMethod::query()->orderByDesc('is_active')->orderBy('name')->get(),
         ]);
+    }
+
+    private function validateEdit(TransferMethod $method): void
+    {
+        $this->editingName = TransferMethodService::cleanText($this->editingName);
+        $this->editingHolder = TransferMethodService::cleanText($this->editingHolder);
+        $this->editingNumber = TransferMethodService::cleanNumber($this->editingNumber);
+
+        $rules = TransferMethodService::rules($method);
+
+        $this->validate([
+            'editingName' => $rules['name'],
+            'editingHolder' => $rules['account_holder'],
+            'editingNumber' => $rules['account_number'],
+        ], attributes: self::ATTRIBUTES);
+    }
+
+    private function persist(TransferMethod $method, TransferMethodService $methods): void
+    {
+        $methods->update($method, $this->editingName, $this->editingHolder, $this->editingNumber);
+
+        $this->cancelEditing();
+        $this->toast("حُفظت بيانات {$method->name}.");
     }
 }
