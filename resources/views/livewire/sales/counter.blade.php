@@ -3,7 +3,7 @@
     "حفظ" on the end side (from xl), or the total and "حفظ" stuck to the
     bottom of the screen on phones and tablets, always one tap away.
 --}}
-<form wire:submit="save" class="mx-auto grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]" novalidate>
+<form wire:submit="save" x-data="saleKeys" x-on:keydown.window="onKey($event)" class="mx-auto grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]" novalidate>
     <div class="flex min-w-0 flex-col gap-6">
         {{-- Can cash be taken? --}}
         @if (! $shift)
@@ -40,6 +40,7 @@
                         type="button"
                         wire:key="weight-{{ $weight }}"
                         wire:click="selectWeight('{{ $weight }}')"
+                        data-weight
                         aria-pressed="{{ $selected ? 'true' : 'false' }}"
                         @class([
                             'flex h-20 flex-col items-center justify-center rounded-lg border-2 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] @md:h-24',
@@ -60,9 +61,15 @@
                 autocomplete="off"
                 placeholder="مثلاً 2.75"
                 :hint="$quoteError"
+                x-ref="quantity"
                 live
                 ltr
             />
+
+            {{-- Only where there is a mouse, i.e. probably a keyboard too. --}}
+            <p class="hidden text-sm text-ink-muted pointer-fine:block">
+                من لوحة المفاتيح: اكتب الوزن مباشرة ثم <kbd class="rounded-sm border border-line bg-dough px-1.5 font-sans">Enter</kbd> للحفظ.
+            </p>
         </section>
 
         {{-- How the customer pays --}}

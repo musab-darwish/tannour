@@ -130,6 +130,27 @@ class SaleScreenTest extends TestCase
         $this->assertSame('30.000', Invoice::query()->sole()->items()->sole()->quantity);
     }
 
+    public function test_saving_twice_does_not_answer_the_unusual_weight_question(): void
+    {
+        // Enter, then Enter again out of habit: still asking, nothing saved.
+        Livewire::test(Counter::class)
+            ->set('quantity', '30')
+            ->call('save')
+            ->call('save')
+            ->assertSet('confirmingWeight', true);
+
+        $this->assertSame(0, Invoice::count());
+    }
+
+    public function test_the_keyboard_shortcuts_are_wired_to_the_screen(): void
+    {
+        $this->get(route('sell'))
+            ->assertSee('x-data="saleKeys"', escape: false)
+            ->assertSee('x-ref="quantity"', escape: false)
+            ->assertSee('data-weight', escape: false)
+            ->assertSee('اكتب الوزن مباشرة');
+    }
+
     public function test_correcting_an_unusual_weight_saves_nothing(): void
     {
         Livewire::test(Counter::class)

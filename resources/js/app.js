@@ -116,6 +116,66 @@ document.addEventListener('alpine:init', () => {
     }));
 });
 
+/** Arabic and Persian digits, and the Arabic decimal mark, as the keyboard may send them. */
+const DIGIT_KEYS = {
+    '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+    '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
+    '٫': '.',
+};
+
+document.addEventListener('alpine:init', () => {
+    /**
+     * Keyboard use of the sale counter (livewire/sales/counter.blade.php), for
+     * a cashier at a computer:
+     *  - typing a digit anywhere starts a new weight in the "وزن آخر" field;
+     *  - Enter saves (from the weight field the form submits by itself);
+     *  - Escape withdraws the "unusual weight" question.
+     *
+     * While that question is open, Enter does nothing: the cashier must look
+     * and choose, not press Enter twice out of habit.
+     */
+    window.Alpine.data('saleKeys', () => ({
+        onKey(event) {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.target.closest('dialog')) {
+                return;
+            }
+
+            const asking = this.$wire.confirmingWeight;
+
+            if (event.key === 'Escape') {
+                if (asking) {
+                    this.$wire.cancelWeight();
+                }
+
+                return;
+            }
+
+            if (event.target.closest('input, select, textarea, [contenteditable]')) {
+                return;
+            }
+
+            const key = DIGIT_KEYS[event.key] ?? event.key;
+
+            if (/^[0-9.]$/.test(key)) {
+                event.preventDefault();
+
+                const field = this.$refs.quantity;
+                field.focus();
+                field.value = key;
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+
+                return;
+            }
+
+            // Enter on another button (pay method, a note, "نعم") keeps its own meaning.
+            if (event.key === 'Enter' && !asking && !event.target.closest('button:not([data-weight])')) {
+                event.preventDefault();
+                this.$el.requestSubmit();
+            }
+        },
+    }));
+});
+
 document.addEventListener('livewire:init', () => {
     /*
      * After a request that leaves a form with errors, move the keyboard focus

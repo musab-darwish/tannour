@@ -114,9 +114,15 @@ class Counter extends Component
 
     public function save(SaleService $sales, SettingsService $settings): void
     {
+        // The unusual-weight question is open: only its own buttons answer it,
+        // so pressing Enter (or حفظ) twice cannot skip the second look.
+        if ($this->confirmingWeight) {
+            return;
+        }
+
         $this->normalizeInput();
 
-        if (! $this->confirmingWeight && $this->isUnusualWeight($settings)) {
+        if ($this->isUnusualWeight($settings)) {
             $this->confirmingWeight = true;
 
             return;
