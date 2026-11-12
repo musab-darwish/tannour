@@ -97,6 +97,8 @@
                                         @if ($label = $movement->sourceLabel())
                                             @if ($movement->source instanceof \App\Models\FlourDeposit && auth()->user()->can('view', $movement->source))
                                                 <a href="{{ route('flour.show', $movement->source) }}" wire:navigate class="text-sm font-normal text-crust underline-offset-4 hover:underline">{{ $label }}</a>
+                                            @elseif ($movement->source instanceof \App\Models\Purchase && auth()->user()->can(\App\Enums\Permission::ManagePurchases->value))
+                                                <a href="{{ route('purchases.show', $movement->source) }}" wire:navigate class="text-sm font-normal text-crust underline-offset-4 hover:underline">{{ $label }}</a>
                                             @else
                                                 <span class="text-sm font-normal text-ink-muted">{{ $label }}</span>
                                             @endif

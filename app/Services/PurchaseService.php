@@ -75,19 +75,7 @@ class PurchaseService
             return $this->samePurchase($done, $by);
         }
 
-        if (! $supplier->is_active) {
-            throw ValidationException::withMessages(['supplier' => "{$supplier->name} مؤرشف. أعده إلى القائمة أولاً."]);
-        }
-
-        $date = $this->validDate($purchasedOn);
-        $reference = self::normalizeReference($supplierReference);
-
-        if ($reference !== null && mb_strlen($reference) > 50) {
-            throw ValidationException::withMessages(['supplier_reference' => 'رقم فاتورة المورد حتى 50 حرفاً.']);
-        }
-
-        $lines = $this->validLines($lines);
-        $total = array_reduce($lines, fn (string $sum, array $line): string => bcadd($sum, $line['total'], 2), '0.00');
+        ['date' => $date, 'reference' => $reference, 'lines' => $lines, 'total' => $total] = $this->prepare($supplier, $purchasedOn, $lines, $supplierReference);
 
         try {
             return DB::transaction(function () use ($by, $supplier, $date, $reference, $lines, $total, $requestToken): Purchase {
@@ -109,7 +97,7 @@ class PurchaseService
                         'material_id' => $line['material']->id,
                         'quantity' => $line['quantity'],
                         'total' => $line['total'],
-                        'unit_price' => PurchaseItem::unitPrice($line['total'], $line['quantity']),
+                        'unit_price' => $line['unit_price'],
                     ]);
 
                     $this->stock->record($line['material'], StockDirection::In, $line['quantity'], StockMovementType::Purchase, $by, $purchase);
@@ -132,6 +120,38 @@ class PurchaseService
 
             return $done !== null ? $this->samePurchase($done, $by) : throw $exception;
         }
+    }
+
+    /**
+     * Check a purchase without recording it, and tidy it: the date, the
+     * paper's number, each line with its material and price per unit, and
+     * the total. The screen shows this as a review; record() runs the same
+     * checks again.
+     *
+     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @return array{date: Carbon, reference: ?string, lines: list<array{material: Material, quantity: string, total: string, unit_price: string}>, total: string}
+     */
+    public function prepare(Supplier $supplier, string $purchasedOn, array $lines, ?string $supplierReference = null): array
+    {
+        if (! $supplier->is_active) {
+            throw ValidationException::withMessages(['supplier' => "{$supplier->name} مؤرشف. أعده إلى القائمة أولاً."]);
+        }
+
+        $date = $this->validDate($purchasedOn);
+        $reference = self::normalizeReference($supplierReference);
+
+        if ($reference !== null && mb_strlen($reference) > 50) {
+            throw ValidationException::withMessages(['supplier_reference' => 'رقم فاتورة المورد حتى 50 حرفاً.']);
+        }
+
+        $lines = $this->validLines($lines);
+
+        return [
+            'date' => $date,
+            'reference' => $reference,
+            'lines' => $lines,
+            'total' => array_reduce($lines, fn (string $sum, array $line): string => bcadd($sum, $line['total'], 2), '0.00'),
+        ];
     }
 
     /**
@@ -181,7 +201,7 @@ class PurchaseService
      * unit, and the line's total as on the bill.
      *
      * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
-     * @return list<array{material: Material, quantity: string, total: string}>
+     * @return list<array{material: Material, quantity: string, total: string, unit_price: string}>
      */
     private function validLines(array $lines): array
     {
@@ -226,6 +246,7 @@ class PurchaseService
                 'material' => $material,
                 'quantity' => bcadd($quantity, '0', 3),
                 'total' => bcadd($total, '0', 2),
+                'unit_price' => PurchaseItem::unitPrice($total, $quantity),
             ];
         }
 

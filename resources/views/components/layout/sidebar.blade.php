@@ -65,6 +65,10 @@
         @endcan
 
         @can(\App\Enums\Permission::ManagePurchases->value)
+            <x-layout.nav-link :href="route('purchases.index')" :active="request()->routeIs('purchases.*')">
+                المشتريات
+            </x-layout.nav-link>
+
             <x-layout.nav-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')">
                 الموردون
             </x-layout.nav-link>

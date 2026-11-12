@@ -16,6 +16,7 @@ use App\Livewire\Home;
 use App\Livewire\Invoices;
 use App\Livewire\Materials;
 use App\Livewire\Prices;
+use App\Livewire\Purchases;
 use App\Livewire\Roles;
 use App\Livewire\Sales;
 use App\Livewire\Settings;
@@ -97,9 +98,12 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->can('viewAny', Material::class)
             ->name('materials.index');
 
-        Route::livewire('/suppliers', Suppliers\Index::class)
-            ->middleware('can:'.Permission::ManagePurchases->value)
-            ->name('suppliers.index');
+        Route::middleware('can:'.Permission::ManagePurchases->value)->group(function (): void {
+            Route::livewire('/suppliers', Suppliers\Index::class)->name('suppliers.index');
+            Route::livewire('/purchases', Purchases\Index::class)->name('purchases.index');
+            Route::livewire('/purchases/create', Purchases\Create::class)->name('purchases.create');
+            Route::livewire('/purchases/{purchase}', Purchases\Show::class)->name('purchases.show');
+        });
 
         Route::livewire('/materials/{material}', Materials\Show::class)
             ->can('viewAny', Material::class)
