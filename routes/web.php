@@ -20,6 +20,7 @@ use App\Livewire\Roles;
 use App\Livewire\Sales;
 use App\Livewire\Settings;
 use App\Livewire\Shifts;
+use App\Livewire\Suppliers;
 use App\Livewire\Users;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
@@ -95,6 +96,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
         Route::livewire('/materials', Materials\Index::class)
             ->can('viewAny', Material::class)
             ->name('materials.index');
+
+        Route::livewire('/suppliers', Suppliers\Index::class)
+            ->middleware('can:'.Permission::ManagePurchases->value)
+            ->name('suppliers.index');
 
         Route::livewire('/materials/{material}', Materials\Show::class)
             ->can('viewAny', Material::class)

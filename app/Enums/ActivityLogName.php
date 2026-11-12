@@ -18,6 +18,7 @@ enum ActivityLogName: string
     case System = 'system';
     case Flour = 'flour';
     case Stock = 'stock';
+    case Purchases = 'purchases';
 
     public function label(): string
     {
@@ -33,6 +34,7 @@ enum ActivityLogName: string
             self::System => 'النظام',
             self::Flour => 'خدمة الطحين',
             self::Stock => 'المخزون',
+            self::Purchases => 'المشتريات والموردون',
         };
     }
 }

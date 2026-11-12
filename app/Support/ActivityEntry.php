@@ -21,6 +21,7 @@ use App\Models\Payment;
 use App\Models\Price;
 use App\Models\Sequence;
 use App\Models\Shift;
+use App\Models\Supplier;
 use App\Models\TransferMethod;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -168,7 +169,7 @@ class ActivityEntry
             return $subject->name->label();
         }
 
-        if ($subject instanceof TransferMethod || $subject instanceof Customer || $subject instanceof Material) {
+        if ($subject instanceof TransferMethod || $subject instanceof Customer || $subject instanceof Material || $subject instanceof Supplier) {
             return $subject->name;
         }
 
