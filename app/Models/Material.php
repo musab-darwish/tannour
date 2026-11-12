@@ -2,30 +2,37 @@
 
 namespace App\Models;
 
+use App\Enums\ActivityDescription;
+use App\Enums\ActivityLogName;
 use App\Enums\Unit;
 use Database\Factories\MaterialFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 /**
  * Something kept in stock. Its balance is the sum of its movements (see
  * StockService), never a stored number. Archived, never deleted.
  *
- * There is no materials screen yet (phase 4), so changes are not logged;
- * the screen that edits materials adds LogsActivity.
+ * Changed only through MaterialService; every change reaches the activity
+ * log through the model.
  *
  * @property ?string $code set for the materials the system relies on ("flour")
  * @property Unit $unit
  * @property string $min_stock
+ * @property bool $is_active
  */
 #[Fillable(['code', 'name', 'unit', 'min_stock', 'is_active'])]
 class Material extends Model
 {
     /** @use HasFactory<MaterialFactory> */
-    use HasFactory;
+    use HasFactory, LogsActivity;
 
     public const string FLOUR = 'flour';
 
@@ -36,7 +43,7 @@ class Material extends Model
 
     protected static function booted(): void
     {
-        static::deleting(fn (): never => throw new LogicException('المادة لا تُحذف: أرشفها.'));
+        static::deleting(fn (): never => throw new LogicException('المادة لا تُحذف: أوقفها.'));
     }
 
     /**
@@ -57,6 +64,43 @@ class Material extends Model
             'min_stock' => 'decimal:3',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName(ActivityLogName::Stock)
+            ->logOnly(['name', 'unit', 'min_stock', 'is_active'])
+            ->logOnlyDirty()
+            ->dontLogIfAttributesChangedOnly(['updated_at'])
+            ->dontLogEmptyChanges()
+            ->setDescriptionForEvent(fn (string $event): string => match ($event) {
+                'created' => ActivityDescription::MaterialCreated->value,
+                default => ActivityDescription::MaterialUpdated->value,
+            });
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    /**
+     * One the system itself relies on (flour): it is never switched off,
+     * and its unit never changes.
+     */
+    public function isSystem(): bool
+    {
+        return $this->code !== null;
+    }
+
+    public function isFlour(): bool
+    {
+        return $this->code === self::FLOUR;
     }
 
     /**

@@ -58,6 +58,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can('viewAny', \App\Models\Material::class)
+            <x-layout.nav-link :href="route('materials.index')" :active="request()->routeIs('materials.*')">
+                المخزون
+            </x-layout.nav-link>
+        @endcan
+
         @can('viewAny', \App\Models\Invoice::class)
             <x-layout.nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
                 الفواتير

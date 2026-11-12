@@ -175,6 +175,9 @@ class FlourWithdrawalTest extends TestCase
         }
 
         Livewire::test(Index::class)->set('search', '999')->assertSee('لا إيصال يطابق البحث.');
+
+        // Three digits of her phone are not a receipt number: no match by phone.
+        Livewire::test(Index::class)->set('search', '123')->assertSee('لا إيصال يطابق البحث.');
     }
 
     // ---- The screen ---------------------------------------------------------------------------

@@ -136,7 +136,7 @@ class FlourDeposit extends Model
 
     /**
      * How a customer comes back for bread: the receipt number exactly, or
-     * their phone or name.
+     * their phone or name. A number under 4 digits is a receipt number only.
      *
      * @param  Builder<self>  $query
      */
@@ -148,6 +148,11 @@ class FlourDeposit extends Model
         $query->where(function (Builder $query) use ($search, $digits): void {
             if (ctype_digit($digits) && strlen($digits) <= 9) {
                 $query->where('receipt_number', (int) $digits);
+
+                // "12" is a receipt, not a piece of every phone that holds those digits.
+                if (strlen($digits) < 4) {
+                    return;
+                }
             }
 
             $query->orWhereHas('customer', fn (Builder $customers) => $customers->search(trim($search)));

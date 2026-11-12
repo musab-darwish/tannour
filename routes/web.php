@@ -14,6 +14,7 @@ use App\Livewire\Customers;
 use App\Livewire\Flour;
 use App\Livewire\Home;
 use App\Livewire\Invoices;
+use App\Livewire\Materials;
 use App\Livewire\Prices;
 use App\Livewire\Roles;
 use App\Livewire\Sales;
@@ -22,6 +23,7 @@ use App\Livewire\Shifts;
 use App\Livewire\Users;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
+use App\Models\Material;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -89,6 +91,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
         Route::livewire('/flour/receive', Flour\Receive::class)
             ->middleware('can:'.Permission::ManageFlourDeposits->value)
             ->name('flour.receive');
+
+        Route::livewire('/materials', Materials\Index::class)
+            ->can('viewAny', Material::class)
+            ->name('materials.index');
 
         Route::livewire('/flour/deposits', Flour\Deposits::class)
             ->can('viewAny', FlourDeposit::class)

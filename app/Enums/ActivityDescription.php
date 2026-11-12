@@ -48,6 +48,9 @@ enum ActivityDescription: string
     case FlourWithdrawalCorrected = 'flour.withdrawal_corrected';
     case FlourDepositCancelled = 'flour.deposit_cancelled';
 
+    case MaterialCreated = 'material.created';
+    case MaterialUpdated = 'material.updated';
+
     case BackupCreated = 'backup.created';
     case BackupFailed = 'backup.failed';
 
@@ -86,6 +89,8 @@ enum ActivityDescription: string
             self::FlourRejected => 'رفض طحين زبون',
             self::FlourWithdrawalCorrected => 'صحّح سحب خبز',
             self::FlourDepositCancelled => 'ألغى إيصال طحين',
+            self::MaterialCreated => 'أضاف مادة مخزون',
+            self::MaterialUpdated => 'عدّل مادة مخزون',
             self::BackupCreated => 'أخذ نسخة احتياطية',
             self::BackupFailed => 'فشلت النسخة الاحتياطية',
             self::SignedIn => 'سجّل الدخول',
@@ -111,6 +116,7 @@ enum ActivityDescription: string
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
             self::BackupCreated, self::BackupFailed => ActivityLogName::System,
             self::FlourRejected, self::FlourWithdrawalCorrected, self::FlourDepositCancelled => ActivityLogName::Flour,
+            self::MaterialCreated, self::MaterialUpdated => ActivityLogName::Stock,
         };
     }
 }

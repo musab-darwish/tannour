@@ -30,6 +30,24 @@ class StockService
     /**
      * What is in stock now (or at $at): everything in, minus everything out.
      */
+    /**
+     * Every material's balance at once, in one query: in − out, keyed by
+     * material id. A material that never moved is not listed (its balance
+     * is zero).
+     *
+     * @return array<int, string>
+     */
+    public function balances(): array
+    {
+        return StockMovement::query()
+            ->selectRaw('material_id, SUM(CASE WHEN direction = ? THEN quantity ELSE -quantity END) AS balance', [StockDirection::In->value])
+            ->groupBy('material_id')
+            ->toBase()
+            ->pluck('balance', 'material_id')
+            ->map(fn (mixed $balance): string => bcadd((string) $balance, '0', 3))
+            ->all();
+    }
+
     public function balance(Material $material, ?DateTimeInterface $at = null): string
     {
         $sum = fn (StockDirection $direction): string => bcadd((string) StockMovement::query()

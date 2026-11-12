@@ -11,10 +11,12 @@ use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Enums\SettingKey;
+use App\Enums\Unit;
 use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
+use App\Models\Material;
 use App\Models\Payment;
 use App\Models\Price;
 use App\Models\Sequence;
@@ -82,6 +84,8 @@ class ActivityEntry
         'error' => 'الخطأ',
         'quantity' => 'الوزن',
         'total' => 'الإجمالي',
+        'unit' => 'الوحدة',
+        'min_stock' => 'الحد الأدنى',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -163,7 +167,7 @@ class ActivityEntry
             return $subject->name->label();
         }
 
-        if ($subject instanceof TransferMethod || $subject instanceof Customer) {
+        if ($subject instanceof TransferMethod || $subject instanceof Customer || $subject instanceof Material) {
             return $subject->name;
         }
 
@@ -302,6 +306,8 @@ class ActivityEntry
             'discount_percent' => $value.'%',
             'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
             'quantity', 'flour_kg', 'bread_kg' => Numbers::trimDecimal((string) $value).' كغ',
+            'min_stock' => Numbers::trimDecimal((string) $value),
+            'unit' => Unit::tryFrom((string) $value)?->label() ?? (string) $value,
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',
