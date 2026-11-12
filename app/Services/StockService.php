@@ -2,15 +2,19 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityDescription;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
 use App\Models\Material;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\ActivityLog;
 use App\Support\Numbers;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -30,6 +34,55 @@ class StockService
     /**
      * What is in stock now (or at $at): everything in, minus everything out.
      */
+    /**
+     * Take spoiled, spilled or broken stock out of the store, with the
+     * reason. Whoever manages purchases does it; it is an exception, so it
+     * goes to the activity log too. Never more than what is in stock.
+     */
+    public function writeOff(Material $material, User $by, string $quantity, string $reason): StockMovement
+    {
+        Gate::forUser($by)->authorize('manage', Material::class);
+
+        $quantity = Numbers::normalizeDigits(trim($quantity));
+        $reason = trim($reason);
+
+        $this->ensureValidQuantity($quantity);
+
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 200) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب التلف (من 3 أحرف حتى 200): رطوبة، انسكب، فأر...']);
+        }
+
+        return DB::transaction(function () use ($material, $by, $quantity, $reason): StockMovement {
+            $movement = $this->record($material, StockDirection::Out, $quantity, StockMovementType::Damage, $by, note: $reason);
+
+            ActivityLog::record(ActivityDescription::StockWrittenOff, $material, [
+                'attributes' => [
+                    'stock_quantity' => Numbers::trimDecimal($movement->quantity).' '.$material->unit->symbol(),
+                    'note' => $reason,
+                ],
+            ], causer: $by);
+
+            return $movement;
+        });
+    }
+
+    /**
+     * A material's movements, newest first, each with `balance_after`: the
+     * balance right after it, worked out by the database over all of the
+     * material's movements in the order they happened (a window function),
+     * so it is right on every page.
+     *
+     * @return Builder<StockMovement>
+     */
+    public function history(Material $material): Builder
+    {
+        return StockMovement::query()
+            ->where('material_id', $material->id)
+            ->select('stock_movements.*')
+            ->selectRaw('SUM(CASE WHEN direction = ? THEN quantity ELSE -quantity END) OVER (ORDER BY id) AS balance_after', [StockDirection::In->value])
+            ->orderByDesc('id');
+    }
+
     /**
      * Every material's balance at once, in one query: in − out, keyed by
      * material id. A material that never moved is not listed (its balance

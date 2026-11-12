@@ -14,11 +14,15 @@ enum StockMovementType: string
     /** A cancelled deposit: the customer takes their flour back. */
     case FlourDepositReturn = 'flour_deposit_return';
 
+    /** Spoiled, spilled or broken: taken out by hand, with the reason. */
+    case Damage = 'damage';
+
     public function label(): string
     {
         return match ($this) {
             self::FlourDeposit => 'إيداع طحين زبون',
             self::FlourDepositReturn => 'إرجاع طحين زبون',
+            self::Damage => 'تالف',
         };
     }
 }

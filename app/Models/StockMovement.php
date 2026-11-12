@@ -56,6 +56,18 @@ class StockMovement extends Model
     }
 
     /**
+     * What caused it, in words ("إيصال طحين 12"), or null for a movement
+     * entered by hand (its note says why).
+     */
+    public function sourceLabel(): ?string
+    {
+        return match (true) {
+            $this->source instanceof FlourDeposit => "إيصال طحين {$this->source->receipt_number}",
+            default => null,
+        };
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo

@@ -2,12 +2,10 @@
 
 namespace App\Livewire\Materials;
 
-use App\Enums\SettingKey;
 use App\Enums\Unit;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Material;
 use App\Services\MaterialService;
-use App\Services\SettingsService;
 use App\Services\StockService;
 use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
@@ -112,25 +110,23 @@ class Index extends Component
         }
     }
 
-    public function render(StockService $stock, SettingsService $settings): View
+    public function render(StockService $stock): View
     {
         $balances = $stock->balances();
-        $flourMinimum = $settings->get(SettingKey::MinFlourStockKg);
 
         $materials = Material::query()
             ->orderByDesc('is_active')
             ->orderByRaw('code IS NULL')   // flour first
             ->orderBy('name')
             ->get()
-            ->map(function (Material $material) use ($balances, $flourMinimum): array {
+            ->map(function (Material $material) use ($balances): array {
                 $balance = $balances[$material->id] ?? '0.000';
-                $minimum = $material->isFlour() ? $flourMinimum : $material->min_stock;
 
                 return [
                     'material' => $material,
                     'balance' => $balance,
-                    'minimum' => $minimum,
-                    'low' => $material->is_active && bccomp($minimum, '0', 3) > 0 && bccomp($balance, $minimum, 3) < 0,
+                    'minimum' => $material->minimum(),
+                    'low' => $material->isLow($balance),
                 ];
             });
 

@@ -96,6 +96,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->can('viewAny', Material::class)
             ->name('materials.index');
 
+        Route::livewire('/materials/{material}', Materials\Show::class)
+            ->can('viewAny', Material::class)
+            ->name('materials.show');
+
         Route::livewire('/flour/deposits', Flour\Deposits::class)
             ->can('viewAny', FlourDeposit::class)
             ->name('flour.deposits');

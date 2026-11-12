@@ -79,7 +79,9 @@
                             </form>
                         </td>
                     @else
-                        <td class="cell-title">{{ $material->name }}</td>
+                        <td class="cell-title">
+                            <a href="{{ route('materials.show', $material) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">{{ $material->name }}</a>
+                        </td>
                         <td data-label="الرصيد">
                             <span @class(['font-bold', 'text-danger-ink' => $low])>
                                 <span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($balance) }}</span>

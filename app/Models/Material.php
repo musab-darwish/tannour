@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
+use App\Enums\SettingKey;
 use App\Enums\Unit;
+use App\Services\SettingsService;
 use Database\Factories\MaterialFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -101,6 +103,25 @@ class Material extends Model
     public function isFlour(): bool
     {
         return $this->code === self::FLOUR;
+    }
+
+    /**
+     * Below this it is time to buy. Flour's is the "أقل كمية طحين" setting,
+     * the one place it is kept; the others have their own.
+     */
+    public function minimum(): string
+    {
+        return $this->isFlour()
+            ? app(SettingsService::class)->get(SettingKey::MinFlourStockKg)
+            : $this->min_stock;
+    }
+
+    /** In use, with a minimum set, and fallen below it. */
+    public function isLow(string $balance): bool
+    {
+        $minimum = $this->minimum();
+
+        return $this->is_active && bccomp($minimum, '0', 3) > 0 && bccomp($balance, $minimum, 3) < 0;
     }
 
     /**

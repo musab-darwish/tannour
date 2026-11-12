@@ -86,6 +86,7 @@ class ActivityEntry
         'total' => 'الإجمالي',
         'unit' => 'الوحدة',
         'min_stock' => 'الحد الأدنى',
+        'stock_quantity' => 'الكمية',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -184,7 +185,7 @@ class ActivityEntry
     {
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
-            ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled => 'warning',
+            ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',

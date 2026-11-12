@@ -50,6 +50,7 @@ enum ActivityDescription: string
 
     case MaterialCreated = 'material.created';
     case MaterialUpdated = 'material.updated';
+    case StockWrittenOff = 'stock.written_off';
 
     case BackupCreated = 'backup.created';
     case BackupFailed = 'backup.failed';
@@ -91,6 +92,7 @@ enum ActivityDescription: string
             self::FlourDepositCancelled => 'ألغى إيصال طحين',
             self::MaterialCreated => 'أضاف مادة مخزون',
             self::MaterialUpdated => 'عدّل مادة مخزون',
+            self::StockWrittenOff => 'سجّل تالفاً من',
             self::BackupCreated => 'أخذ نسخة احتياطية',
             self::BackupFailed => 'فشلت النسخة الاحتياطية',
             self::SignedIn => 'سجّل الدخول',
@@ -116,7 +118,7 @@ enum ActivityDescription: string
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
             self::BackupCreated, self::BackupFailed => ActivityLogName::System,
             self::FlourRejected, self::FlourWithdrawalCorrected, self::FlourDepositCancelled => ActivityLogName::Flour,
-            self::MaterialCreated, self::MaterialUpdated => ActivityLogName::Stock,
+            self::MaterialCreated, self::MaterialUpdated, self::StockWrittenOff => ActivityLogName::Stock,
         };
     }
 }
