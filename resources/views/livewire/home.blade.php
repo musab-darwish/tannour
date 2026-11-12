@@ -76,6 +76,8 @@
             @endif
         </section>
 
+        <x-flour.held :held="$flourHeld" :link="$seesDeposits ? route('flour.deposits') : null" />
+
         <section class="flex flex-col gap-3" aria-labelledby="shifts-title">
             <h2 id="shifts-title" class="text-lg font-bold">الورديات المفتوحة</h2>
 

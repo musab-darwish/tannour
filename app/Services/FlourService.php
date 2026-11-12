@@ -186,6 +186,37 @@ class FlourService
     }
 
     /**
+     * Customers' flour is mixed into the store, so not all of it is the
+     * bakery's: what the store holds, less the flour still owed back as
+     * bread (each balance ÷ the ratio of the day it was paid), is the
+     * bakery's own. Initiatives' flour joins this in phase 7.
+     *
+     * @return array{in_store: string, owed: string, bakery: string}
+     */
+    public function flourHeld(): array
+    {
+        $inStore = $this->stock->balance(Material::flour());
+        $owed = '0';
+
+        $balances = FlourDeposit::query()
+            ->where('status', FlourDepositStatus::Active)
+            ->toBase()
+            ->get(['bread_kg_remaining', 'bread_ratio']);
+
+        foreach ($balances as $balance) {
+            $owed = bcadd($owed, bcdiv((string) $balance->bread_kg_remaining, (string) $balance->bread_ratio, 6), 6);
+        }
+
+        $owed = bcround($owed, 3);
+
+        return [
+            'in_store' => $inStore,
+            'owed' => $owed,
+            'bakery' => bcsub($inStore, $owed, 3),
+        ];
+    }
+
+    /**
      * Whether a by-the-bag deposit weighs more than its full bags would: the
      * customer should then be charged by the kilo instead.
      */

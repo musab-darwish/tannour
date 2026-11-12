@@ -3,9 +3,11 @@
 namespace App\Livewire;
 
 use App\Enums\Permission;
+use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Services\BackupService;
 use App\Services\DashboardService;
+use App\Services\FlourService;
 use App\Services\ShiftService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -23,7 +25,7 @@ use Livewire\Component;
 #[Title('الرئيسية')]
 class Home extends Component
 {
-    public function render(ShiftService $shifts, DashboardService $dashboard, BackupService $backups): View
+    public function render(ShiftService $shifts, DashboardService $dashboard, BackupService $backups, FlourService $flour): View
     {
         $user = auth()->user();
         $seesFigures = Gate::allows('viewAll', Invoice::class);
@@ -35,6 +37,8 @@ class Home extends Component
             'managesShifts' => $user->can(Permission::ManageShifts->value),
             'seesFigures' => $seesFigures,
             'today' => $seesFigures ? $dashboard->today() : null,
+            'flourHeld' => $seesFigures ? $flour->flourHeld() : null,
+            'seesDeposits' => Gate::allows('viewAny', FlourDeposit::class),
             'openShifts' => $seesFigures ? $dashboard->openShifts() : collect(),
             'canCloseOthers' => $user->can(Permission::CloseOthersShifts->value),
             // Whoever runs the system's settings is told whether backups happen.

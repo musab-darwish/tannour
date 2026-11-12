@@ -4,8 +4,11 @@ namespace App\Models;
 
 use App\Enums\FlourDepositStatus;
 use App\Enums\FlourPricingMode;
+use App\Support\Numbers;
 use Database\Factories\FlourDepositFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -129,6 +132,54 @@ class FlourDeposit extends Model
     public function withdrawals(): HasMany
     {
         return $this->hasMany(FlourWithdrawal::class);
+    }
+
+    /**
+     * How a customer comes back for bread: the receipt number exactly, or
+     * their phone or name.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function matching(Builder $query, string $search): void
+    {
+        $digits = Numbers::normalizeDigits(trim($search));
+
+        $query->where(function (Builder $query) use ($search, $digits): void {
+            if (ctype_digit($digits) && strlen($digits) <= 9) {
+                $query->where('receipt_number', (int) $digits);
+            }
+
+            $query->orWhereHas('customer', fn (Builder $customers) => $customers->search(trim($search)));
+        });
+    }
+
+    /**
+     * Active, and no bread taken for this many days (since it was paid, or
+     * since its last withdrawal). Only an alert: the balance never expires.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function stale(Builder $query, int $days): void
+    {
+        $since = now()->subDays($days);
+
+        $query->where('status', FlourDepositStatus::Active)
+            ->where('activated_at', '<', $since)
+            ->whereDoesntHave('withdrawals', fn (Builder $withdrawals) => $withdrawals->where('created_at', '>=', $since));
+    }
+
+    /**
+     * When bread was last taken, or when it was paid if none was taken yet.
+     * Reads `withdrawals_max_created_at`: load it with
+     * withMax('withdrawals', 'created_at').
+     */
+    public function lastActivityAt(): ?Carbon
+    {
+        $lastWithdrawal = $this->getAttribute('withdrawals_max_created_at');
+
+        return $lastWithdrawal !== null ? Carbon::parse($lastWithdrawal) : $this->activated_at;
     }
 
     /** Bread can be drawn from it. */

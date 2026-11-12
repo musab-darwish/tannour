@@ -2,10 +2,27 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-ink-muted">الزبون يُحضر طحينه، ويأخذ خبزاً بوزنه، ويدفع أجرة الخبز فقط.</p>
 
-        @if ($canReceive)
-            <x-button-link :href="route('flour.receive')" class="max-sm:w-full">استلام طحين</x-button-link>
-        @endif
+        <div class="flex flex-wrap gap-2 max-sm:w-full max-sm:*:flex-1">
+            <x-button-link :href="route('flour.deposits')" variant="secondary">كل الإيداعات</x-button-link>
+            @if ($canReceive)
+                <x-button-link :href="route('flour.receive')">استلام طحين</x-button-link>
+            @endif
+        </div>
     </div>
+
+    @if ($staleCount > 0)
+        <a
+            href="{{ route('flour.deposits', ['stale' => 1]) }}"
+            wire:navigate
+            class="flex animate-fade-in flex-wrap items-center justify-between gap-2 rounded-md bg-warning-soft px-4 py-3 text-warning-ink transition-colors hover:bg-warning-soft/70"
+        >
+            <span>
+                <span class="font-bold">أرصدة راكدة (<span class="tabular-nums">{{ $staleCount }}</span>):</span>
+                لم يُسحب منها خبز منذ <span class="tabular-nums">{{ $staleDays }}</span> يوماً أو أكثر.
+            </span>
+            <span class="font-medium underline-offset-4">عرضها</span>
+        </a>
+    @endif
 
     {{-- A customer back for bread: find the deposit by receipt, phone or name. --}}
     <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="find-title">

@@ -90,6 +90,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->middleware('can:'.Permission::ManageFlourDeposits->value)
             ->name('flour.receive');
 
+        Route::livewire('/flour/deposits', Flour\Deposits::class)
+            ->can('viewAny', FlourDeposit::class)
+            ->name('flour.deposits');
+
         Route::livewire('/flour/deposits/{deposit}', Flour\Show::class)
             ->can('view', 'deposit')
             ->name('flour.show');

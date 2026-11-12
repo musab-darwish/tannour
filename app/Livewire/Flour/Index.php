@@ -4,8 +4,9 @@ namespace App\Livewire\Flour;
 
 use App\Enums\FlourDepositStatus;
 use App\Enums\Permission;
+use App\Enums\SettingKey;
 use App\Models\FlourDeposit;
-use App\Support\Numbers;
+use App\Services\SettingsService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -15,8 +16,8 @@ use Livewire\Component;
 
 /**
  * The flour service at a glance: flour waiting for inspection, flour
- * accepted and waiting for its fee, and the way to receive more.
- * (The full list of deposits and balances comes with part 3.8.)
+ * accepted and waiting for its fee, and the way to receive more. Every
+ * deposit and balance is on the deposits list (Deposits).
  */
 #[Title('خدمة الطحين')]
 class Index extends Component
@@ -34,8 +35,10 @@ class Index extends Component
         Gate::authorize('viewAny', FlourDeposit::class);
     }
 
-    public function render(): View
+    public function render(SettingsService $settings): View
     {
+        $staleDays = (int) $settings->get(SettingKey::StaleDepositDays);
+
         $waiting = fn (FlourDepositStatus $status) => FlourDeposit::query()
             ->with('customer')
             ->where('status', $status)
@@ -48,6 +51,8 @@ class Index extends Component
             'accepted' => $waiting(FlourDepositStatus::Accepted),
             'canReceive' => auth()->user()->can(Permission::ManageFlourDeposits->value),
             'canInspect' => auth()->user()->can(Permission::InspectFlour->value),
+            'staleCount' => FlourDeposit::query()->stale($staleDays)->count(),
+            'staleDays' => $staleDays,
         ]);
     }
 
@@ -65,17 +70,9 @@ class Index extends Component
             return null;
         }
 
-        $digits = Numbers::normalizeDigits($search);
-
         return FlourDeposit::query()
             ->with('customer')
-            ->where(function ($query) use ($search, $digits): void {
-                if (ctype_digit($digits) && strlen($digits) <= 9) {
-                    $query->where('receipt_number', (int) $digits);
-                }
-
-                $query->orWhereHas('customer', fn ($customers) => $customers->search($search));
-            })
+            ->matching($search)
             ->orderByRaw("status = 'active' DESC")
             ->latest('received_at')
             ->limit(10)

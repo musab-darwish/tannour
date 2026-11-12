@@ -151,6 +151,14 @@
             <x-form.input name="values.min_flour_stock_kg" :label="$key::MinFlourStockKg->label()" inputmode="decimal" autocomplete="off" ltr />
             <x-form.input name="values.min_deposit_balance_kg" :label="$key::MinDepositBalanceKg->label()" inputmode="decimal" autocomplete="off" ltr />
             <x-form.input name="values.max_bread_count_difference_kg" :label="$key::MaxBreadCountDifferenceKg->label()" inputmode="decimal" autocomplete="off" ltr />
+            <x-form.input
+                name="values.stale_deposit_days"
+                :label="$key::StaleDepositDays->label()"
+                inputmode="numeric"
+                autocomplete="off"
+                hint="إيصال فعّال لم يُسحب منه طوال هذه المدة يظهر راكداً. لا ينتهي رصيده."
+                ltr
+            />
         </div>
     </section>
 

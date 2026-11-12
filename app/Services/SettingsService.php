@@ -140,6 +140,10 @@ class SettingsService
             return bcadd($value, '0', 3);
         }
 
+        if ($key === SettingKey::StaleDepositDays) {
+            return (string) (int) $value;   // "030" is 30
+        }
+
         if ($key === SettingKey::QuickWeights) {
             $weights = array_map('trim', explode(',', $value));
             usort($weights, fn (string $a, string $b): int => bccomp($a, $b, 3));
