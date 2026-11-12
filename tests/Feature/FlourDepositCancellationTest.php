@@ -170,6 +170,18 @@ class FlourDepositCancellationTest extends TestCase
         $this->assertSame(1, Activity::where('description', ActivityDescription::FlourDepositCancelled->value)->count());
     }
 
+    public function test_the_reprinted_receipt_of_a_cancelled_deposit_owes_no_bread(): void
+    {
+        $deposit = $this->paid();
+        $this->cancellations->cancel($deposit->invoice, $this->owner, 'غيّر الزبون رأيه', PaymentMethod::Cash, $this->shift);
+
+        $this->actingAs($this->cashier)->get(route('invoices.print', $deposit->invoice_id))
+            ->assertOk()
+            ->assertSee('ملغاة')
+            ->assertSee('الإيصال ملغى: رُدّت الأجرة وأُعيد الطحين، ولا رصيد خبز له.')
+            ->assertDontSee('المتبقي عند الطباعة');
+    }
+
     public function test_a_deposit_bread_was_taken_from_keeps_its_invoice(): void
     {
         $deposit = $this->paid();

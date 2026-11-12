@@ -67,8 +67,13 @@
         <hr>
         <div class="row total"><span>إيصال الطحين</span><span>{{ $deposit->receipt_number }}</span></div>
         <div class="row"><span>الطحين</span><span><span class="ltr">{{ Numbers::trimDecimal($deposit->flour_kg) }}</span> كغ</span></div>
-        <div class="row"><span>رصيد الخبز المستحق</span><span><span class="ltr">{{ Numbers::trimDecimal($deposit->bread_kg_entitled) }}</span> كغ</span></div>
-        <div class="row" style="font-weight: 700"><span>المتبقي عند الطباعة</span><span><span class="ltr">{{ Numbers::trimDecimal($deposit->bread_kg_remaining) }}</span> كغ</span></div>
-        <p>احتفظ بالإيصال: تسحب به خبزك على دفعات.</p>
+        @if ($deposit->status === \App\Enums\FlourDepositStatus::Cancelled)
+            {{-- No balance left to draw: a reprint must not read as one. --}}
+            <p style="font-weight: 700">الإيصال ملغى: رُدّت الأجرة وأُعيد الطحين، ولا رصيد خبز له.</p>
+        @else
+            <div class="row"><span>رصيد الخبز المستحق</span><span><span class="ltr">{{ Numbers::trimDecimal($deposit->bread_kg_entitled) }}</span> كغ</span></div>
+            <div class="row" style="font-weight: 700"><span>المتبقي عند الطباعة</span><span><span class="ltr">{{ Numbers::trimDecimal($deposit->bread_kg_remaining) }}</span> كغ</span></div>
+            <p>احتفظ بالإيصال: تسحب به خبزك على دفعات.</p>
+        @endif
     @endif
 </x-receipt>
