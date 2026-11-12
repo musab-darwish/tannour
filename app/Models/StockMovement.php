@@ -63,6 +63,7 @@ class StockMovement extends Model
     {
         return match (true) {
             $this->source instanceof FlourDeposit => "إيصال طحين {$this->source->receipt_number}",
+            $this->source instanceof Purchase => "مشتريات {$this->source->number}",
             default => null,
         };
     }

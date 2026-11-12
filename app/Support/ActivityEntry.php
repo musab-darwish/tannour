@@ -19,6 +19,7 @@ use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Payment;
 use App\Models\Price;
+use App\Models\Purchase;
 use App\Models\Sequence;
 use App\Models\Shift;
 use App\Models\Supplier;
@@ -88,6 +89,9 @@ class ActivityEntry
         'unit' => 'الوحدة',
         'min_stock' => 'الحد الأدنى',
         'stock_quantity' => 'الكمية',
+        'supplier' => 'المورد',
+        'supplier_reference' => 'رقم فاتورة المورد',
+        'lines' => 'البنود',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -163,6 +167,10 @@ class ActivityEntry
 
         if ($subject instanceof Shift) {
             return "وردية #{$subject->id}";
+        }
+
+        if ($subject instanceof Purchase) {
+            return "مشتريات {$subject->number}";
         }
 
         if ($subject instanceof Sequence) {

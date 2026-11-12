@@ -14,6 +14,9 @@ enum StockMovementType: string
     /** A cancelled deposit: the customer takes their flour back. */
     case FlourDepositReturn = 'flour_deposit_return';
 
+    /** Bought from a supplier. */
+    case Purchase = 'purchase';
+
     /** Spoiled, spilled or broken: taken out by hand, with the reason. */
     case Damage = 'damage';
 
@@ -23,6 +26,7 @@ enum StockMovementType: string
             self::FlourDeposit => 'إيداع طحين زبون',
             self::FlourDepositReturn => 'إرجاع طحين زبون',
             self::Damage => 'تالف',
+            self::Purchase => 'شراء',
         };
     }
 }

@@ -3,8 +3,9 @@
 namespace App\Enums;
 
 /**
- * Where an invoice stands. Kept on the invoice (not only worked out from
- * its payments) so lists can be filtered by it quickly.
+ * Where an invoice stands, a sale's or a supplier's bill (a purchase).
+ * Kept on the record (not only worked out from its payments) so lists can
+ * be filtered by it quickly.
  */
 enum InvoiceStatus: string
 {

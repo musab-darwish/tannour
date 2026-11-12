@@ -1,0 +1,244 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ActivityDescription;
+use App\Enums\InvoiceStatus;
+use App\Enums\Permission;
+use App\Enums\SequenceName;
+use App\Enums\StockDirection;
+use App\Enums\StockMovementType;
+use App\Models\Material;
+use App\Models\Purchase;
+use App\Models\PurchaseItem;
+use App\Models\Supplier;
+use App\Models\User;
+use App\Support\ActivityLog;
+use App\Support\Numbers;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Recording what the bakery buys. One operation: the purchase gets the
+ * bakery's own number, its lines are written as on the supplier's bill
+ * (quantity and line total), and each line comes into stock. Any failure
+ * leaves nothing behind: no number used, no line, no stock.
+ *
+ * The request token works as in a sale: the same request twice (double
+ * click, resent request) records the purchase once and returns it.
+ */
+class PurchaseService
+{
+    public const int MAX_LINES = 50;
+
+    /** Earliest purchase date accepted, counted back from today: a guard against a mistyped year. */
+    public const int MAX_DAYS_BACK = 366;
+
+    public function __construct(
+        private readonly SequenceService $sequences,
+        private readonly StockService $stock,
+    ) {}
+
+    /**
+     * "inv - ٠٠١٢" → "INV - 0012": one way of writing the same paper's number.
+     */
+    public static function normalizeReference(?string $reference): ?string
+    {
+        $reference = trim((string) preg_replace('/\s+/u', ' ', Numbers::normalizeDigits((string) $reference)));
+
+        return $reference === '' ? null : mb_strtoupper($reference);
+    }
+
+    /**
+     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     */
+    public function record(
+        User $by,
+        Supplier $supplier,
+        string $purchasedOn,
+        array $lines,
+        string $requestToken,
+        ?string $supplierReference = null,
+    ): Purchase {
+        Gate::forUser($by)->authorize(Permission::ManagePurchases->value);
+
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        $done = Purchase::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $this->samePurchase($done, $by);
+        }
+
+        if (! $supplier->is_active) {
+            throw ValidationException::withMessages(['supplier' => "{$supplier->name} مؤرشف. أعده إلى القائمة أولاً."]);
+        }
+
+        $date = $this->validDate($purchasedOn);
+        $reference = self::normalizeReference($supplierReference);
+
+        if ($reference !== null && mb_strlen($reference) > 50) {
+            throw ValidationException::withMessages(['supplier_reference' => 'رقم فاتورة المورد حتى 50 حرفاً.']);
+        }
+
+        $lines = $this->validLines($lines);
+        $total = array_reduce($lines, fn (string $sum, array $line): string => bcadd($sum, $line['total'], 2), '0.00');
+
+        try {
+            return DB::transaction(function () use ($by, $supplier, $date, $reference, $lines, $total, $requestToken): Purchase {
+                $purchase = $this->sequences->issue(SequenceName::Purchases, fn (int $number): Purchase => Purchase::create([
+                    'number' => $number,
+                    'supplier_id' => $supplier->id,
+                    'supplier_reference' => $reference,
+                    'purchased_on' => $date,
+                    'total' => $total,
+                    'paid' => '0.00',
+                    'status' => InvoiceStatus::fromAmounts('0.00', $total),
+                    'recorded_by' => $by->id,
+                    'request_token' => $requestToken,
+                ]));
+
+                // In material order: two purchases at once lock the materials the same way round.
+                foreach (collect($lines)->sortBy(fn (array $line): int => $line['material']->id) as $line) {
+                    $purchase->items()->create([
+                        'material_id' => $line['material']->id,
+                        'quantity' => $line['quantity'],
+                        'total' => $line['total'],
+                        'unit_price' => PurchaseItem::unitPrice($line['total'], $line['quantity']),
+                    ]);
+
+                    $this->stock->record($line['material'], StockDirection::In, $line['quantity'], StockMovementType::Purchase, $by, $purchase);
+                }
+
+                ActivityLog::record(ActivityDescription::PurchaseRecorded, $purchase, [
+                    'attributes' => [
+                        'supplier' => $supplier->name,
+                        'supplier_reference' => $reference,
+                        'lines' => (string) count($lines),
+                        'total' => $total,
+                    ],
+                ], causer: $by);
+
+                return $purchase;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            // The same request at the same moment: the first one recorded it.
+            $done = Purchase::query()->where('request_token', $requestToken)->first();
+
+            return $done !== null ? $this->samePurchase($done, $by) : throw $exception;
+        }
+    }
+
+    /**
+     * An earlier purchase from the same supplier with the same paper's
+     * number, if any: the screen warns before the same bill goes in twice.
+     */
+    public function sameReference(Supplier $supplier, ?string $reference): ?Purchase
+    {
+        $reference = self::normalizeReference($reference);
+
+        if ($reference === null) {
+            return null;
+        }
+
+        return Purchase::query()
+            ->where('supplier_id', $supplier->id)
+            ->where('supplier_reference', $reference)
+            ->where('status', '!=', InvoiceStatus::Cancelled)
+            ->latest('id')
+            ->first();
+    }
+
+    private function validDate(string $purchasedOn): Carbon
+    {
+        $valid = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $purchasedOn, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+
+        if (! $valid) {
+            throw ValidationException::withMessages(['purchased_on' => 'تاريخ الشراء غير صالح.']);
+        }
+
+        $date = Carbon::createFromFormat('!Y-m-d', $purchasedOn);
+
+        if ($date->isAfter(today())) {
+            throw ValidationException::withMessages(['purchased_on' => 'تاريخ الشراء لا يكون في المستقبل.']);
+        }
+
+        if ($date->isBefore(today()->subDays(self::MAX_DAYS_BACK))) {
+            throw ValidationException::withMessages(['purchased_on' => 'تاريخ الشراء أقدم من سنة. تأكد من السنة.']);
+        }
+
+        return $date;
+    }
+
+    /**
+     * Each line: an active material (once per purchase), a quantity in its
+     * unit, and the line's total as on the bill.
+     *
+     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @return list<array{material: Material, quantity: string, total: string}>
+     */
+    private function validLines(array $lines): array
+    {
+        if ($lines === [] || count($lines) > self::MAX_LINES) {
+            throw ValidationException::withMessages(['lines' => 'أدخل بنداً واحداً على الأقل، وحتى '.self::MAX_LINES.' بنداً.']);
+        }
+
+        $materials = Material::query()
+            ->whereIn('id', array_filter(array_map(fn (array $line): mixed => $line['material_id'] ?? null, $lines), 'is_numeric'))
+            ->get()
+            ->keyBy('id');
+
+        $valid = [];
+        $seen = [];
+
+        foreach (array_values($lines) as $i => $line) {
+            $material = is_numeric($line['material_id'] ?? null) ? $materials->get((int) $line['material_id']) : null;
+
+            if ($material === null || ! $material->is_active) {
+                throw ValidationException::withMessages(["lines.{$i}.material_id" => 'اختر مادة من القائمة.']);
+            }
+
+            if (isset($seen[$material->id])) {
+                throw ValidationException::withMessages(["lines.{$i}.material_id" => "{$material->name} مكررة: اجمعها في بند واحد."]);
+            }
+
+            $seen[$material->id] = true;
+
+            $quantity = Numbers::normalizeDigits(trim((string) ($line['quantity'] ?? '')));
+
+            if (preg_match('/^\d{1,6}(\.\d{1,3})?$/', $quantity) !== 1 || bccomp($quantity, '0', 3) <= 0) {
+                throw ValidationException::withMessages(["lines.{$i}.quantity" => 'الكمية رقم أكبر من صفر، بثلاث خانات عشرية على الأكثر.']);
+            }
+
+            $total = Numbers::normalizeDigits(trim((string) ($line['total'] ?? '')));
+
+            if (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $total) !== 1) {
+                throw ValidationException::withMessages(["lines.{$i}.total" => 'إجمالي البند مبلغ بخانتين عشريتين على الأكثر.']);
+            }
+
+            $valid[] = [
+                'material' => $material,
+                'quantity' => bcadd($quantity, '0', 3),
+                'total' => bcadd($total, '0', 2),
+            ];
+        }
+
+        return $valid;
+    }
+
+    /** A token belongs to whoever sent it. */
+    private function samePurchase(Purchase $done, User $by): Purchase
+    {
+        if ($done->recorded_by !== $by->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return $done;
+    }
+}
