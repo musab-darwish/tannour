@@ -92,6 +92,20 @@
                         @endforeach
                     </ul>
                 @endif
+
+                @if ($supplierRefunds->isNotEmpty())
+                    <ul class="flex flex-col divide-y divide-line border-t border-line" aria-label="ردّه موردون إلى الدرج">
+                        @foreach ($supplierRefunds as $refund)
+                            <li wire:key="supplier-refund-{{ $refund->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                                <p>
+                                    <span class="font-bold text-success-ink">+{{ \App\Support\Money::display($refund->amount) }}</span>
+                                    <span class="text-ink-muted">ردّه المورد {{ $refund->supplier->name }} (إلغاء مشتريات {{ $refund->purchase->number }})</span>
+                                </p>
+                                <p class="text-sm text-ink-muted tabular-nums">{{ $refund->received_at->format('H:i') }}</p>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
             </section>
         @endunless
     @else

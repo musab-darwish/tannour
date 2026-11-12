@@ -17,6 +17,9 @@ enum StockMovementType: string
     /** Bought from a supplier. */
     case Purchase = 'purchase';
 
+    /** A cancelled purchase: what it brought in goes back out. */
+    case PurchaseCancelled = 'purchase_cancelled';
+
     /** Spoiled, spilled or broken: taken out by hand, with the reason. */
     case Damage = 'damage';
 
@@ -27,6 +30,7 @@ enum StockMovementType: string
             self::FlourDepositReturn => 'إرجاع طحين زبون',
             self::Damage => 'تالف',
             self::Purchase => 'شراء',
+            self::PurchaseCancelled => 'إلغاء شراء',
         };
     }
 }

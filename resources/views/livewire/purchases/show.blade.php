@@ -10,6 +10,12 @@
                 ألغاها {{ $purchase->cancelledBy?->name }} في {{ $purchase->cancelled_at->translatedFormat('j F Y، H:i') }}.
                 السبب: {{ $purchase->cancelled_reason }}
             </p>
+            <p class="mt-1">
+                خرجت بنودها من المخزن.
+                @if ($purchase->refund)
+                    وردّ المورد <x-money :amount="$purchase->refund->amount" class="font-bold" /> {{ $purchase->refund->methodLabel() }}.
+                @endif
+            </p>
         </div>
     @endif
 
@@ -128,10 +134,88 @@
 
     @include('livewire.partials.supplier-payment')
 
+    {{-- Cancelling: folded away until asked for, then reviewed before it is final. --}}
+    @if ($canCancel && $cancelling)
+        <form wire:submit="reviewCancel" class="flex animate-fade-in flex-col gap-4 rounded-lg border border-danger/40 bg-surface p-4 sm:p-5" novalidate>
+            <div>
+                <h2 class="text-lg font-bold text-danger-ink">إلغاء مشتريات {{ $purchase->number }}</h2>
+                <p class="mt-1 text-ink-muted">تبقى في السجل برقمها بحالة «ملغاة»، وتخرج بنودها من المخزن، ويُسجَّل اسمك والسبب.</p>
+            </div>
+
+            @if ($reviewingCancel)
+                <div class="flex animate-fade-in flex-col gap-3 rounded-md bg-danger-soft p-4 text-danger-ink">
+                    <p class="leading-relaxed">
+                        ستُلغى مشتريات {{ $purchase->number }}، ويخرج من المخزن:
+                        {{ $purchase->items->map(fn ($item) => $item->material->name.' '.$trim($item->quantity).' '.$item->material->unit->symbol())->implode('، ') }}.
+                    </p>
+                    @if (bccomp($purchase->paid, '0', 2) > 0)
+                        <p class="leading-relaxed">
+                            ويردّ المورد ما دُفع: <x-money :amount="$purchase->paid" class="font-bold" />
+                            @if ($refundMethodEnum === \App\Enums\SupplierPaymentMethod::DrawerCash)
+                                نقداً إلى درج وردية {{ $refundShift?->user->name }}، فيزيد النقد المتوقع فيها.
+                            @elseif ($refundMethodEnum === \App\Enums\SupplierPaymentMethod::Transfer)
+                                تحويلاً برقم <span dir="ltr" class="font-bold">{{ $normalizedRefundReference }}</span>.
+                            @else
+                                نقداً خارج الدرج.
+                            @endif
+                        </p>
+                    @endif
+                    <p class="text-sm font-medium">لا يمكن التراجع عن الإلغاء.</p>
+
+                    <div class="flex gap-2 *:flex-1">
+                        <x-button variant="danger" wire:click="cancelPurchase" wire:loading.attr="disabled" wire:target="cancelPurchase">تأكيد الإلغاء</x-button>
+                        <x-button variant="secondary" wire:click="backToCancel">رجوع</x-button>
+                    </div>
+                </div>
+            @else
+                <x-form.input name="cancelReason" label="سبب الإلغاء" autocomplete="off" placeholder="مثلاً: أُدخلت مرتين" />
+
+                @if (bccomp($purchase->paid, '0', 2) > 0)
+                    <fieldset class="flex flex-col gap-3">
+                        <legend class="mb-1 font-medium">دُفع عليها <x-money :amount="$purchase->paid" />: كيف ردّه المورد؟</legend>
+                        <div class="grid gap-2 sm:grid-cols-3">
+                            @foreach ($refundMethods as $method)
+                                <label class="relative flex cursor-pointer items-center justify-center rounded-md border border-line px-3 py-2.5 text-center font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft">
+                                    <input type="radio" wire:model.live="refundMethod" value="{{ $method->value }}" class="sr-only">
+                                    {{ match ($method) {
+                                        \App\Enums\SupplierPaymentMethod::DrawerCash => 'نقداً إلى درج وردية',
+                                        \App\Enums\SupplierPaymentMethod::OtherCash => 'نقداً خارج الدرج',
+                                        \App\Enums\SupplierPaymentMethod::Transfer => 'تحويل',
+                                    } }}
+                                </label>
+                            @endforeach
+                        </div>
+
+                        @if ($refundMethod === \App\Enums\SupplierPaymentMethod::DrawerCash->value)
+                            <x-form.select name="refundShiftId" label="إلى درج وردية" wire:model="refundShiftId">
+                                <option value="">اختر...</option>
+                                @foreach ($refundShifts as $openShift)
+                                    <option value="{{ $openShift->id }}">{{ $openShift->user->name }} (#{{ $openShift->id }})</option>
+                                @endforeach
+                            </x-form.select>
+                        @elseif ($refundMethod === \App\Enums\SupplierPaymentMethod::Transfer->value)
+                            <x-form.input name="refundReference" label="رقم حوالة الرد" autocomplete="off" ltr />
+                        @endif
+                    </fieldset>
+                @endif
+
+                <div class="flex gap-2 *:flex-1">
+                    <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="reviewCancel">مراجعة</x-button>
+                    <x-button variant="secondary" wire:click="stopCancelling">تراجع</x-button>
+                </div>
+            @endif
+        </form>
+    @endif
+
     <div class="flex flex-wrap gap-2 max-sm:*:w-full">
         <x-button-link :href="route('purchases.index')" variant="secondary">رجوع إلى المشتريات</x-button-link>
-        @if ($canPay && ! $paying)
-            <x-button wire:click="startPaying" class="sm:ms-auto">تسجيل دفعة</x-button>
+        @if (! $paying && ! $cancelling)
+            @if ($canCancel)
+                <x-button variant="outline-danger" wire:click="startCancelling" class="sm:ms-auto">إلغاء الفاتورة</x-button>
+            @endif
+            @if ($canPay)
+                <x-button wire:click="startPaying" :class="$canCancel ? '' : 'sm:ms-auto'">تسجيل دفعة</x-button>
+            @endif
         @endif
     </div>
 </div>

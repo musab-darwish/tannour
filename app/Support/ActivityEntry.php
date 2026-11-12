@@ -196,7 +196,7 @@ class ActivityEntry
     {
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
-            ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff => 'warning',
+            ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff, ActivityDescription::PurchaseCancelled => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',

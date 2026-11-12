@@ -9,11 +9,13 @@ use App\Enums\SequenceName;
 use App\Enums\SettingKey;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
+use App\Enums\SupplierPaymentMethod;
 use App\Models\Material;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\Shift;
 use App\Models\Supplier;
+use App\Models\SupplierRefund;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
@@ -174,6 +176,134 @@ class PurchaseService
         }
 
         return [...$prepared, 'shift' => $shift];
+    }
+
+    /**
+     * Cancel a purchase. It is never deleted: it keeps its number, says
+     * "ملغاة", and records who cancelled it, when and why. What it brought
+     * into stock goes back out, so it is refused if the store no longer
+     * holds it (used in baking already).
+     *
+     * If it was paid, the supplier gives all of it back in the same
+     * operation: into a shift's drawer (its expected cash goes up), outside
+     * the drawer, or by transfer. The refund is written first; the database
+     * refuses to cancel a paid purchase without it.
+     */
+    public function cancel(
+        User $by,
+        Purchase $purchase,
+        string $reason,
+        ?SupplierPaymentMethod $refundMethod = null,
+        ?Shift $refundShift = null,
+        ?string $reference = null,
+    ): Purchase {
+        Gate::forUser($by)->authorize(Permission::ManagePurchases->value);
+
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب الإلغاء (من 5 أحرف حتى 500).']);
+        }
+
+        return DB::transaction(function () use ($by, $purchase, $reason, $refundMethod, $refundShift, $reference): Purchase {
+            $purchase = Purchase::query()->with(['supplier', 'items.material'])->lockForUpdate()->findOrFail($purchase->id);
+
+            if ($purchase->isCancelled()) {
+                throw ValidationException::withMessages(['reason' => "مشتريات {$purchase->number} ملغاة من قبل."]);
+            }
+
+            $short = $this->shortages($purchase);
+
+            if ($short !== []) {
+                throw ValidationException::withMessages(['reason' => 'لا يكفي المخزن لإرجاع ما دخل بها: '.implode('، ', array_map(
+                    fn (array $line): string => $line['material']->name.' (فيه '.Numbers::trimDecimal($line['in_store']).' من '.Numbers::trimDecimal($line['needed']).' '.$line['material']->unit->symbol().')',
+                    $short,
+                )).'. استُهلك في الإنتاج، فلا تُلغى.']);
+            }
+
+            $refund = bccomp($purchase->paid, '0', 2) > 0
+                ? $this->refund($by, $purchase, $refundMethod, $refundShift, $reference)
+                : null;
+
+            foreach ($purchase->items->sortBy('material_id') as $item) {
+                $this->stock->record($item->material, StockDirection::Out, $item->quantity, StockMovementType::PurchaseCancelled, $by, $purchase);
+            }
+
+            $purchase->update([
+                'status' => InvoiceStatus::Cancelled,
+                'cancelled_at' => now(),
+                'cancelled_by' => $by->id,
+                'cancelled_reason' => $reason,
+            ]);
+
+            ActivityLog::record(ActivityDescription::PurchaseCancelled, $purchase, [
+                'attributes' => [
+                    'supplier' => $purchase->supplier->name,
+                    'total' => $purchase->total,
+                    'refund' => $refund?->amount,
+                    'supplier_method' => $refund?->methodLabel(),
+                    'note' => $reason,
+                ],
+            ], causer: $by);
+
+            return $purchase;
+        });
+    }
+
+    /**
+     * The lines the store no longer holds enough of to send back, if any.
+     *
+     * @return list<array{material: Material, needed: string, in_store: string}>
+     */
+    public function shortages(Purchase $purchase): array
+    {
+        $short = [];
+
+        foreach ($purchase->loadMissing('items.material')->items as $item) {
+            $inStore = $this->stock->balance($item->material);
+
+            if (bccomp($inStore, $item->quantity, 3) < 0) {
+                $short[] = ['material' => $item->material, 'needed' => $item->quantity, 'in_store' => $inStore];
+            }
+        }
+
+        return $short;
+    }
+
+    /**
+     * Record what the supplier gives back for a paid purchase being
+     * cancelled: all of it, and where it went.
+     */
+    private function refund(User $by, Purchase $purchase, ?SupplierPaymentMethod $method, ?Shift $shift, ?string $reference): SupplierRefund
+    {
+        if ($method === null) {
+            throw ValidationException::withMessages(['refund_method' => 'الفاتورة مدفوعة: اختر كيف ردّ المورد المبلغ.']);
+        }
+
+        $reference = $method === SupplierPaymentMethod::Transfer ? PaymentService::normalizeReference((string) $reference) : null;
+
+        if ($method === SupplierPaymentMethod::Transfer && ($reference === '' || mb_strlen((string) $reference) > 60)) {
+            throw ValidationException::withMessages(['reference' => 'اكتب رقم حوالة الرد (حتى 60 حرفاً).']);
+        }
+
+        if ($method === SupplierPaymentMethod::DrawerCash) {
+            $shift = $shift !== null ? Shift::query()->lockForUpdate()->find($shift->id) : null;
+
+            if ($shift === null || ! $shift->isOpen() || $shift->isLeftOver()) {
+                throw ValidationException::withMessages(['refund_shift' => 'يدخل النقد إلى درج وردية مفتوحة اليوم. اختر وردية، أو طريقة أخرى.']);
+            }
+        }
+
+        return SupplierRefund::create([
+            'purchase_id' => $purchase->id,
+            'supplier_id' => $purchase->supplier_id,
+            'amount' => $purchase->paid,
+            'method' => $method,
+            'shift_id' => $method === SupplierPaymentMethod::DrawerCash ? $shift->id : null,
+            'reference' => $reference,
+            'received_at' => now(),
+            'recorded_by' => $by->id,
+        ]);
     }
 
     /**

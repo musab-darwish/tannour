@@ -231,28 +231,41 @@ class SupplierPaymentService
     }
 
     /**
-     * A supplier's statement: each purchase (what we came to owe) and each
-     * payment (what we paid), in the order they happened, each with
+     * A supplier's statement, in the order things happened, each line with
      * `balance`: what was owed right after it, worked out by the database
      * over the whole history (a window function), so it is right on every
-     * page. Newest first. Cancelled purchases owe nothing and are left out.
+     * page. Newest first. Four kinds of line:
      *
-     * A purchase counts from its date on the supplier's paper; a payment
-     * from its moment. On the same day, purchases come before payments.
+     *  - purchase: what we came to owe (+), from its date on the paper;
+     *  - payment: what we paid (−), from its moment;
+     *  - cancellation: a cancelled purchase owes nothing any more (−), from
+     *    the moment it was cancelled. The purchase keeps its own line, so
+     *    the history is never rewritten;
+     *  - refund: what the supplier gave back for it (+), from its moment.
+     *
+     * On the same moment, in that order.
      */
     public function statement(Supplier $supplier): QueryBuilder
     {
         $purchases = DB::table('purchases')
             ->where('supplier_id', $supplier->id)
-            ->where('status', '!=', InvoiceStatus::Cancelled->value)
             ->selectRaw("'purchase' AS kind, id, CAST(purchased_on AS DATETIME) AS happened_at, 0 AS sort, total AS bought, 0 AS paid");
 
         $payments = DB::table('supplier_payments')
             ->where('supplier_id', $supplier->id)
             ->selectRaw("'payment' AS kind, id, paid_at AS happened_at, 1 AS sort, 0 AS bought, amount AS paid");
 
+        $cancellations = DB::table('purchases')
+            ->where('supplier_id', $supplier->id)
+            ->where('status', InvoiceStatus::Cancelled->value)
+            ->selectRaw("'cancellation' AS kind, id, cancelled_at AS happened_at, 2 AS sort, -total AS bought, 0 AS paid");
+
+        $refunds = DB::table('supplier_refunds')
+            ->where('supplier_id', $supplier->id)
+            ->selectRaw("'refund' AS kind, id, received_at AS happened_at, 3 AS sort, 0 AS bought, -amount AS paid");
+
         return DB::query()
-            ->fromSub($purchases->unionAll($payments), 'entries')
+            ->fromSub($purchases->unionAll($payments)->unionAll($cancellations)->unionAll($refunds), 'entries')
             ->select('entries.*')
             ->selectRaw('SUM(bought - paid) OVER (ORDER BY happened_at, sort, id) AS balance')
             ->orderByDesc('happened_at')

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Carbon;
 use LogicException;
@@ -87,6 +88,16 @@ class Purchase extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseItem::class);
+    }
+
+    /**
+     * What the supplier gave back when it was cancelled after being paid.
+     *
+     * @return HasOne<SupplierRefund, $this>
+     */
+    public function refund(): HasOne
+    {
+        return $this->hasOne(SupplierRefund::class);
     }
 
     /**

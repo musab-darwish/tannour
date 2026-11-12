@@ -15,6 +15,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Shift;
 use App\Models\SupplierPayment;
+use App\Models\SupplierRefund;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
@@ -105,7 +106,7 @@ class ShiftService
      * The shift in figures: its cash movements, its transfers, and once
      * closed, the count and the difference.
      *
-     * @return array{opening: string, cash_in: string, cash_refunded: string, drawer_in: string, drawer_out: string, suppliers_paid: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
+     * @return array{opening: string, cash_in: string, cash_refunded: string, drawer_in: string, drawer_out: string, suppliers_paid: string, suppliers_refunded: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
      */
     public function summary(Shift $shift): array
     {
@@ -132,6 +133,12 @@ class ShiftService
             ->where('method', SupplierPaymentMethod::DrawerCash)
             ->sum('amount'), '0', 2);
 
+        // Cash a supplier gave back for a cancelled purchase, into this drawer.
+        $suppliersRefunded = bcadd((string) SupplierRefund::query()
+            ->where('shift_id', $shift->id)
+            ->where('method', SupplierPaymentMethod::DrawerCash)
+            ->sum('amount'), '0', 2);
+
         $expected = bcsub(bcadd(bcsub(bcadd($shift->opening_cash, $cashIn, 2), $cashRefunded, 2), $drawerIn, 2), $drawerOut, 2);
 
         return [
@@ -141,7 +148,8 @@ class ShiftService
             'drawer_in' => $drawerIn,
             'drawer_out' => $drawerOut,
             'suppliers_paid' => $suppliersPaid,
-            'expected' => bcsub($expected, $suppliersPaid, 2),
+            'suppliers_refunded' => $suppliersRefunded,
+            'expected' => bcadd(bcsub($expected, $suppliersPaid, 2), $suppliersRefunded, 2),
             'transfers_total' => bcsub(
                 $sum(PaymentMethod::Transfer, PaymentKind::Payment),
                 $sum(PaymentMethod::Transfer, PaymentKind::Refund),

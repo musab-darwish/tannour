@@ -9,6 +9,7 @@ use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
+use App\Models\SupplierRefund;
 use App\Services\SupplierPaymentService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -49,24 +50,33 @@ class Show extends Component
         $supplier = $this->paymentSupplier();
         $entries = $payments->statement($supplier)->paginate(self::PER_PAGE);
 
-        // The rows behind this page's lines, in two queries.
+        // The rows behind this page's lines, in three queries (a cancellation's row is its purchase).
         $ids = collect($entries->items())->groupBy('kind')->map(fn ($rows) => $rows->pluck('id'));
-        $purchases = Purchase::query()->whereIn('id', $ids->get('purchase', collect()))->get()->keyBy('id');
+        $purchases = Purchase::query()
+            ->whereIn('id', $ids->get('purchase', collect())->merge($ids->get('cancellation', collect())))
+            ->with('cancelledBy')
+            ->get()
+            ->keyBy('id');
         $supplierPayments = SupplierPayment::query()
             ->whereIn('id', $ids->get('payment', collect()))
             ->with(['shift.user', 'allocations.purchase'])
             ->get()
             ->keyBy('id');
+        $refunds = SupplierRefund::query()->whereIn('id', $ids->get('refund', collect()))->with(['shift.user', 'purchase'])->get()->keyBy('id');
 
         $active = Purchase::query()->where('supplier_id', $supplier->id)->where('status', '!=', InvoiceStatus::Cancelled);
+        $paid = bcadd((string) SupplierPayment::query()->where('supplier_id', $supplier->id)->sum('amount'), '0', 2);
+        $refunded = bcadd((string) SupplierRefund::query()->where('supplier_id', $supplier->id)->sum('amount'), '0', 2);
 
         return view('livewire.suppliers.show', [
             'supplier' => $supplier,
             'entries' => $entries,
             'purchases' => $purchases,
             'supplierPayments' => $supplierPayments,
+            'refunds' => $refunds,
             'bought' => bcadd((string) (clone $active)->sum('total'), '0', 2),
-            'paidTotal' => bcadd((string) SupplierPayment::query()->where('supplier_id', $supplier->id)->sum('amount'), '0', 2),
+            // What we paid and kept paid: payments less what came back.
+            'paidTotal' => bcsub($paid, $refunded, 2),
             ...$this->paymentViewData($payments),
         ])->title("كشف حساب {$supplier->name}");
     }

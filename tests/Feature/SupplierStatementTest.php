@@ -87,9 +87,12 @@ class SupplierStatementTest extends TestCase
             ->map(fn (object $row): array => [$row->kind, (int) $row->id, bcadd((string) $row->balance, '0', 2)])
             ->all();
 
-        // Newest first: the second bill, the payment, the first bill.
+        // Newest first. The cancelled bill keeps its own line, and its
+        // cancellation takes it back off at the moment it happened.
         $this->assertSame([
-            ['purchase', $second->id, '90.00'],
+            ['cancellation', $cancelledLater->id, '90.00'],
+            ['purchase', $second->id, '1089.00'],
+            ['purchase', $cancelledLater->id, '1039.00'],
             ['payment', SupplierPayment::query()->sole()->id, '40.00'],
             ['purchase', $first->id, '100.00'],
         ], $rows);

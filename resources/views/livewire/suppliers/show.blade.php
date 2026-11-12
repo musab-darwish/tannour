@@ -91,6 +91,32 @@
                                     <td data-label="دفعات" class="font-medium text-success-ink"><x-money :amount="$payment->amount" /></td>
                                     <td data-label="المستحق بعدها" class="font-bold"><x-money :amount="bcadd((string) $entry->balance, '0', 2)" /></td>
                                 </tr>
+                            @elseif ($entry->kind === 'cancellation' && ($purchase = $purchases->get($entry->id)))
+                                <tr wire:key="cancellation-{{ $entry->id }}" class="transition-colors md:hover:bg-dough/60">
+                                    <td class="cell-title">
+                                        <div class="flex flex-col gap-0.5">
+                                            <span class="text-danger-ink">إلغاء <a href="{{ route('purchases.show', $purchase) }}" wire:navigate class="underline-offset-4 hover:underline">مشتريات {{ $purchase->number }}</a></span>
+                                            <span class="text-sm font-normal text-ink-muted">{{ $purchase->cancelledBy?->name }}: {{ $purchase->cancelled_reason }}</span>
+                                        </div>
+                                    </td>
+                                    <td data-label="التاريخ" class="tabular-nums">{{ $purchase->cancelled_at->translatedFormat('j F Y، H:i') }}</td>
+                                    <td data-label="مشتريات" class="font-medium text-danger-ink"><x-money :amount="'-'.$purchase->total" /></td>
+                                    <td data-label="دفعات" class="text-ink-muted">—</td>
+                                    <td data-label="المستحق بعدها" class="font-bold"><x-money :amount="bcadd((string) $entry->balance, '0', 2)" /></td>
+                                </tr>
+                            @elseif ($entry->kind === 'refund' && ($refund = $refunds->get($entry->id)))
+                                <tr wire:key="refund-{{ $entry->id }}" class="transition-colors md:hover:bg-dough/60">
+                                    <td class="cell-title">
+                                        <div class="flex flex-col gap-0.5">
+                                            <span>ردّه المورد: {{ $refund->methodLabel() }}</span>
+                                            <span class="text-sm font-normal text-ink-muted">عن إلغاء مشتريات {{ $refund->purchase->number }}</span>
+                                        </div>
+                                    </td>
+                                    <td data-label="التاريخ" class="tabular-nums">{{ $refund->received_at->translatedFormat('j F Y، H:i') }}</td>
+                                    <td data-label="مشتريات" class="text-ink-muted">—</td>
+                                    <td data-label="دفعات" class="font-medium text-danger-ink"><x-money :amount="'-'.$refund->amount" /></td>
+                                    <td data-label="المستحق بعدها" class="font-bold"><x-money :amount="bcadd((string) $entry->balance, '0', 2)" /></td>
+                                </tr>
                             @endif
                         @endforeach
                     </tbody>
@@ -98,6 +124,8 @@
             </div>
 
             <x-pagination :paginator="$entries" />
+
+            <p class="text-sm text-ink-muted">المستحق بالسالب: المورد مدين للمخبز (دفعنا أكثر مما علينا، كفاتورة أُلغيت بعد دفعها) حتى يردّه.</p>
         @endif
     </section>
 
