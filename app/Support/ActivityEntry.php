@@ -22,6 +22,7 @@ use App\Models\Price;
 use App\Models\Purchase;
 use App\Models\Sequence;
 use App\Models\Shift;
+use App\Models\StockCount;
 use App\Models\Supplier;
 use App\Models\TransferMethod;
 use App\Models\User;
@@ -171,6 +172,10 @@ class ActivityEntry
             return "وردية #{$subject->id}";
         }
 
+        if ($subject instanceof StockCount) {
+            return "الجرد #{$subject->id}";
+        }
+
         if ($subject instanceof Purchase) {
             return "مشتريات {$subject->number}";
         }
@@ -196,7 +201,7 @@ class ActivityEntry
     {
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
-            ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff, ActivityDescription::PurchaseCancelled => 'warning',
+            ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff, ActivityDescription::PurchaseCancelled, ActivityDescription::StockCountCancelled => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',

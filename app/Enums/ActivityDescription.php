@@ -51,6 +51,9 @@ enum ActivityDescription: string
     case MaterialCreated = 'material.created';
     case MaterialUpdated = 'material.updated';
     case StockWrittenOff = 'stock.written_off';
+    case StockCountStarted = 'stock_count.started';
+    case StockCountSubmitted = 'stock_count.submitted';
+    case StockCountCancelled = 'stock_count.cancelled';
 
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
@@ -99,6 +102,9 @@ enum ActivityDescription: string
             self::MaterialCreated => 'أضاف مادة مخزون',
             self::MaterialUpdated => 'عدّل مادة مخزون',
             self::StockWrittenOff => 'سجّل تالفاً من',
+            self::StockCountStarted => 'بدأ جرداً',
+            self::StockCountSubmitted => 'أرسل جرداً للاعتماد',
+            self::StockCountCancelled => 'ألغى جرداً',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -129,7 +135,8 @@ enum ActivityDescription: string
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
             self::BackupCreated, self::BackupFailed => ActivityLogName::System,
             self::FlourRejected, self::FlourWithdrawalCorrected, self::FlourDepositCancelled => ActivityLogName::Flour,
-            self::MaterialCreated, self::MaterialUpdated, self::StockWrittenOff => ActivityLogName::Stock,
+            self::MaterialCreated, self::MaterialUpdated, self::StockWrittenOff,
+            self::StockCountStarted, self::StockCountSubmitted, self::StockCountCancelled => ActivityLogName::Stock,
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
         };
     }

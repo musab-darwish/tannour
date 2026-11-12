@@ -64,6 +64,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can('viewAny', \App\Models\StockCount::class)
+            <x-layout.nav-link :href="route('stock-counts.index')" :active="request()->routeIs('stock-counts.*')">
+                الجرد
+            </x-layout.nav-link>
+        @endcan
+
         @can(\App\Enums\Permission::ManagePurchases->value)
             <x-layout.nav-link :href="route('purchases.index')" :active="request()->routeIs('purchases.*')">
                 المشتريات

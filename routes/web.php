@@ -21,11 +21,13 @@ use App\Livewire\Roles;
 use App\Livewire\Sales;
 use App\Livewire\Settings;
 use App\Livewire\Shifts;
+use App\Livewire\StockCounts;
 use App\Livewire\Suppliers;
 use App\Livewire\Users;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Material;
+use App\Models\StockCount;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -102,6 +104,15 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
         Route::livewire('/purchases/daily', Purchases\Daily::class)
             ->middleware('can:'.Permission::RecordDailyPurchases->value)
             ->name('purchases.daily');
+
+        Route::livewire('/stock-counts', StockCounts\Index::class)
+            ->can('viewAny', StockCount::class)
+            ->name('stock-counts.index');
+
+        Route::livewire('/stock-counts/{count}', StockCounts\Show::class)
+            ->can('view', 'count')
+            ->whereNumber('count')
+            ->name('stock-counts.show');
 
         Route::middleware('can:'.Permission::ManagePurchases->value)->group(function (): void {
             Route::livewire('/suppliers', Suppliers\Index::class)->name('suppliers.index');
