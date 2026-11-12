@@ -10,7 +10,5 @@
     left on screen). The currency form is a setting (₪ / شيكل / ش); the ₪ sign
     comes from the fallback fonts, which have it.
 --}}
-<span {{ $attributes->class('whitespace-nowrap') }}>
-    <span dir="ltr" class="tabular-nums">{{ \App\Support\Money::format($amount) }}</span>
-    <span>{{ \App\Support\Money::symbol() }}</span>
-</span>
+{{-- On one line, and no newline at the end of this file: either would leave a space before a following "." or ")". --}}
+<span {{ $attributes->class('whitespace-nowrap') }}><span dir="ltr" class="tabular-nums">{{ \App\Support\Money::format($amount) }}</span> <span>{{ \App\Support\Money::symbol() }}</span></span>

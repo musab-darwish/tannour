@@ -6,6 +6,7 @@ use App\Enums\DrawerDirection;
 use App\Enums\Permission;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Shift;
+use App\Models\SupplierPayment;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
@@ -99,6 +100,10 @@ class Current extends Component
         return view('livewire.shifts.current', [
             'shift' => $shift,
             'movements' => $shift?->drawerMovements()->with('recordedBy')->latest('id')->get() ?? collect(),
+            // Cash a supplier was paid out of this drawer: it lowers what the count should find.
+            'supplierPayments' => $shift !== null
+                ? SupplierPayment::query()->where('shift_id', $shift->id)->with(['supplier', 'recordedBy'])->latest('id')->get()
+                : collect(),
             // Colleagues' open shifts, for whoever may close them (a forgotten one).
             'othersOpen' => auth()->user()->can(Permission::CloseOthersShifts->value)
                 ? Shift::query()->open()->with('user')->where('user_id', '!=', auth()->id())->oldest('opened_at')->get()

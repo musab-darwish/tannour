@@ -92,6 +92,8 @@ class ActivityEntry
         'supplier' => 'المورد',
         'supplier_reference' => 'رقم فاتورة المورد',
         'lines' => 'البنود',
+        'supplier_method' => 'طريقة الدفع',
+        'purchases' => 'فواتير الشراء',
     ];
 
     public function __construct(public readonly Activity $activity) {}

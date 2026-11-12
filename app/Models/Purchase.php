@@ -88,6 +88,16 @@ class Purchase extends Model
     }
 
     /**
+     * What each supplier payment put towards it.
+     *
+     * @return HasMany<SupplierPaymentAllocation, $this>
+     */
+    public function paymentAllocations(): HasMany
+    {
+        return $this->hasMany(SupplierPaymentAllocation::class);
+    }
+
+    /**
      * The stock it brought in (and, once cancelled, took back out).
      *
      * @return MorphMany<StockMovement, $this>

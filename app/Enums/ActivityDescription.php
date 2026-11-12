@@ -55,6 +55,7 @@ enum ActivityDescription: string
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
     case PurchaseRecorded = 'purchase.recorded';
+    case SupplierPaid = 'supplier.paid';
 
     case BackupCreated = 'backup.created';
     case BackupFailed = 'backup.failed';
@@ -100,6 +101,7 @@ enum ActivityDescription: string
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
+            self::SupplierPaid => 'دفع لمورد',
             self::BackupCreated => 'أخذ نسخة احتياطية',
             self::BackupFailed => 'فشلت النسخة الاحتياطية',
             self::SignedIn => 'سجّل الدخول',
@@ -126,7 +128,7 @@ enum ActivityDescription: string
             self::BackupCreated, self::BackupFailed => ActivityLogName::System,
             self::FlourRejected, self::FlourWithdrawalCorrected, self::FlourDepositCancelled => ActivityLogName::Flour,
             self::MaterialCreated, self::MaterialUpdated, self::StockWrittenOff => ActivityLogName::Stock,
-            self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded => ActivityLogName::Purchases,
+            self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid => ActivityLogName::Purchases,
         };
     }
 }

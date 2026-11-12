@@ -72,6 +72,20 @@
                         @endforeach
                     </ul>
                 @endif
+
+                @if ($supplierPayments->isNotEmpty())
+                    <ul class="flex flex-col divide-y divide-line border-t border-line" aria-label="دُفع لموردين من الدرج">
+                        @foreach ($supplierPayments as $payment)
+                            <li wire:key="supplier-payment-{{ $payment->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                                <p>
+                                    <span class="font-bold text-danger-ink">−{{ \App\Support\Money::display($payment->amount) }}</span>
+                                    <span class="text-ink-muted">دُفع للمورد {{ $payment->supplier->name }}</span>
+                                </p>
+                                <p class="text-sm text-ink-muted">{{ $payment->recordedBy->name }}، <span class="tabular-nums">{{ $payment->paid_at->format('H:i') }}</span></p>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
             </section>
         @endunless
     @else
