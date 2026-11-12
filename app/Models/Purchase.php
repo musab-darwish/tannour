@@ -27,9 +27,10 @@ use LogicException;
  * @property string $total
  * @property string $paid
  * @property InvoiceStatus $status
+ * @property bool $is_daily a cashier's small buy, paid at once from their drawer
  */
 #[Fillable([
-    'number', 'supplier_id', 'supplier_reference', 'purchased_on', 'total', 'paid', 'status', 'recorded_by',
+    'number', 'supplier_id', 'supplier_reference', 'purchased_on', 'total', 'paid', 'status', 'is_daily', 'recorded_by',
     'request_token', 'cancelled_at', 'cancelled_by', 'cancelled_reason',
 ])]
 class Purchase extends Model
@@ -67,6 +68,7 @@ class Purchase extends Model
             'total' => 'decimal:2',
             'paid' => 'decimal:2',
             'status' => InvoiceStatus::class,
+            'is_daily' => 'boolean',
             'cancelled_at' => 'datetime',
         ];
     }

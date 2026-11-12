@@ -16,7 +16,12 @@
     <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-2xl font-bold tabular-nums">مشتريات {{ $purchase->number }}</h2>
-            <x-badge :tone="$purchase->status->tone()">{{ $purchase->status->label() }}</x-badge>
+            <span class="flex flex-wrap gap-1">
+                @if ($purchase->is_daily)
+                    <x-badge tone="warning">شراء يومي من الدرج</x-badge>
+                @endif
+                <x-badge :tone="$purchase->status->tone()">{{ $purchase->status->label() }}</x-badge>
+            </span>
         </div>
 
         <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">

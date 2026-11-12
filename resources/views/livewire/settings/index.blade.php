@@ -116,6 +116,15 @@
             ltr
         />
 
+        <x-form.input
+            name="values.max_cashier_purchase"
+            :label="$key::MaxCashierPurchase->label()"
+            inputmode="decimal"
+            autocomplete="off"
+            hint="شراء يومي أكبر منه يمر عبر من يدير المشتريات. صفر يوقف شراء الكاشير."
+            ltr
+        />
+
         <div class="grid gap-5 sm:grid-cols-2">
             <x-form.select
                 name="values.rounding_step"

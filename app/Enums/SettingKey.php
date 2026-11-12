@@ -22,6 +22,7 @@ enum SettingKey: string
     case QuickWeights = 'quick_weights';
     case RoundingStep = 'rounding_step';
     case UnusualWeightKg = 'unusual_weight_kg';
+    case MaxCashierPurchase = 'max_cashier_purchase';
     case CurrencyDisplay = 'currency_display';
 
     case MinFlourStockKg = 'min_flour_stock_kg';
@@ -56,6 +57,7 @@ enum SettingKey: string
             self::QuickWeights => '1,1.5,2,3',
             self::RoundingStep => '0.10',
             self::UnusualWeightKg => '10.000',
+            self::MaxCashierPurchase => '200.00',
             self::CurrencyDisplay => '₪',
             self::MinFlourStockKg => '100.000',
             self::MinDepositBalanceKg => '5.000',
@@ -76,6 +78,7 @@ enum SettingKey: string
             self::QuickWeights => 'أزرار الوزن السريعة (كغ)',
             self::RoundingStep => 'درجة تقريب الفاتورة',
             self::UnusualWeightKg => 'وزن يطلب تأكيداً عند البيع (كغ)',
+            self::MaxCashierPurchase => 'أقصى مبلغ لشراء الكاشير اليومي (شيكل)',
             self::CurrencyDisplay => 'شكل العملة',
             self::MinFlourStockKg => 'أقل كمية طحين (كغ)',
             self::MinDepositBalanceKg => 'أقل رصيد إيداع (كغ)',
@@ -112,6 +115,7 @@ enum SettingKey: string
             self::QuickWeights => ['required', 'string', new WeightList],
             self::RoundingStep => ['required', 'string', Rule::in(self::ROUNDING_STEPS)],
             self::UnusualWeightKg => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:999'],
+            self::MaxCashierPurchase => ['required', 'string', 'regex:/^\d{1,6}(\.\d{1,2})?$/', 'numeric', 'min:0'],
             self::CurrencyDisplay => ['required', 'string', Rule::in(self::CURRENCY_FORMS)],
             self::StaleDepositDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:365'],
             self::MinFlourStockKg, self::MinDepositBalanceKg, self::MaxBreadCountDifferenceKg => [

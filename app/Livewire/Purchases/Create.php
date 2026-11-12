@@ -3,14 +3,11 @@
 namespace App\Livewire\Purchases;
 
 use App\Enums\Permission;
-use App\Enums\SettingKey;
+use App\Livewire\Concerns\EditsPurchaseLines;
 use App\Livewire\Concerns\ShowsToasts;
-use App\Models\Material;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
-use App\Services\SettingsService;
 use App\Support\Money;
-use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -21,8 +18,7 @@ use Livewire\Component;
 
 /**
  * Entering a supplier's bill: the supplier, the date, the number on the
- * paper, and each line as written on it (material, quantity, line total).
- * Flour bought by the bag fills its kilos from the standard bag weight.
+ * paper, and each line as written on it (see EditsPurchaseLines).
  *
  * Saving goes through a review: what comes into stock, at what price per
  * unit, and a warning if the same paper seems to have been entered before.
@@ -30,16 +26,13 @@ use Livewire\Component;
 #[Title('فاتورة شراء جديدة')]
 class Create extends Component
 {
-    use ShowsToasts;
+    use EditsPurchaseLines, ShowsToasts;
 
     public string $supplierId = '';
 
     public string $purchasedOn = '';
 
     public string $supplierReference = '';
-
-    /** @var list<array{material_id: string, quantity: string, total: string, bags: string}> */
-    public array $lines = [];
 
     /** One per page load: a double click records the purchase once. */
     #[Locked]
@@ -62,42 +55,6 @@ class Create extends Component
         $this->purchasedOn = today()->toDateString();
         $this->lines = [self::emptyLine()];
         $this->requestToken = (string) Str::uuid();
-    }
-
-    public function addLine(): void
-    {
-        if (count($this->lines) < PurchaseService::MAX_LINES) {
-            $this->lines[] = self::emptyLine();
-        }
-    }
-
-    public function removeLine(int $index): void
-    {
-        if (count($this->lines) > 1 && array_key_exists($index, $this->lines)) {
-            unset($this->lines[$index]);
-            $this->lines = array_values($this->lines);
-            $this->resetValidation();
-        }
-    }
-
-    /**
-     * Flour by the bag: the kilos are the bags times the standard bag
-     * weight (from the settings). The kilos stay editable: a bag can weigh
-     * a little more or less.
-     */
-    public function updatedLines(mixed $value, string $key): void
-    {
-        $settings = app(SettingsService::class);
-
-        if (preg_match('/^(\d+)\.bags$/', $key, $match) !== 1) {
-            return;
-        }
-
-        $bags = Numbers::normalizeDigits(trim((string) $value));
-
-        if (preg_match('/^\d{1,4}$/', $bags) === 1 && (int) $bags > 0) {
-            $this->lines[(int) $match[1]]['quantity'] = Numbers::trimDecimal(bcmul($bags, $settings->get(SettingKey::StandardBagWeightKg), 3));
-        }
     }
 
     /**
@@ -147,7 +104,6 @@ class Create extends Component
 
     public function render(PurchaseService $purchases): View
     {
-        $materials = Material::query()->active()->orderByRaw('code IS NULL')->orderBy('name')->get();
         $preview = null;
         $samePaper = null;
 
@@ -163,39 +119,10 @@ class Create extends Component
 
         return view('livewire.purchases.create', [
             'suppliers' => Supplier::query()->active()->orderBy('name')->get(),
-            'materials' => $materials->keyBy('id'),
-            'runningTotal' => $this->runningTotal(),
             'preview' => $preview,
             'samePaper' => $samePaper,
-            'bagWeight' => app(SettingsService::class)->get(SettingKey::StandardBagWeightKg),
+            ...$this->linesViewData(),
         ]);
-    }
-
-    /**
-     * The total so far, of the line totals that are amounts; shown while
-     * typing, before anything is checked.
-     */
-    private function runningTotal(): string
-    {
-        return array_reduce($this->cleanLines(), function (string $sum, array $line): string {
-            $total = Numbers::normalizeDigits(trim($line['total']));
-
-            return preg_match('/^\d{1,9}(\.\d{1,2})?$/', $total) === 1 ? bcadd($sum, $total, 2) : $sum;
-        }, '0.00');
-    }
-
-    /**
-     * The lines as plain strings, whatever the browser sent.
-     *
-     * @return list<array{material_id: string, quantity: string, total: string}>
-     */
-    private function cleanLines(): array
-    {
-        return array_values(array_map(fn (mixed $line): array => [
-            'material_id' => is_array($line) ? (string) ($line['material_id'] ?? '') : '',
-            'quantity' => is_array($line) ? (string) ($line['quantity'] ?? '') : '',
-            'total' => is_array($line) ? (string) ($line['total'] ?? '') : '',
-        ], array_slice($this->lines, 0, PurchaseService::MAX_LINES + 1)));
     }
 
     private function supplier(): Supplier
@@ -224,13 +151,5 @@ class Create extends Component
                 ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? $field => $messages])
                 ->all());
         }
-    }
-
-    /**
-     * @return array{material_id: string, quantity: string, total: string, bags: string}
-     */
-    private static function emptyLine(): array
-    {
-        return ['material_id' => '', 'quantity' => '', 'total' => '', 'bags' => ''];
     }
 }

@@ -4,7 +4,7 @@
         <x-button-link :href="route('purchases.create')" class="max-sm:w-full">فاتورة شراء جديدة</x-button-link>
     </div>
 
-    <section class="grid grid-cols-2 gap-3 rounded-lg border border-line bg-surface p-4 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end" aria-label="بحث وتصفية">
+    <section class="grid grid-cols-2 gap-3 rounded-lg border border-line bg-surface p-4 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:items-end" aria-label="بحث وتصفية">
         <div class="relative col-span-2 md:col-span-1">
             <label for="search" class="mb-2 block text-sm font-medium">بحث</label>
             <input
@@ -31,6 +31,11 @@
                 <option value="{{ $option->value }}">{{ $option->label() }}</option>
             @endforeach
         </x-form.select>
+
+        <x-form.select name="kind" label="النوع" wire:model.live="kind">
+            <option value="">الكل</option>
+            <option value="daily">شراء يومي من الدرج</option>
+        </x-form.select>
     </section>
 
     <p class="text-ink-muted" aria-live="polite">
@@ -40,7 +45,7 @@
         <span class="text-sm">(دون الملغاة)</span>
     </p>
 
-    <div class="transition-opacity duration-150" wire:loading.class="opacity-50" wire:target="search, supplier, status, nextPage, previousPage, gotoPage">
+    <div class="transition-opacity duration-150" wire:loading.class="opacity-50" wire:target="search, supplier, status, kind, nextPage, previousPage, gotoPage">
         @if ($purchases->isEmpty())
             <div class="rounded-lg border border-dashed border-line bg-surface px-4 py-12 text-center">
                 <p class="text-lg font-bold">{{ $filtering ? 'لا نتائج' : 'لا توجد مشتريات بعد' }}</p>
@@ -64,6 +69,9 @@
                             <td class="cell-title">
                                 <div class="flex flex-wrap items-baseline gap-x-2">
                                     <span class="tabular-nums">مشتريات {{ $purchase->number }}</span>
+                                    @if ($purchase->is_daily)
+                                        <x-badge tone="warning">شراء يومي: {{ $purchase->recordedBy->name }}</x-badge>
+                                    @endif
                                     <span class="font-normal">{{ $purchase->supplier->name }}</span>
                                     @if ($purchase->supplier_reference)
                                         <span dir="ltr" class="text-sm font-normal text-ink-muted">{{ $purchase->supplier_reference }}</span>

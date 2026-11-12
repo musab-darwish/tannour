@@ -32,9 +32,15 @@
         {{-- Cash handed over or added during the shift, so the closing count still balances. --}}
         @unless ($shift->isLeftOver())
             <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="drawer-title">
-                <div>
-                    <h2 id="drawer-title" class="text-lg font-bold">حركات الدرج</h2>
-                    <p class="mt-1 text-sm text-ink-muted">نقد يُسلَّم لصاحب المخبز أثناء الوردية، أو فكّة تُضاف. الخطأ يُصحَّح بحركة معاكسة.</p>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 id="drawer-title" class="text-lg font-bold">حركات الدرج</h2>
+                        <p class="mt-1 text-sm text-ink-muted">نقد يُسلَّم لصاحب المخبز أثناء الوردية، أو فكّة تُضاف. الخطأ يُصحَّح بحركة معاكسة.</p>
+                    </div>
+                    @can(\App\Enums\Permission::RecordDailyPurchases->value)
+                        {{-- A small buy paid out of this drawer, recorded as a purchase. --}}
+                        <x-button-link :href="route('purchases.daily')" variant="secondary" size="sm" class="max-sm:w-full">شراء يومي</x-button-link>
+                    @endcan
                 </div>
 
                 <form wire:submit="moveCash" class="flex flex-col gap-4" novalidate>

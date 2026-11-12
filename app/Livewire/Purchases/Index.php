@@ -36,6 +36,10 @@ class Index extends Component
     #[Url(as: 'status', except: '')]
     public string $status = '';
 
+    /** "daily": only the cashiers' daily purchases, to look them over. */
+    #[Url(as: 'kind', except: '')]
+    public string $kind = '';
+
     /**
      * Runs on every request, so a permission removed while the page is
      * open takes effect at once.
@@ -59,6 +63,7 @@ class Index extends Component
         $query = Purchase::query()
             ->when(ctype_digit($this->supplier), fn ($query) => $query->where('supplier_id', (int) $this->supplier))
             ->when($status !== null, fn ($query) => $query->where('status', $status))
+            ->when($this->kind === 'daily', fn ($query) => $query->where('is_daily', true))
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($digits, $search): void {
                 if (ctype_digit($digits) && strlen($digits) <= 9) {
                     $query->where('number', (int) $digits);
@@ -68,14 +73,14 @@ class Index extends Component
             }));
 
         return view('livewire.purchases.index', [
-            'purchases' => (clone $query)->with('supplier')->latest('purchased_on')->latest('id')->paginate(self::PER_PAGE),
+            'purchases' => (clone $query)->with(['supplier', 'recordedBy'])->latest('purchased_on')->latest('id')->paginate(self::PER_PAGE),
             'totals' => (clone $query)->where('status', '!=', InvoiceStatus::Cancelled)
                 ->selectRaw('COUNT(*) AS count, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(total - paid), 0) AS due')
                 ->toBase()
                 ->first(),
             'suppliers' => Supplier::query()->orderByDesc('is_active')->orderBy('name')->get(),
             'statuses' => InvoiceStatus::cases(),
-            'filtering' => $search !== '' || $this->supplier !== '' || $this->status !== '',
+            'filtering' => $search !== '' || $this->supplier !== '' || $this->status !== '' || $this->kind !== '',
         ]);
     }
 }

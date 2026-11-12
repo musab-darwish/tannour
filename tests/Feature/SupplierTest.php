@@ -76,7 +76,7 @@ class SupplierTest extends TestCase
 
         $this->suppliers->setActive($this->accountant, $supplier, false);
         $this->assertFalse($supplier->fresh()->is_active);
-        $this->assertSame(0, Supplier::query()->active()->count());
+        $this->assertFalse(Supplier::query()->active()->whereKey($supplier->id)->exists());
 
         $this->suppliers->setActive($this->accountant, $supplier, true);
         $this->assertTrue($supplier->fresh()->is_active);
@@ -110,7 +110,7 @@ class SupplierTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee(['مطحنة القدس', '0599123456', 'نشط']);
 
-        $supplier = Supplier::query()->sole();
+        $supplier = Supplier::query()->where('name', 'مطحنة القدس')->sole();
 
         $page->call('startEditing', $supplier->id)
             ->set('editingPhone', '')

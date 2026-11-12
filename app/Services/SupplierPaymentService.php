@@ -87,59 +87,96 @@ class SupplierPaymentService
         }
 
         try {
-            return DB::transaction(function () use ($by, $supplier, $amount, $method, $requestToken, $purchase, $shift, $reference, $note): SupplierPayment {
-                $owed = $this->lockedOwed($supplier, $purchase);
-                $due = $owed->reduce(fn (string $sum, Purchase $owing): string => bcadd($sum, $owing->due(), 2), '0.00');
-
-                if (bccomp($amount, $due, 2) > 0) {
-                    throw ValidationException::withMessages([
-                        'amount' => bccomp($due, '0', 2) === 0
-                            ? ($purchase !== null ? "مشتريات {$purchase->number} لا مستحق عليها." : "لا مستحق لـ {$supplier->name}.")
-                            : 'المستحق '.Money::display($due).' فقط: لا يُدفع للمورد أكثر مما له.',
-                    ]);
-                }
-
-                $drawer = $method === SupplierPaymentMethod::DrawerCash ? $this->drawerShift($shift, $amount) : null;
-
-                $payment = SupplierPayment::create([
-                    'supplier_id' => $supplier->id,
-                    'amount' => $amount,
-                    'method' => $method,
-                    'shift_id' => $drawer?->id,
-                    'reference' => $reference,
-                    'note' => $note,
-                    'paid_at' => now(),
-                    'recorded_by' => $by->id,
-                    'request_token' => $requestToken,
-                ]);
-
-                $settled = [];
-
-                foreach (self::allocate($owed, $amount) as ['purchase' => $owing, 'amount' => $share]) {
-                    SupplierPaymentAllocation::create(['supplier_payment_id' => $payment->id, 'purchase_id' => $owing->id, 'amount' => $share]);
-
-                    $paid = bcadd($owing->paid, $share, 2);
-                    $owing->update(['paid' => $paid, 'status' => InvoiceStatus::fromAmounts($paid, $owing->total)]);
-
-                    $settled[] = "مشتريات {$owing->number}";
-                }
-
-                ActivityLog::record(ActivityDescription::SupplierPaid, $supplier, [
-                    'attributes' => [
-                        'amount' => $amount,
-                        'supplier_method' => $payment->methodLabel(),
-                        'purchases' => implode('، ', $settled),
-                        'note' => $note,
-                    ],
-                ], causer: $by);
-
-                return $payment;
-            });
+            return $this->settle($by, $supplier, $amount, $method, $requestToken, $purchase, $shift, $reference, $note);
         } catch (UniqueConstraintViolationException $exception) {
             $done = SupplierPayment::query()->where('request_token', $requestToken)->first();
 
             return $done !== null && $done->recorded_by === $by->id ? $done : throw $exception;
         }
+    }
+
+    /**
+     * A cashier's daily purchase, paid at once and in full out of their own
+     * drawer. Only for a daily purchase that cashier just recorded, from
+     * their own open shift; PurchaseService::recordDaily() calls it inside
+     * the same transaction, so a drawer that cannot pay leaves no purchase.
+     */
+    public function payDailyPurchase(User $cashier, Purchase $purchase, Shift $shift): SupplierPayment
+    {
+        Gate::forUser($cashier)->authorize(Permission::RecordDailyPurchases->value);
+
+        if (! $purchase->is_daily || $purchase->recorded_by !== $cashier->id || $shift->user_id !== $cashier->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        $purchase->loadMissing('supplier');
+
+        return $this->settle($cashier, $purchase->supplier, $purchase->total, SupplierPaymentMethod::DrawerCash, null, $purchase, $shift);
+    }
+
+    /**
+     * The payment itself, on locked rows: never more than what is owed, nor
+     * than the drawer holds; split over the bills; logged.
+     */
+    private function settle(
+        User $by,
+        Supplier $supplier,
+        string $amount,
+        SupplierPaymentMethod $method,
+        ?string $requestToken,
+        ?Purchase $purchase,
+        ?Shift $shift,
+        ?string $reference = null,
+        ?string $note = null,
+    ): SupplierPayment {
+        return DB::transaction(function () use ($by, $supplier, $amount, $method, $requestToken, $purchase, $shift, $reference, $note): SupplierPayment {
+            $owed = $this->lockedOwed($supplier, $purchase);
+            $due = $owed->reduce(fn (string $sum, Purchase $owing): string => bcadd($sum, $owing->due(), 2), '0.00');
+
+            if (bccomp($amount, $due, 2) > 0) {
+                throw ValidationException::withMessages([
+                    'amount' => bccomp($due, '0', 2) === 0
+                        ? ($purchase !== null ? "مشتريات {$purchase->number} لا مستحق عليها." : "لا مستحق لـ {$supplier->name}.")
+                        : 'المستحق '.Money::display($due).' فقط: لا يُدفع للمورد أكثر مما له.',
+                ]);
+            }
+
+            $drawer = $method === SupplierPaymentMethod::DrawerCash ? $this->drawerShift($shift, $amount) : null;
+
+            $payment = SupplierPayment::create([
+                'supplier_id' => $supplier->id,
+                'amount' => $amount,
+                'method' => $method,
+                'shift_id' => $drawer?->id,
+                'reference' => $reference,
+                'note' => $note,
+                'paid_at' => now(),
+                'recorded_by' => $by->id,
+                'request_token' => $requestToken,
+            ]);
+
+            $settled = [];
+
+            foreach (self::allocate($owed, $amount) as ['purchase' => $owing, 'amount' => $share]) {
+                SupplierPaymentAllocation::create(['supplier_payment_id' => $payment->id, 'purchase_id' => $owing->id, 'amount' => $share]);
+
+                $paid = bcadd($owing->paid, $share, 2);
+                $owing->update(['paid' => $paid, 'status' => InvoiceStatus::fromAmounts($paid, $owing->total)]);
+
+                $settled[] = "مشتريات {$owing->number}";
+            }
+
+            ActivityLog::record(ActivityDescription::SupplierPaid, $supplier, [
+                'attributes' => [
+                    'amount' => $amount,
+                    'supplier_method' => $payment->methodLabel(),
+                    'purchases' => implode('، ', $settled),
+                    'note' => $note,
+                ],
+            ], causer: $by);
+
+            return $payment;
+        });
     }
 
     /**

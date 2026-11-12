@@ -6,14 +6,17 @@ use App\Enums\ActivityDescription;
 use App\Enums\InvoiceStatus;
 use App\Enums\Permission;
 use App\Enums\SequenceName;
+use App\Enums\SettingKey;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
 use App\Models\Material;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
+use App\Models\Shift;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\Money;
 use App\Support\Numbers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -40,6 +43,9 @@ class PurchaseService
     public function __construct(
         private readonly SequenceService $sequences,
         private readonly StockService $stock,
+        private readonly SupplierPaymentService $payments,
+        private readonly ShiftService $shifts,
+        private readonly SettingsService $settings,
     ) {}
 
     /**
@@ -75,51 +81,145 @@ class PurchaseService
             return $this->samePurchase($done, $by);
         }
 
-        ['date' => $date, 'reference' => $reference, 'lines' => $lines, 'total' => $total] = $this->prepare($supplier, $purchasedOn, $lines, $supplierReference);
+        $prepared = $this->prepare($supplier, $purchasedOn, $lines, $supplierReference);
 
         try {
-            return DB::transaction(function () use ($by, $supplier, $date, $reference, $lines, $total, $requestToken): Purchase {
-                $purchase = $this->sequences->issue(SequenceName::Purchases, fn (int $number): Purchase => Purchase::create([
-                    'number' => $number,
-                    'supplier_id' => $supplier->id,
-                    'supplier_reference' => $reference,
-                    'purchased_on' => $date,
-                    'total' => $total,
-                    'paid' => '0.00',
-                    'status' => InvoiceStatus::fromAmounts('0.00', $total),
-                    'recorded_by' => $by->id,
-                    'request_token' => $requestToken,
-                ]));
-
-                // In material order: two purchases at once lock the materials the same way round.
-                foreach (collect($lines)->sortBy(fn (array $line): int => $line['material']->id) as $line) {
-                    $purchase->items()->create([
-                        'material_id' => $line['material']->id,
-                        'quantity' => $line['quantity'],
-                        'total' => $line['total'],
-                        'unit_price' => $line['unit_price'],
-                    ]);
-
-                    $this->stock->record($line['material'], StockDirection::In, $line['quantity'], StockMovementType::Purchase, $by, $purchase);
-                }
-
-                ActivityLog::record(ActivityDescription::PurchaseRecorded, $purchase, [
-                    'attributes' => [
-                        'supplier' => $supplier->name,
-                        'supplier_reference' => $reference,
-                        'lines' => (string) count($lines),
-                        'total' => $total,
-                    ],
-                ], causer: $by);
-
-                return $purchase;
-            });
+            return DB::transaction(fn (): Purchase => $this->store($by, $supplier, $prepared, $requestToken, daily: false));
         } catch (UniqueConstraintViolationException $exception) {
             // The same request at the same moment: the first one recorded it.
             $done = Purchase::query()->where('request_token', $requestToken)->first();
 
             return $done !== null ? $this->samePurchase($done, $by) : throw $exception;
         }
+    }
+
+    /**
+     * A cashier's daily purchase: a small buy, dated today, paid at once and
+     * in full out of their own drawer. One operation: the purchase, its
+     * stock and the payment; a drawer that cannot pay leaves nothing.
+     *
+     * Never more than the "أقصى مبلغ لشراء الكاشير" setting: a bigger buy
+     * goes through whoever manages purchases.
+     *
+     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     */
+    public function recordDaily(User $cashier, Supplier $supplier, array $lines, string $requestToken, ?string $supplierReference = null): Purchase
+    {
+        Gate::forUser($cashier)->authorize(Permission::RecordDailyPurchases->value);
+
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        $done = Purchase::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $this->samePurchase($done, $cashier);
+        }
+
+        $prepared = $this->prepareDaily($cashier, $supplier, $lines, $supplierReference);
+
+        try {
+            return DB::transaction(function () use ($cashier, $supplier, $prepared, $requestToken): Purchase {
+                $purchase = $this->store($cashier, $supplier, $prepared, $requestToken, daily: true);
+
+                $this->payments->payDailyPurchase($cashier, $purchase, $prepared['shift']);
+
+                return $purchase->refresh();
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $done = Purchase::query()->where('request_token', $requestToken)->first();
+
+            return $done !== null ? $this->samePurchase($done, $cashier) : throw $exception;
+        }
+    }
+
+    /**
+     * Check a daily purchase without recording it: the lines as for any
+     * purchase (dated today), its total within the cashier's limit and above
+     * zero, and the cashier's own drawer, open today, holding enough.
+     *
+     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @return array{date: Carbon, reference: ?string, lines: list<array{material: Material, quantity: string, total: string, unit_price: string}>, total: string, shift: Shift}
+     */
+    public function prepareDaily(User $cashier, Supplier $supplier, array $lines, ?string $supplierReference = null): array
+    {
+        $shift = $this->shifts->openShiftOf($cashier);
+
+        if ($shift === null) {
+            throw ValidationException::withMessages(['shift' => 'افتح ورديتك أولاً: الشراء اليومي يُدفع من درجك.']);
+        }
+
+        if ($shift->isLeftOver()) {
+            throw ValidationException::withMessages(['shift' => 'ورديتك مفتوحة منذ يوم سابق. أغلقها بعدّ النقد أولاً.']);
+        }
+
+        $prepared = $this->prepare($supplier, today()->toDateString(), $lines, $supplierReference);
+        $limit = $this->settings->get(SettingKey::MaxCashierPurchase);
+
+        if (bccomp($prepared['total'], '0', 2) <= 0) {
+            throw ValidationException::withMessages(['lines' => 'إجمالي الشراء أكبر من صفر.']);
+        }
+
+        if (bccomp($prepared['total'], $limit, 2) > 0) {
+            throw ValidationException::withMessages([
+                'lines' => 'أقصى شراء يومي '.Money::display($limit).'. الشراء الأكبر يسجّله من يدير المشتريات.',
+            ]);
+        }
+
+        $inDrawer = $this->shifts->expectedCash($shift);
+
+        if (bccomp($prepared['total'], $inDrawer, 2) > 0) {
+            throw ValidationException::withMessages(['lines' => 'في درجك '.Money::display($inDrawer).' فقط.']);
+        }
+
+        return [...$prepared, 'shift' => $shift];
+    }
+
+    /**
+     * Write a checked purchase: its number, its lines, its stock, the log.
+     *
+     * @param  array{date: Carbon, reference: ?string, lines: list<array{material: Material, quantity: string, total: string, unit_price: string}>, total: string}  $prepared
+     */
+    private function store(User $by, Supplier $supplier, array $prepared, string $requestToken, bool $daily): Purchase
+    {
+        ['date' => $date, 'reference' => $reference, 'lines' => $lines, 'total' => $total] = $prepared;
+
+        $purchase = $this->sequences->issue(SequenceName::Purchases, fn (int $number): Purchase => Purchase::create([
+            'number' => $number,
+            'supplier_id' => $supplier->id,
+            'supplier_reference' => $reference,
+            'purchased_on' => $date,
+            'total' => $total,
+            'paid' => '0.00',
+            'status' => InvoiceStatus::fromAmounts('0.00', $total),
+            'is_daily' => $daily,
+            'recorded_by' => $by->id,
+            'request_token' => $requestToken,
+        ]));
+
+        // In material order: two purchases at once lock the materials the same way round.
+        foreach (collect($lines)->sortBy(fn (array $line): int => $line['material']->id) as $line) {
+            $purchase->items()->create([
+                'material_id' => $line['material']->id,
+                'quantity' => $line['quantity'],
+                'total' => $line['total'],
+                'unit_price' => $line['unit_price'],
+            ]);
+
+            $this->stock->record($line['material'], StockDirection::In, $line['quantity'], StockMovementType::Purchase, $by, $purchase);
+        }
+
+        ActivityLog::record(ActivityDescription::PurchaseRecorded, $purchase, [
+            'attributes' => [
+                'supplier' => $supplier->name,
+                'supplier_reference' => $reference,
+                'lines' => (string) count($lines),
+                'total' => $total,
+            ],
+        ], causer: $by);
+
+        return $purchase;
     }
 
     /**

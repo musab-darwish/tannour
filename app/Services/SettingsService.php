@@ -140,6 +140,10 @@ class SettingsService
             return bcadd($value, '0', 3);
         }
 
+        if ($key === SettingKey::MaxCashierPurchase) {
+            return bcadd($value, '0', 2);
+        }
+
         if ($key === SettingKey::StaleDepositDays) {
             return (string) (int) $value;   // "030" is 30
         }
