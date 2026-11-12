@@ -64,6 +64,11 @@ class Show extends Component
 
     public string $correctionReason = '';
 
+    /** The cancel form is open (an unpaid deposit only). */
+    public bool $cancelling = false;
+
+    public string $cancelReason = '';
+
     public function mount(FlourDeposit $deposit, ShiftService $shifts): void
     {
         $this->depositId = $deposit->id;
@@ -246,9 +251,27 @@ class Show extends Component
         $this->toast('أُعيد '.Numbers::trimDecimal($reversal->bread_kg).' كغ إلى الرصيد. الرصيد الآن '.Numbers::trimDecimal($this->deposit()->bread_kg_remaining).' كغ.');
     }
 
+    /**
+     * Cancel a deposit nobody paid for. A paid one is cancelled with its
+     * invoice, on the invoice's page, where the fee is given back.
+     */
+    public function cancelDeposit(FlourService $flour): void
+    {
+        $this->resetValidation('cancelReason');
+
+        try {
+            $deposit = $flour->cancel($this->deposit(), auth()->user(), $this->cancelReason);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['cancelReason' => $exception->validator->errors()->first()]);
+        }
+
+        $this->reset('cancelling', 'cancelReason');
+        $this->toast("أُلغي الإيصال {$deposit->receipt_number}. يُعاد الطحين للزبون.", ToastType::Warning);
+    }
+
     public function render(FlourService $flour, ShiftService $shifts): View
     {
-        $deposit = $this->deposit()->load(['customer', 'receivedBy', 'inspectedBy', 'invoice', 'withdrawals' => fn ($query) => $query->with(['user', 'reversal.user'])->latest('id')]);
+        $deposit = $this->deposit()->load(['customer', 'receivedBy', 'inspectedBy', 'cancelledBy', 'invoice', 'withdrawals' => fn ($query) => $query->with(['user', 'reversal.user'])->latest('id')]);
         $user = auth()->user();
         $quote = null;
         $quoteError = null;
@@ -268,6 +291,9 @@ class Show extends Component
             'canInspect' => $deposit->status === FlourDepositStatus::Pending && $user->can(Permission::InspectFlour->value),
             'canPay' => $deposit->status === FlourDepositStatus::Accepted && $user->can(Permission::ManageFlourDeposits->value),
             'canWithdraw' => $deposit->isActive() && $user->can(Permission::ManageFlourDeposits->value),
+            'canCancel' => $deposit->isUnpaid() && $user->can(Permission::ManageFlourDeposits->value),
+            // Checked here, not only in the policy: the owner passes every check.
+            'canCancelPaid' => $deposit->isUntouched() && ! $deposit->invoice->isCancelled() && Gate::allows('cancel', $deposit->invoice),
             'canCorrect' => in_array($deposit->status, [FlourDepositStatus::Active, FlourDepositStatus::Closed], true)
                 && $user->can(Permission::CorrectFlourWithdrawals->value),
             'remainingAfter' => $this->reviewingWithdrawal && $deposit->isActive() && preg_match('/^\d{1,4}(\.\d{1,3})?$/', $this->breadKg) === 1

@@ -5,6 +5,23 @@
     x-data
     x-on:print-document.window="$refs.printer.src = $event.detail.url + '?at=' + Date.now()"
 >
+    @if ($deposit->status === \App\Enums\FlourDepositStatus::Cancelled)
+        <div role="note" class="animate-fade-in rounded-md bg-danger-soft px-4 py-3 text-danger-ink">
+            <p class="font-bold">ملغى</p>
+            <p class="mt-1">
+                ألغاه {{ $deposit->cancelledBy?->name }} في {{ $deposit->cancelled_at->translatedFormat('j F Y، H:i') }}.
+                السبب: {{ $deposit->cancelled_reason }}
+            </p>
+            <p class="mt-1">
+                @if ($deposit->invoice)
+                    أُلغيت فاتورة الأجرة {{ $deposit->invoice->number }} ورُدّت، وأُعيد الطحين للزبون.
+                @else
+                    لم تُدفع أجرة، ويُعاد الطحين للزبون.
+                @endif
+            </p>
+        </div>
+    @endif
+
     <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-2xl font-bold tabular-nums">إيصال {{ $deposit->receipt_number }}</h2>
@@ -43,7 +60,7 @@
         @endif
 
         {{-- Paid: the bread owed. --}}
-        @if ($deposit->bread_kg_entitled !== null)
+        @if ($deposit->bread_kg_entitled !== null && $deposit->status !== \App\Enums\FlourDepositStatus::Cancelled)
             <div class="grid grid-cols-2 gap-3 border-t border-line pt-4">
                 <div>
                     <p class="text-sm text-ink-muted">رصيد الخبز المتبقي</p>
@@ -267,8 +284,34 @@
         </section>
     @endif
 
-    <div class="flex">
-        <x-button-link :href="route('flour.index')" variant="secondary" class="max-sm:w-full">رجوع إلى خدمة الطحين</x-button-link>
+    {{-- Cancelling: unpaid here; paid with its invoice, where the fee is given back. --}}
+    @if ($canCancel && $cancelling)
+        <form wire:submit="cancelDeposit" class="flex animate-fade-in flex-col gap-4 rounded-lg border border-danger/40 bg-surface p-4 sm:p-5" novalidate>
+            <div>
+                <h2 class="text-lg font-bold text-danger-ink">إلغاء الإيصال {{ $deposit->receipt_number }}</h2>
+                <p class="mt-1 text-ink-muted">لم تُدفع أجرته ولم يدخل طحينه المخزن: يُعاد الطحين للزبون. يبقى الإيصال برقمه بحالة «ملغى»، ويُسجَّل اسمك والسبب.</p>
+            </div>
+            <x-form.input name="cancelReason" label="سبب الإلغاء" autocomplete="off" placeholder="مثلاً: رحل الزبون ولم يدفع" autofocus />
+            <div class="flex gap-2 *:flex-1">
+                <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="cancelDeposit">إلغاء الإيصال</x-button>
+                <x-button variant="secondary" wire:click="$set('cancelling', false)">تراجع</x-button>
+            </div>
+        </form>
+    @endif
+
+    @if ($canCancelPaid)
+        <p class="rounded-md border border-line bg-surface px-4 py-3 text-ink-muted">
+            لم يُسحب من هذا الإيصال شيء. لإلغائه ألغِ فاتورة أجرته
+            <a href="{{ route('invoices.show', $deposit->invoice) }}" wire:navigate class="font-medium text-crust underline-offset-4 hover:underline">{{ $deposit->invoice->number }}</a>:
+            تُرد الأجرة، ويُعاد الطحين للزبون.
+        </p>
+    @endif
+
+    <div class="flex flex-wrap gap-2 max-sm:*:w-full">
+        <x-button-link :href="route('flour.index')" variant="secondary">رجوع إلى خدمة الطحين</x-button-link>
+        @if ($canCancel && ! $cancelling)
+            <x-button variant="outline-danger" wire:click="$set('cancelling', true)" class="sm:ms-auto">إلغاء الإيصال</x-button>
+        @endif
     </div>
 
     {{-- Prints out of sight: the page inside prints itself once loaded. --}}

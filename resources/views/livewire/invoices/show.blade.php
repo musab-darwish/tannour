@@ -142,6 +142,12 @@
     </section>
 
     {{-- Cancelling: for whoever may, folded away until asked for. --}}
+    @if ($depositBlocksCancel)
+        <p role="note" class="rounded-md border border-line bg-surface px-4 py-3 text-ink-muted">
+            هذه أجرة إيصال الطحين {{ $deposit->receipt_number }}، وسُحب منه خبز، فلا تُلغى: الخبز المسحوب سُلّم ولا يعود.
+        </p>
+    @endif
+
     @if ($canCancel && ! $cancelling)
         <div class="flex justify-end">
             <x-button variant="outline-danger" wire:click="startCancelling" class="max-sm:w-full">إلغاء الفاتورة</x-button>
@@ -152,7 +158,12 @@
         <form wire:submit="review" class="flex animate-fade-in flex-col gap-5 rounded-lg border border-danger/40 bg-surface p-4 sm:p-5" novalidate>
             <div>
                 <h2 class="text-lg font-bold text-danger-ink">إلغاء الفاتورة {{ $invoice->number }}</h2>
-                <p class="mt-1 text-ink-muted">تبقى في السجل برقمها بحالة «ملغاة»، ويُسجَّل اسمك والسبب.</p>
+                <p class="mt-1 text-ink-muted">
+                    تبقى في السجل برقمها بحالة «ملغاة»، ويُسجَّل اسمك والسبب.
+                    @if ($deposit)
+                        وهي أجرة إيصال الطحين {{ $deposit->receipt_number }}: يُلغى معها ويُعاد الطحين للزبون.
+                    @endif
+                </p>
             </div>
 
             @if ($reviewing)
@@ -171,6 +182,13 @@
                             ولا مبلغ يُرد.
                         @endif
                     </p>
+                    @if ($deposit)
+                        <p class="leading-relaxed">
+                            ويُلغى معها إيصال الطحين {{ $deposit->receipt_number }}، ويخرج من المخزن
+                            <span class="font-bold"><span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($deposit->flour_kg) }}</span> كغ طحين</span>
+                            يُعاد إلى {{ $deposit->customer?->name ?? $invoice->customer?->name }}.
+                        </p>
+                    @endif
                     <p class="text-sm font-medium">لا يمكن التراجع عن الإلغاء.</p>
 
                     <div class="flex gap-2 *:flex-1">

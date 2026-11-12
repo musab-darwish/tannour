@@ -3,15 +3,21 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\FlourDepositStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\Permission;
+use App\Enums\StockDirection;
+use App\Enums\StockMovementType;
+use App\Models\FlourDeposit;
 use App\Models\Invoice;
+use App\Models\Material;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\Numbers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -24,10 +30,18 @@ use Illuminate\Validation\ValidationException;
  * linked to it (cash out of an open shift's drawer, or a transfer). The
  * refund comes first and the cancellation second: the database lets
  * nothing change on a cancelled invoice, its paid amount included.
+ *
+ * Cancelling undoes what the invoice did. A flour-service invoice opened a
+ * customer's deposit: it is cancelled only while no bread was taken from
+ * it, and then the deposit is cancelled too and the flour goes back to the
+ * customer, out of the store.
  */
 class CancellationService
 {
-    public function __construct(private readonly PaymentService $payments) {}
+    public function __construct(
+        private readonly PaymentService $payments,
+        private readonly StockService $stock,
+    ) {}
 
     public function cancel(
         Invoice $invoice,
@@ -47,10 +61,16 @@ class CancellationService
         }
 
         return DB::transaction(function () use ($invoice, $canceller, $reason, $refundMethod, $refundShift, $transferMethod, $reference): Invoice {
+            // The deposit before the invoice, the order paying locks them in.
+            $deposit = FlourDeposit::query()->where('invoice_id', $invoice->id)->lockForUpdate()->first();
             $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
 
             if ($invoice->isCancelled()) {
                 throw ValidationException::withMessages(['reason' => "الفاتورة {$invoice->number} ملغاة من قبل."]);
+            }
+
+            if ($deposit !== null) {
+                $this->ensureDepositCanBeCancelled($deposit);
             }
 
             // A transfer nobody has confirmed yet: settle it first, or the
@@ -77,6 +97,10 @@ class CancellationService
                 'cancelled_reason' => $reason,
             ]);
 
+            if ($deposit !== null) {
+                $this->returnFlour($deposit, $canceller, $reason);
+            }
+
             ActivityLog::record(ActivityDescription::InvoiceCancelled, $invoice, [
                 'attributes' => [
                     'number' => (string) $invoice->number,
@@ -91,5 +115,43 @@ class CancellationService
 
             return $invoice;
         });
+    }
+
+    /**
+     * Only a deposit nobody took bread from, and whose flour the store still
+     * holds to hand back.
+     */
+    private function ensureDepositCanBeCancelled(FlourDeposit $deposit): void
+    {
+        if (! $deposit->isUntouched()) {
+            throw ValidationException::withMessages([
+                'reason' => in_array($deposit->status, [FlourDepositStatus::Active, FlourDepositStatus::Closed], true)
+                    ? "سُحب خبز من إيصال الطحين {$deposit->receipt_number}، فلا تُلغى فاتورته."
+                    : "إيصال الطحين {$deposit->receipt_number} {$deposit->status->label()}.",
+            ]);
+        }
+
+        $inStore = $this->stock->balance(Material::flour());
+
+        if (bccomp($inStore, $deposit->flour_kg, 3) < 0) {
+            throw ValidationException::withMessages([
+                'reason' => 'في المخزن '.Numbers::trimDecimal($inStore).' كغ طحين فقط، ولا يكفي لإرجاع '.Numbers::trimDecimal($deposit->flour_kg).' كغ للزبون.',
+            ]);
+        }
+    }
+
+    /** The deposit is cancelled, and its flour leaves the store back to the customer. */
+    private function returnFlour(FlourDeposit $deposit, User $canceller, string $reason): void
+    {
+        $this->stock->record(Material::flour(), StockDirection::Out, $deposit->flour_kg, StockMovementType::FlourDepositReturn, $canceller, $deposit);
+
+        $deposit->update([
+            'status' => FlourDepositStatus::Cancelled,
+            'cancelled_at' => now(),
+            'cancelled_by' => $canceller->id,
+            'cancelled_reason' => $reason,
+        ]);
+
+        FlourService::logCancelled($deposit, $canceller, $reason);
     }
 }

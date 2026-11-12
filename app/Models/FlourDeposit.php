@@ -116,6 +116,14 @@ class FlourDeposit extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /**
      * @return HasMany<FlourWithdrawal, $this>
      */
     public function withdrawals(): HasMany
@@ -127,6 +135,21 @@ class FlourDeposit extends Model
     public function isActive(): bool
     {
         return $this->status === FlourDepositStatus::Active;
+    }
+
+    /** Waiting for inspection or for its fee: no money taken, no flour in the store. */
+    public function isUnpaid(): bool
+    {
+        return in_array($this->status, [FlourDepositStatus::Pending, FlourDepositStatus::Accepted], true);
+    }
+
+    /**
+     * Paid, and every kilo of bread still owed (nothing taken, or whatever
+     * was taken corrected back): it can still be cancelled with its invoice.
+     */
+    public function isUntouched(): bool
+    {
+        return $this->isActive() && bccomp($this->bread_kg_remaining, $this->bread_kg_entitled, 3) === 0;
     }
 
     /** Bread already drawn: entitled − remaining. */

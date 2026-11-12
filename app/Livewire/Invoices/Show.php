@@ -10,6 +10,7 @@ use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Services\CancellationService;
 use App\Support\Money;
+use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -140,7 +141,7 @@ class Show extends Component
         } catch (ValidationException $exception) {
             $this->reviewing = false;
 
-            $fields = ['refund_shift' => 'refundShiftId', 'transfer_method' => 'transferMethodId', 'refund_method' => 'refundMethod', 'amount' => 'reason'];
+            $fields = ['refund_shift' => 'refundShiftId', 'transfer_method' => 'transferMethodId', 'refund_method' => 'refundMethod', 'amount' => 'reason', 'quantity' => 'reason'];
 
             throw ValidationException::withMessages(collect($exception->errors())
                 ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? $field => $messages])
@@ -149,24 +150,34 @@ class Show extends Component
 
         $refunded = $invoice->payments()->where('kind', PaymentKind::Refund)->latest('id')->first();
 
+        $deposit = $invoice->flourDeposit()->first();
+
         $this->resetCancellation();
         $this->toast("أُلغيت الفاتورة {$invoice->number}"
             .($refunded !== null ? '، ورُدّ '.Money::display($refunded->amount).' '.($refunded->method === PaymentMethod::Cash ? 'نقداً' : 'بالتحويل') : '')
+            .($deposit !== null ? "، وأُلغي إيصال الطحين {$deposit->receipt_number}. يُعاد ".Numbers::trimDecimal($deposit->flour_kg).' كغ طحين للزبون' : '')
             .'.');
     }
 
     public function render(): View
     {
         $invoice = $this->invoice()->load([
-            'items', 'issuedBy', 'cancelledBy', 'customer', 'shift',
+            'items', 'issuedBy', 'cancelledBy', 'customer', 'shift', 'flourDeposit',
             'payments' => fn ($query) => $query->with(['transferMethod', 'receivedBy'])->orderBy('id'),
         ]);
 
+        // A flour-service invoice opened a deposit: it goes with it, or, once
+        // bread was taken from it, stays.
+        $deposit = $invoice->flourDeposit;
+        $mayCancel = ! $invoice->isCancelled() && Gate::allows('cancel', $invoice);
+
         return view('livewire.invoices.show', [
             'invoice' => $invoice,
+            'deposit' => $deposit,
             // Checked here, not only in the policy: the owner passes every
             // policy check before it runs, a cancelled invoice included.
-            'canCancel' => ! $invoice->isCancelled() && Gate::allows('cancel', $invoice),
+            'canCancel' => $mayCancel && ($deposit === null || $deposit->isUntouched()),
+            'depositBlocksCancel' => $mayCancel && $deposit !== null && ! $deposit->isUntouched(),
             'openShifts' => $this->cancelling ? $this->openShifts() : collect(),
             'transferMethods' => $this->cancelling ? TransferMethod::query()->active()->orderBy('name')->get() : collect(),
             'refundShift' => $this->reviewing && ctype_digit($this->refundShiftId) ? Shift::query()->with('user')->find((int) $this->refundShiftId) : null,

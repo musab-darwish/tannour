@@ -135,6 +135,57 @@ class FlourService
     }
 
     /**
+     * Cancel a deposit nobody paid for yet: still waiting for inspection, or
+     * accepted and the customer left without paying (or the weight was typed
+     * wrong, and it is received again). No money was taken and no flour
+     * entered the store, so it is only marked cancelled, with the reason.
+     *
+     * A paid deposit is cancelled with its invoice instead (see
+     * CancellationService): the fee goes back and so does the flour.
+     */
+    public function cancel(FlourDeposit $deposit, User $by, string $reason): FlourDeposit
+    {
+        Gate::forUser($by)->authorize(Permission::ManageFlourDeposits->value);
+
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب الإلغاء (من 5 أحرف حتى 500).']);
+        }
+
+        return DB::transaction(function () use ($deposit, $by, $reason): FlourDeposit {
+            $deposit = FlourDeposit::query()->lockForUpdate()->findOrFail($deposit->id);
+
+            if ($deposit->isActive()) {
+                throw ValidationException::withMessages(['reason' => "الإيصال {$deposit->receipt_number} مدفوع: يُلغى بإلغاء فاتورة أجرته، فتُرد الأجرة معه."]);
+            }
+
+            if (! $deposit->isUnpaid()) {
+                throw ValidationException::withMessages(['reason' => "الإيصال {$deposit->receipt_number} {$deposit->status->label()}، ولا يُلغى."]);
+            }
+
+            $deposit->update([
+                'status' => FlourDepositStatus::Cancelled,
+                'cancelled_at' => now(),
+                'cancelled_by' => $by->id,
+                'cancelled_reason' => $reason,
+            ]);
+
+            self::logCancelled($deposit, $by, $reason);
+
+            return $deposit;
+        });
+    }
+
+    /** One line in the log for every cancelled deposit, paid or not. */
+    public static function logCancelled(FlourDeposit $deposit, User $by, string $reason): void
+    {
+        ActivityLog::record(ActivityDescription::FlourDepositCancelled, $deposit, [
+            'attributes' => ['receipt' => (string) $deposit->receipt_number, 'flour_kg' => $deposit->flour_kg, 'note' => $reason],
+        ], causer: $by);
+    }
+
+    /**
      * Whether a by-the-bag deposit weighs more than its full bags would: the
      * customer should then be charged by the kilo instead.
      */
