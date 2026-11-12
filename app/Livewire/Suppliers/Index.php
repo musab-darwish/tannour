@@ -2,11 +2,13 @@
 
 namespace App\Livewire\Suppliers;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\Permission;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Supplier;
 use App\Services\SupplierService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -96,7 +98,12 @@ class Index extends Component
     public function render(): View
     {
         return view('livewire.suppliers.index', [
-            'suppliers' => Supplier::query()->orderByDesc('is_active')->orderBy('name')->get(),
+            // What each is owed: their purchases not cancelled, less what was paid on them.
+            'suppliers' => Supplier::query()
+                ->withSum(['purchases as owed' => fn ($query) => $query->where('status', '!=', InvoiceStatus::Cancelled)], DB::raw('total - paid'))
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 

@@ -100,6 +100,7 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
 
         Route::middleware('can:'.Permission::ManagePurchases->value)->group(function (): void {
             Route::livewire('/suppliers', Suppliers\Index::class)->name('suppliers.index');
+            Route::livewire('/suppliers/{supplier}', Suppliers\Show::class)->name('suppliers.show');
             Route::livewire('/purchases', Purchases\Index::class)->name('purchases.index');
             Route::livewire('/purchases/create', Purchases\Create::class)->name('purchases.create');
             Route::livewire('/purchases/{purchase}', Purchases\Show::class)->name('purchases.show');

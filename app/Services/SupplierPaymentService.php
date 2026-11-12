@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\Numbers;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -112,27 +113,14 @@ class SupplierPaymentService
                     'request_token' => $requestToken,
                 ]);
 
-                // Oldest first, as far as the money goes.
-                $left = $amount;
                 $settled = [];
 
-                foreach ($owed as $owing) {
-                    if (bccomp($left, '0', 2) <= 0) {
-                        break;
-                    }
-
-                    $share = bccomp($left, $owing->due(), 2) < 0 ? $left : $owing->due();
-
-                    if (bccomp($share, '0', 2) <= 0) {
-                        continue;
-                    }
-
+                foreach (self::allocate($owed, $amount) as ['purchase' => $owing, 'amount' => $share]) {
                     SupplierPaymentAllocation::create(['supplier_payment_id' => $payment->id, 'purchase_id' => $owing->id, 'amount' => $share]);
 
                     $paid = bcadd($owing->paid, $share, 2);
                     $owing->update(['paid' => $paid, 'status' => InvoiceStatus::fromAmounts($paid, $owing->total)]);
 
-                    $left = bcsub($left, $share, 2);
                     $settled[] = "مشتريات {$owing->number}";
                 }
 
@@ -152,6 +140,87 @@ class SupplierPaymentService
 
             return $done !== null && $done->recorded_by === $by->id ? $done : throw $exception;
         }
+    }
+
+    /**
+     * Which purchases a payment would settle, and how much of each, without
+     * paying: the review shows it before anything is final. pay() splits the
+     * money exactly the same way, on locked rows.
+     *
+     * @return list<array{purchase: Purchase, amount: string, settles: bool}>
+     */
+    public function plan(Supplier $supplier, string $amount, ?Purchase $purchase = null): array
+    {
+        $owed = Purchase::query()
+            ->where('supplier_id', $supplier->id)
+            ->whereIn('status', [InvoiceStatus::Unpaid, InvoiceStatus::PartiallyPaid])
+            ->when($purchase !== null, fn ($query) => $query->whereKey($purchase->id))
+            ->orderBy('purchased_on')
+            ->orderBy('id')
+            ->get();
+
+        return self::allocate($owed, $amount);
+    }
+
+    /**
+     * Split an amount over purchases in the order given, oldest first, as
+     * far as the money goes. `settles`: the purchase is paid in full by it.
+     *
+     * @param  Collection<int, Purchase>  $owed
+     * @return list<array{purchase: Purchase, amount: string, settles: bool}>
+     */
+    private static function allocate(Collection $owed, string $amount): array
+    {
+        $left = $amount;
+        $shares = [];
+
+        foreach ($owed as $owing) {
+            if (bccomp($left, '0', 2) <= 0) {
+                break;
+            }
+
+            $due = $owing->due();
+            $share = bccomp($left, $due, 2) < 0 ? $left : $due;
+
+            if (bccomp($share, '0', 2) <= 0) {
+                continue;
+            }
+
+            $shares[] = ['purchase' => $owing, 'amount' => $share, 'settles' => bccomp($share, $due, 2) === 0];
+            $left = bcsub($left, $share, 2);
+        }
+
+        return $shares;
+    }
+
+    /**
+     * A supplier's statement: each purchase (what we came to owe) and each
+     * payment (what we paid), in the order they happened, each with
+     * `balance`: what was owed right after it, worked out by the database
+     * over the whole history (a window function), so it is right on every
+     * page. Newest first. Cancelled purchases owe nothing and are left out.
+     *
+     * A purchase counts from its date on the supplier's paper; a payment
+     * from its moment. On the same day, purchases come before payments.
+     */
+    public function statement(Supplier $supplier): QueryBuilder
+    {
+        $purchases = DB::table('purchases')
+            ->where('supplier_id', $supplier->id)
+            ->where('status', '!=', InvoiceStatus::Cancelled->value)
+            ->selectRaw("'purchase' AS kind, id, CAST(purchased_on AS DATETIME) AS happened_at, 0 AS sort, total AS bought, 0 AS paid");
+
+        $payments = DB::table('supplier_payments')
+            ->where('supplier_id', $supplier->id)
+            ->selectRaw("'payment' AS kind, id, paid_at AS happened_at, 1 AS sort, 0 AS bought, amount AS paid");
+
+        return DB::query()
+            ->fromSub($purchases->unionAll($payments), 'entries')
+            ->select('entries.*')
+            ->selectRaw('SUM(bought - paid) OVER (ORDER BY happened_at, sort, id) AS balance')
+            ->orderByDesc('happened_at')
+            ->orderByDesc('sort')
+            ->orderByDesc('id');
     }
 
     /**
