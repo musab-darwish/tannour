@@ -40,18 +40,23 @@
                 <dt class="text-sm text-ink-muted">عُدّ</dt>
                 <dd class="font-medium tabular-nums">{{ $counted }} من {{ $count->items->count() }}</dd>
             </div>
-            <div>
-                <dt class="text-sm text-ink-muted">نقص تقريباً</dt>
-                <dd><x-money :amount="$shortValue" :class="bccomp($shortValue, '0', 2) < 0 ? 'font-bold text-danger-ink' : 'font-bold'" /></dd>
-            </div>
-            <div>
-                <dt class="text-sm text-ink-muted">زيادة تقريباً</dt>
-                <dd><x-money :amount="$overValue" class="font-bold" /></dd>
-            </div>
+            @if ($seesCosts)
+                <div>
+                    <dt class="text-sm text-ink-muted">قيمة النقص</dt>
+                    <dd><x-money :amount="$shortValue" :class="bccomp($shortValue, '0', 2) < 0 ? 'font-bold text-danger-ink' : 'font-bold'" /></dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-ink-muted">قيمة الزيادة</dt>
+                    <dd><x-money :amount="$overValue" class="font-bold" /></dd>
+                </div>
+            @endif
         </dl>
 
         <p class="text-sm text-ink-muted">
-            "المسجّل" هو رصيد النظام لحظة إدخال الكمية، والفرق منه. القيمة تقريبية بآخر سعر شراء للمادة.
+            "المسجّل" هو رصيد النظام لحظة إدخال الكمية، والفرق منه.
+            @if ($seesCosts)
+                القيمة بمتوسط تكلفة المادة من مشترياتها.
+            @endif
         </p>
     </section>
 
@@ -62,7 +67,9 @@
                 <th scope="col">الفعلي</th>
                 <th scope="col">المسجّل عند العدّ</th>
                 <th scope="col">الفرق</th>
-                <th scope="col">القيمة تقريباً</th>
+                @if ($seesCosts)
+                    <th scope="col">القيمة</th>
+                @endif
             </tr>
         </thead>
         <tbody>
@@ -125,13 +132,15 @@
                             </span>
                         @endif
                     </td>
-                    <td data-label="القيمة تقريباً">
-                        @if ($value !== null && bccomp($value, '0', 2) !== 0)
-                            <x-money :amount="$value" :class="bccomp($value, '0', 2) < 0 ? 'text-danger-ink' : ''" />
-                        @else
-                            <span class="text-ink-muted">—</span>
-                        @endif
-                    </td>
+                    @if ($seesCosts)
+                        <td data-label="القيمة">
+                            @if ($value !== null && bccomp($value, '0', 2) !== 0)
+                                <x-money :amount="$value" :class="bccomp($value, '0', 2) < 0 ? 'text-danger-ink' : ''" />
+                            @else
+                                <span class="text-ink-muted">—</span>
+                            @endif
+                        </td>
+                    @endif
                 </tr>
             @endforeach
         </tbody>

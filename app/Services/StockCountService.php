@@ -3,13 +3,11 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
-use App\Enums\InvoiceStatus;
 use App\Enums\Permission;
 use App\Enums\StockCountStatus;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
 use App\Models\Material;
-use App\Models\PurchaseItem;
 use App\Models\StockCount;
 use App\Models\StockCountItem;
 use App\Models\User;
@@ -289,25 +287,5 @@ class StockCountService
     public function open(): ?StockCount
     {
         return StockCount::query()->whereIn('status', [StockCountStatus::Draft, StockCountStatus::Submitted])->first();
-    }
-
-    /**
-     * The price per unit of a material's latest purchase that was not
-     * cancelled: a rough value for a count's differences. The weighted
-     * average cost comes with 4.10.
-     *
-     * @param  list<int>  $materialIds
-     * @return array<int, string> keyed by material id
-     */
-    public function lastPrices(array $materialIds): array
-    {
-        return PurchaseItem::query()
-            ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
-            ->where('purchases.status', '!=', InvoiceStatus::Cancelled->value)
-            ->whereIn('purchase_items.material_id', $materialIds)
-            ->orderBy('purchase_items.id')
-            ->get(['purchase_items.material_id', 'purchase_items.unit_price'])
-            ->mapWithKeys(fn (PurchaseItem $item): array => [$item->material_id => $item->unit_price])
-            ->all();
     }
 }

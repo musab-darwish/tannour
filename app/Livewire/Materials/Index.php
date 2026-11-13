@@ -5,6 +5,7 @@ namespace App\Livewire\Materials;
 use App\Enums\Unit;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Material;
+use App\Services\FlourService;
 use App\Services\MaterialService;
 use App\Services\StockService;
 use App\Support\Numbers;
@@ -110,23 +111,32 @@ class Index extends Component
         }
     }
 
-    public function render(StockService $stock): View
+    public function render(StockService $stock, FlourService $flour): View
     {
         $balances = $stock->balances();
+        $seesCosts = Gate::allows('viewCosts', Material::class);
+        $costs = $seesCosts ? $stock->averageCosts() : [];
+
+        // Customers' flour is in the store but not the bakery's: only its own flour is worth something to it.
+        $bakeryFlour = $seesCosts ? $flour->flourHeld()['bakery'] : '0';
 
         $materials = Material::query()
             ->orderByDesc('is_active')
             ->orderByRaw('code IS NULL')   // flour first
             ->orderBy('name')
             ->get()
-            ->map(function (Material $material) use ($balances): array {
+            ->map(function (Material $material) use ($balances, $costs, $bakeryFlour): array {
                 $balance = $balances[$material->id] ?? '0.000';
+                $cost = $costs[$material->id] ?? null;
+                $owned = $material->isFlour() ? $bakeryFlour : $balance;
 
                 return [
                     'material' => $material,
                     'balance' => $balance,
                     'minimum' => $material->minimum(),
                     'low' => $material->isLow($balance),
+                    'cost' => $cost,
+                    'value' => $cost !== null && bccomp($owned, '0', 3) > 0 ? bcmul($owned, $cost, 2) : null,
                 ];
             });
 
@@ -134,6 +144,8 @@ class Index extends Component
             'rows' => $materials,
             'lowCount' => $materials->where('low', true)->count(),
             'canManage' => Gate::allows('manage', Material::class),
+            'seesCosts' => $seesCosts,
+            'stockValue' => $materials->pluck('value')->filter()->reduce(fn (string $sum, string $value): string => bcadd($sum, $value, 2), '0.00'),
             'units' => Unit::cases(),
         ]);
     }

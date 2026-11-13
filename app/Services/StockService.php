@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\InvoiceStatus;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
 use App\Models\Material;
@@ -81,6 +82,30 @@ class StockService
             ->select('stock_movements.*')
             ->selectRaw('SUM(CASE WHEN direction = ? THEN quantity ELSE -quantity END) OVER (ORDER BY id) AS balance_after', [StockDirection::In->value])
             ->orderByDesc('id');
+    }
+
+    /**
+     * What a unit of each material costs: the weighted average of every
+     * purchase of it that was not cancelled, all that was paid ÷ all that
+     * was bought, rounded half up to four places. A material never bought
+     * is not listed (no cost known).
+     *
+     * @param  list<int>|null  $materialIds  null: every material
+     * @return array<int, string> keyed by material id
+     */
+    public function averageCosts(?array $materialIds = null): array
+    {
+        return DB::table('purchase_items')
+            ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+            ->where('purchases.status', '!=', InvoiceStatus::Cancelled->value)
+            ->when($materialIds !== null, fn ($query) => $query->whereIn('purchase_items.material_id', $materialIds))
+            ->groupBy('purchase_items.material_id')
+            ->selectRaw('purchase_items.material_id, SUM(purchase_items.total) AS paid, SUM(purchase_items.quantity) AS bought')
+            ->get()
+            ->mapWithKeys(fn (object $row): array => [
+                (int) $row->material_id => bcround(bcdiv((string) $row->paid, (string) $row->bought, 8), 4),
+            ])
+            ->all();
     }
 
     /**

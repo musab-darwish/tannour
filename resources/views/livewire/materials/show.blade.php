@@ -16,7 +16,7 @@
             @endif
         </div>
 
-        <dl class="grid grid-cols-2 gap-3">
+        <dl @class(['grid grid-cols-2 gap-3', 'sm:grid-cols-3' => $cost !== null])>
             <div>
                 <dt class="text-sm text-ink-muted">الرصيد الآن</dt>
                 <dd @class(['text-3xl font-bold', 'text-danger-ink' => $low])><span dir="ltr" class="tabular-nums">{{ $trim($balance) }}</span> {{ $unit }}</dd>
@@ -31,6 +31,18 @@
                     @endif
                 </dd>
             </div>
+            @if ($cost !== null)
+                <div>
+                    <dt class="text-sm text-ink-muted">متوسط التكلفة</dt>
+                    <dd class="text-lg font-medium">
+                        @if ($cost !== '')
+                            <span dir="ltr" class="tabular-nums">{{ $trim($cost) }}</span> {{ \App\Support\Money::symbol() }} {{ $material->unit->perLabel() }}
+                        @else
+                            <span class="text-ink-muted">لم تُشترَ بعد</span>
+                        @endif
+                    </dd>
+                </div>
+            @endif
         </dl>
     </section>
 

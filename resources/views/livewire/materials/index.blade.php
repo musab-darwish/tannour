@@ -1,5 +1,15 @@
-<div class="mx-auto flex max-w-4xl flex-col gap-5">
+<div class="mx-auto flex max-w-5xl flex-col gap-5">
     <p class="text-ink-muted">المواد في المخزن ورصيد كل منها. الرصيد يُحسب من حركات الدخول والخروج، ولا يُكتب باليد.</p>
+
+    @if ($seesCosts)
+        <section class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-label="قيمة المخزون">
+            <div>
+                <p class="text-sm text-ink-muted">قيمة المخزون</p>
+                <x-money :amount="$stockValue" class="text-2xl font-bold" />
+            </div>
+            <p class="text-sm text-ink-muted">بمتوسط تكلفة كل مادة من مشترياتها. الطحين: طحين المخبز فقط، دون أرصدة الزبائن.</p>
+        </section>
+    @endif
 
     @if ($lowCount > 0)
         <p role="status" class="animate-fade-in rounded-md bg-warning-soft px-4 py-3 text-warning-ink">
@@ -34,6 +44,10 @@
                 <th scope="col">المادة</th>
                 <th scope="col">الرصيد</th>
                 <th scope="col">الحد الأدنى</th>
+                @if ($seesCosts)
+                    <th scope="col">متوسط التكلفة</th>
+                    <th scope="col">القيمة</th>
+                @endif
                 <th scope="col">الحالة</th>
                 @if ($canManage)
                     <th scope="col"><span class="sr-only">إجراءات</span></th>
@@ -41,10 +55,10 @@
             </tr>
         </thead>
         <tbody>
-            @foreach ($rows as ['material' => $material, 'balance' => $balance, 'minimum' => $minimum, 'low' => $low])
+            @foreach ($rows as ['material' => $material, 'balance' => $balance, 'minimum' => $minimum, 'low' => $low, 'cost' => $cost, 'value' => $value])
                 <tr wire:key="material-{{ $material->id }}" @class(['transition-colors md:hover:bg-dough/60', 'opacity-60' => ! $material->is_active])>
                     @if ($editingId === $material->id)
-                        <td colspan="5">
+                        <td colspan="7">
                             <form wire:submit="saveEdit" class="flex w-full animate-fade-in flex-col gap-3" novalidate>
                                 <div class="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
                                     <x-form.input name="editingName" label="اسم المادة" autocomplete="off" autofocus compact />
@@ -95,6 +109,22 @@
                                 <span class="text-ink-muted">—</span>
                             @endif
                         </td>
+                        @if ($seesCosts)
+                            <td data-label="متوسط التكلفة">
+                                @if ($cost !== null)
+                                    <span><span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($cost) }}</span> {{ \App\Support\Money::symbol() }} {{ $material->unit->perLabel() }}</span>
+                                @else
+                                    <span class="text-ink-muted">لم تُشترَ بعد</span>
+                                @endif
+                            </td>
+                            <td data-label="القيمة">
+                                @if ($value !== null)
+                                    <x-money :amount="$value" />
+                                @else
+                                    <span class="text-ink-muted">—</span>
+                                @endif
+                            </td>
+                        @endif
                         <td data-label="الحالة">
                             <span class="inline-flex flex-wrap gap-1">
                                 @if (! $material->is_active)

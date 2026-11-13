@@ -13,10 +13,8 @@ use App\Models\Activity;
 use App\Models\Material;
 use App\Models\StockCount;
 use App\Models\StockCountItem;
-use App\Models\Supplier;
 use App\Models\User;
 use App\Services\MaterialService;
-use App\Services\PurchaseService;
 use App\Services\StockCountService;
 use App\Services\StockService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -24,7 +22,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -177,16 +174,6 @@ class StockCountTest extends TestCase
 
         $this->expectException(AuthorizationException::class);
         $this->counts->record(User::factory()->create()->assignRole(DefaultRole::Cashier), $this->item($count, $this->yeast), '1');
-    }
-
-    public function test_the_last_purchase_price_values_the_differences(): void
-    {
-        $supplier = Supplier::factory()->create();
-        $purchases = app(PurchaseService::class);
-        $purchases->record($this->accountant, $supplier, today()->toDateString(), [['material_id' => $this->yeast->id, 'quantity' => '10', 'total' => '80']], (string) Str::uuid());
-        $purchases->record($this->accountant, $supplier, today()->toDateString(), [['material_id' => $this->yeast->id, 'quantity' => '10', 'total' => '90']], (string) Str::uuid());
-
-        $this->assertSame([$this->yeast->id => '9.0000'], $this->counts->lastPrices([$this->yeast->id, $this->salt->id]));
     }
 
     public function test_the_screens_start_count_and_send(): void

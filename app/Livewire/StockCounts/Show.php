@@ -6,9 +6,11 @@ use App\Enums\Permission;
 use App\Enums\StockCountStatus;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Material;
 use App\Models\StockCount;
 use App\Models\StockCountItem;
 use App\Services\StockCountService;
+use App\Services\StockService;
 use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -120,20 +122,23 @@ class Show extends Component
         $this->toast('أُلغي الجرد. لم يتغير شيء في المخزن.', ToastType::Warning);
     }
 
-    public function render(StockCountService $counts): View
+    public function render(StockService $stock): View
     {
         $count = $this->count()->load(['startedBy', 'submittedBy', 'decidedBy', 'items' => fn ($query) => $query->with(['material', 'countedBy'])->orderBy('id')]);
-        $prices = $counts->lastPrices($count->items->pluck('material_id')->all());
 
-        $value = fn (StockCountItem $item): ?string => $item->isCounted() && isset($prices[$item->material_id])
-            ? bcmul($item->difference(), $prices[$item->material_id], 2)
+        // A difference's value, at the material's average cost; only for whoever may see costs.
+        $seesCosts = Gate::allows('viewCosts', Material::class);
+        $costs = $seesCosts ? $stock->averageCosts($count->items->pluck('material_id')->all()) : [];
+
+        $value = fn (StockCountItem $item): ?string => $item->isCounted() && isset($costs[$item->material_id])
+            ? bcmul($item->difference(), $costs[$item->material_id], 2)
             : null;
 
         $values = $count->items->map($value)->filter();
 
         return view('livewire.stock-counts.show', [
             'count' => $count,
-            'prices' => $prices,
+            'seesCosts' => $seesCosts,
             'valueOf' => $value,
             'counted' => $count->items->filter->isCounted()->count(),
             'shortValue' => $values->filter(fn (string $v): bool => bccomp($v, '0', 2) < 0)->reduce(fn (string $sum, string $v): string => bcadd($sum, $v, 2), '0.00'),

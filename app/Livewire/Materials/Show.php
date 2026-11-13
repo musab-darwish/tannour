@@ -117,6 +117,7 @@ class Show extends Component
             'balance' => $balance,
             'minimum' => $material->minimum(),
             'low' => $material->isLow($balance),
+            'cost' => Gate::allows('viewCosts', Material::class) ? ($stock->averageCosts([$material->id])[$material->id] ?? '') : null,
             'movements' => $stock->history($material)->with(['user', 'source'])->paginate(self::PER_PAGE),
             'canManage' => Gate::allows('manage', Material::class),
             'remainingAfter' => $this->reviewingDamage ? bcsub($balance, $this->damageQuantity, 3) : null,

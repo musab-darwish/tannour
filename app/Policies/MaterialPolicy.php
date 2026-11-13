@@ -27,4 +27,14 @@ class MaterialPolicy
     {
         return $user->can(Permission::ManagePurchases->value);
     }
+
+    /**
+     * What materials cost and what the store is worth: whoever sees profits
+     * and costs, and whoever manages purchases (they see the purchase
+     * prices anyway). Not the cashier, nor whoever only counts.
+     */
+    public function viewCosts(User $user): bool
+    {
+        return $user->can(Permission::ViewProfit->value) || $user->can(Permission::ManagePurchases->value);
+    }
 }
