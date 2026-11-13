@@ -123,6 +123,11 @@ class PurchaseService
 
         try {
             return DB::transaction(function () use ($cashier, $supplier, $prepared, $requestToken): Purchase {
+                // The drawer's shift first, then the materials: the order a flour
+                // payment and a cancelled purchase's refund lock them in, so two at
+                // once wait for each other instead of each holding what the other needs.
+                Shift::query()->lockForUpdate()->findOrFail($prepared['shift']->id);
+
                 $purchase = $this->store($cashier, $supplier, $prepared, $requestToken, daily: true);
 
                 $this->payments->payDailyPurchase($cashier, $purchase, $prepared['shift']);
