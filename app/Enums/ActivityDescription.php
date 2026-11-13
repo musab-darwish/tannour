@@ -57,6 +57,8 @@ enum ActivityDescription: string
     case StockCountApproved = 'stock_count.approved';
     case StockCountRejected = 'stock_count.rejected';
 
+    case ProductionRecorded = 'production.recorded';
+
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
     case PurchaseRecorded = 'purchase.recorded';
@@ -109,6 +111,7 @@ enum ActivityDescription: string
             self::StockCountCancelled => 'ألغى جرداً',
             self::StockCountApproved => 'اعتمد جرداً',
             self::StockCountRejected => 'رفض جرداً',
+            self::ProductionRecorded => 'سجّل دفعة إنتاج',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -142,6 +145,7 @@ enum ActivityDescription: string
             self::MaterialCreated, self::MaterialUpdated, self::StockWrittenOff,
             self::StockCountStarted, self::StockCountSubmitted, self::StockCountCancelled,
             self::StockCountApproved, self::StockCountRejected => ActivityLogName::Stock,
+            self::ProductionRecorded => ActivityLogName::Production,
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
         };
     }

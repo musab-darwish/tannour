@@ -25,7 +25,8 @@ use Illuminate\Validation\ValidationException;
  *
  * Recording a movement locks the material's row: two movements of the same
  * material wait for each other, and an outgoing one checks the balance it
- * would leave with nothing else moving at the same moment.
+ * would leave with nothing else moving at the same moment. Stock never goes
+ * below zero, except through baking (see record()).
  */
 class StockService
 {
@@ -151,13 +152,17 @@ class StockService
         User $by,
         ?Model $source = null,
         ?string $note = null,
+        bool $mayGoBelowZero = false,
     ): StockMovement {
         $this->ensureValidQuantity($quantity);
 
-        return DB::transaction(function () use ($material, $direction, $quantity, $type, $by, $source, $note): StockMovement {
+        return DB::transaction(function () use ($material, $direction, $quantity, $type, $by, $source, $note, $mayGoBelowZero): StockMovement {
             $material = Material::query()->lockForUpdate()->findOrFail($material->id);
 
-            if ($direction === StockDirection::Out && bccomp($quantity, $this->balance($material), 3) > 0) {
+            // Only baking may go below zero: losing the record of what was baked
+            // because a purchase was never entered would be worse than a negative
+            // balance, which the stock screen flags in red until it is put right.
+            if (! $mayGoBelowZero && $direction === StockDirection::Out && bccomp($quantity, $this->balance($material), 3) > 0) {
                 throw ValidationException::withMessages([
                     'quantity' => 'لا يكفي المخزون: في المخزن '.Numbers::trimDecimal($this->balance($material))." {$material->unit->symbol()} من {$material->name}.",
                 ]);

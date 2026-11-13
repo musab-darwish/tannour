@@ -19,6 +19,7 @@ use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Payment;
 use App\Models\Price;
+use App\Models\ProductionBatch;
 use App\Models\Purchase;
 use App\Models\Sequence;
 use App\Models\Shift;
@@ -95,6 +96,8 @@ class ActivityEntry
         'lines' => 'البنود',
         'supplier_method' => 'طريقة الدفع',
         'purchases' => 'فواتير الشراء',
+        'bread_out' => 'الخبز الناتج',
+        'waste' => 'التالف',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -170,6 +173,10 @@ class ActivityEntry
 
         if ($subject instanceof Shift) {
             return "وردية #{$subject->id}";
+        }
+
+        if ($subject instanceof ProductionBatch) {
+            return "دفعة الإنتاج #{$subject->id}";
         }
 
         if ($subject instanceof StockCount) {
@@ -322,7 +329,7 @@ class ActivityEntry
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund' => Money::display((string) $value),
             'discount_percent' => $value.'%',
             'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
-            'quantity', 'flour_kg', 'bread_kg' => Numbers::trimDecimal((string) $value).' كغ',
+            'quantity', 'flour_kg', 'bread_kg', 'bread_out', 'waste' => Numbers::trimDecimal((string) $value).' كغ',
             'min_stock' => Numbers::trimDecimal((string) $value),
             'unit' => Unit::tryFrom((string) $value)?->label() ?? (string) $value,
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,

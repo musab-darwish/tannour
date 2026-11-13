@@ -11,6 +11,13 @@
         </section>
     @endif
 
+    @if ($negativeCount > 0)
+        <p role="alert" class="animate-fade-in rounded-md bg-danger-soft px-4 py-3 text-danger-ink">
+            <span class="font-bold">رصيد سالب (<span class="tabular-nums">{{ $negativeCount }}</span>):</span>
+            استهلك الإنتاج أكثر مما سُجّل في المخزن. سجّل المشتريات الناقصة، أو اجرد المادة.
+        </p>
+    @endif
+
     @if ($lowCount > 0)
         <p role="status" class="animate-fade-in rounded-md bg-warning-soft px-4 py-3 text-warning-ink">
             <span class="font-bold">تحت الحد الأدنى (<span class="tabular-nums">{{ $lowCount }}</span>):</span>
@@ -55,7 +62,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach ($rows as ['material' => $material, 'balance' => $balance, 'minimum' => $minimum, 'low' => $low, 'cost' => $cost, 'value' => $value])
+            @foreach ($rows as ['material' => $material, 'balance' => $balance, 'minimum' => $minimum, 'low' => $low, 'negative' => $negative, 'cost' => $cost, 'value' => $value])
                 <tr wire:key="material-{{ $material->id }}" @class(['transition-colors md:hover:bg-dough/60', 'opacity-60' => ! $material->is_active])>
                     @if ($editingId === $material->id)
                         <td colspan="7">
@@ -97,7 +104,7 @@
                             <a href="{{ route('materials.show', $material) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">{{ $material->name }}</a>
                         </td>
                         <td data-label="الرصيد">
-                            <span @class(['font-bold', 'text-danger-ink' => $low])>
+                            <span @class(['font-bold', 'text-danger-ink' => $low || $negative])>
                                 <span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($balance) }}</span>
                                 {{ $material->unit->symbol() }}
                             </span>
@@ -129,6 +136,8 @@
                             <span class="inline-flex flex-wrap gap-1">
                                 @if (! $material->is_active)
                                     <x-badge tone="neutral">موقوفة</x-badge>
+                                @elseif ($negative)
+                                    <x-badge tone="danger">رصيد سالب</x-badge>
                                 @elseif ($low)
                                     <x-badge tone="danger">تحت الحد</x-badge>
                                 @else

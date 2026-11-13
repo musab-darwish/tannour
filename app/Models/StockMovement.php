@@ -65,6 +65,7 @@ class StockMovement extends Model
             $this->source instanceof FlourDeposit => "إيصال طحين {$this->source->receipt_number}",
             $this->source instanceof Purchase => "مشتريات {$this->source->number}",
             $this->source instanceof StockCount => "الجرد #{$this->source->id}",
+            $this->source instanceof ProductionBatch => "دفعة الإنتاج #{$this->source->id}",
             default => null,
         };
     }

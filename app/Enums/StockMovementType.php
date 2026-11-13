@@ -23,6 +23,12 @@ enum StockMovementType: string
     /** An approved stock count: what was really there, against what was recorded. */
     case StockCount = 'stock_count';
 
+    /** Used in baking, by a production batch. */
+    case Production = 'production';
+
+    /** A production batch rejected or withdrawn: what it used comes back. */
+    case ProductionReturn = 'production_return';
+
     /** Spoiled, spilled or broken: taken out by hand, with the reason. */
     case Damage = 'damage';
 
@@ -32,6 +38,8 @@ enum StockMovementType: string
             self::FlourDeposit => 'إيداع طحين زبون',
             self::FlourDepositReturn => 'إرجاع طحين زبون',
             self::Damage => 'تالف',
+            self::Production => 'استهلاك في الإنتاج',
+            self::ProductionReturn => 'إرجاع دفعة إنتاج',
             self::StockCount => 'تسوية جرد',
             self::Purchase => 'شراء',
             self::PurchaseCancelled => 'إلغاء شراء',

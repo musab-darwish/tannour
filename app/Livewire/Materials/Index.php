@@ -135,6 +135,7 @@ class Index extends Component
                     'balance' => $balance,
                     'minimum' => $material->minimum(),
                     'low' => $material->isLow($balance),
+                    'negative' => bccomp($balance, '0', 3) < 0,
                     'cost' => $cost,
                     'value' => $cost !== null && bccomp($owned, '0', 3) > 0 ? bcmul($owned, $cost, 2) : null,
                 ];
@@ -143,6 +144,7 @@ class Index extends Component
         return view('livewire.materials.index', [
             'rows' => $materials,
             'lowCount' => $materials->where('low', true)->count(),
+            'negativeCount' => $materials->where('negative', true)->count(),
             'canManage' => Gate::allows('manage', Material::class),
             'seesCosts' => $seesCosts,
             'stockValue' => $materials->pluck('value')->filter()->reduce(fn (string $sum, string $value): string => bcadd($sum, $value, 2), '0.00'),
