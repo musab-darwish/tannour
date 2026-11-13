@@ -3,6 +3,7 @@
 namespace App\Livewire\StockCounts;
 
 use App\Enums\Permission;
+use App\Enums\StockCountStatus;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\StockCount;
@@ -35,6 +36,11 @@ class Show extends Component
     public bool $cancelling = false;
 
     public string $cancelReason = '';
+
+    /** The reject form is open: only what the page shows; rejecting itself is checked by the service. */
+    public bool $rejecting = false;
+
+    public string $rejectReason = '';
 
     public function mount(StockCount $count): void
     {
@@ -76,6 +82,30 @@ class Show extends Component
         }
     }
 
+    /**
+     * The owner approves: each difference becomes an adjustment movement.
+     */
+    public function approve(StockCountService $counts): void
+    {
+        if ($this->attempt(fn () => $counts->approve(auth()->user(), $this->count()))) {
+            $this->toast('اعتُمد الجرد، وسُوّيت فروقاته في المخزن.');
+        }
+    }
+
+    public function reject(StockCountService $counts): void
+    {
+        $this->resetValidation('rejectReason');
+
+        try {
+            $counts->reject(auth()->user(), $this->count(), $this->rejectReason);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['rejectReason' => $exception->validator->errors()->first()]);
+        }
+
+        $this->reset('rejecting', 'rejectReason');
+        $this->toast('رُفض الجرد. لم يتغير شيء في المخزن، ويمكن بدء جرد جديد.', ToastType::Warning);
+    }
+
     public function cancelCount(StockCountService $counts): void
     {
         $this->resetValidation('cancelReason');
@@ -109,6 +139,8 @@ class Show extends Component
             'shortValue' => $values->filter(fn (string $v): bool => bccomp($v, '0', 2) < 0)->reduce(fn (string $sum, string $v): string => bcadd($sum, $v, 2), '0.00'),
             'overValue' => $values->filter(fn (string $v): bool => bccomp($v, '0', 2) > 0)->reduce(fn (string $sum, string $v): string => bcadd($sum, $v, 2), '0.00'),
             'canCount' => $count->isDraft() && auth()->user()->can(Permission::PerformStockCount->value),
+            'canDecide' => $count->status === StockCountStatus::Submitted && auth()->user()->can(Permission::ApproveStockCount->value),
+            'adjusted' => $count->items->filter(fn (StockCountItem $item): bool => $item->isCounted() && bccomp($item->difference(), '0', 3) !== 0),
         ])->title("الجرد #{$count->id}");
     }
 

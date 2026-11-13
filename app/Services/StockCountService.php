@@ -6,6 +6,8 @@ use App\Enums\ActivityDescription;
 use App\Enums\InvoiceStatus;
 use App\Enums\Permission;
 use App\Enums\StockCountStatus;
+use App\Enums\StockDirection;
+use App\Enums\StockMovementType;
 use App\Models\Material;
 use App\Models\PurchaseItem;
 use App\Models\StockCount;
@@ -136,6 +138,110 @@ class StockCountService
             ]);
 
             ActivityLog::record(ActivityDescription::StockCountSubmitted, $count, causer: $by);
+
+            return $count;
+        });
+    }
+
+    /**
+     * Approve a count sent for approval: each difference becomes an
+     * adjustment movement ("تسوية جرد"), in or out, linked to the count. The
+     * difference is the one taken when each line was counted, so a movement
+     * made since then stays where it is.
+     *
+     * Refused if the store no longer holds enough to take a shortage out
+     * (used since the count): that count is rejected and counted again.
+     */
+    public function approve(User $by, StockCount $count, ?string $note = null): StockCount
+    {
+        Gate::forUser($by)->authorize(Permission::ApproveStockCount->value);
+
+        $note = $note !== null && trim($note) !== '' ? trim($note) : null;
+
+        if ($note !== null && mb_strlen($note) > 500) {
+            throw ValidationException::withMessages(['note' => 'الملاحظة حتى 500 حرف.']);
+        }
+
+        return DB::transaction(function () use ($by, $count, $note): StockCount {
+            $count = StockCount::query()->lockForUpdate()->findOrFail($count->id);
+
+            if ($count->status !== StockCountStatus::Submitted) {
+                throw ValidationException::withMessages(['count' => "الجرد {$count->status->label()}، ولا يُعتمد."]);
+            }
+
+            $lines = $count->items()->with('material')->orderBy('material_id')->get()
+                ->filter(fn (StockCountItem $item): bool => bccomp($item->difference(), '0', 3) !== 0);
+
+            $short = $lines->filter(fn (StockCountItem $item): bool => bccomp($item->difference(), '0', 3) < 0
+                && bccomp(ltrim($item->difference(), '-'), $this->stock->balance($item->material), 3) > 0);
+
+            if ($short->isNotEmpty()) {
+                throw ValidationException::withMessages(['count' => 'استُخدم بعد العدّ من: '
+                    .$short->map(fn (StockCountItem $item): string => $item->material->name)->implode('، ')
+                    .'، فلا يكفي المخزن لتسوية نقصه. ارفض الجرد واطلب عدّاً جديداً.']);
+            }
+
+            foreach ($lines as $item) {
+                $difference = $item->difference();
+                $out = bccomp($difference, '0', 3) < 0;
+
+                $this->stock->record(
+                    $item->material,
+                    $out ? StockDirection::Out : StockDirection::In,
+                    ltrim($difference, '-'),
+                    StockMovementType::StockCount,
+                    $by,
+                    $count,
+                    $out ? 'نقص في الجرد' : 'زيادة في الجرد',
+                );
+            }
+
+            $count->update([
+                'status' => StockCountStatus::Approved,
+                'decided_at' => now(),
+                'decided_by' => $by->id,
+                'decision_note' => $note,
+            ]);
+
+            ActivityLog::record(ActivityDescription::StockCountApproved, $count, [
+                'attributes' => ['lines' => (string) $lines->count(), 'note' => $note],
+            ], causer: $by);
+
+            return $count;
+        });
+    }
+
+    /**
+     * Reject a count sent for approval, with the reason: nothing in the
+     * store changes, and another count may start.
+     */
+    public function reject(User $by, StockCount $count, string $reason): StockCount
+    {
+        Gate::forUser($by)->authorize(Permission::ApproveStockCount->value);
+
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب الرفض (من 5 أحرف حتى 500).']);
+        }
+
+        return DB::transaction(function () use ($by, $count, $reason): StockCount {
+            $count = StockCount::query()->lockForUpdate()->findOrFail($count->id);
+
+            if ($count->status !== StockCountStatus::Submitted) {
+                throw ValidationException::withMessages(['reason' => "الجرد {$count->status->label()}، ولا يُرفض."]);
+            }
+
+            $count->update([
+                'status' => StockCountStatus::Rejected,
+                'decided_at' => now(),
+                'decided_by' => $by->id,
+                'decision_note' => $reason,
+            ]);
+
+            ActivityLog::record(ActivityDescription::StockCountRejected, $count, [
+                'attributes' => ['note' => $reason],
+            ], causer: $by);
 
             return $count;
         });

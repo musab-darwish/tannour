@@ -8,6 +8,17 @@
             <p class="font-bold">ملغى</p>
             <p class="mt-1">ألغاه {{ $count->decidedBy?->name }} في {{ $count->decided_at->translatedFormat('j F Y، H:i') }}. السبب: {{ $count->decision_note }}. لم يتغير شيء في المخزن.</p>
         </div>
+    @elseif ($count->status === \App\Enums\StockCountStatus::Approved)
+        <div role="note" class="rounded-md bg-success-soft px-4 py-3 text-success-ink">
+            <p class="font-bold">معتمد</p>
+            {{-- One line: a line break before "،" or "." would show as a space. --}}
+            <p class="mt-1">اعتمده {{ $count->decidedBy?->name }} في {{ $count->decided_at->translatedFormat('j F Y، H:i') }}{{ $count->decided_by === $count->submitted_by ? ' (وهو من أرسله)' : '' }}{{ $adjusted->isEmpty() ? '. كل المواد طابقت المسجّل، فلم تلزم تسوية.' : '، وسُوّيت '.$adjusted->count().' '.($adjusted->count() === 1 ? 'مادة' : 'مواد').' في المخزن بحركة "تسوية جرد".' }}</p>
+        </div>
+    @elseif ($count->status === \App\Enums\StockCountStatus::Rejected)
+        <div role="note" class="rounded-md bg-danger-soft px-4 py-3 text-danger-ink">
+            <p class="font-bold">مرفوض</p>
+            <p class="mt-1">رفضه {{ $count->decidedBy?->name }} في {{ $count->decided_at->translatedFormat('j F Y، H:i') }}. السبب: {{ $count->decision_note }}. لم يتغير شيء في المخزن.</p>
+        </div>
     @elseif ($count->status === \App\Enums\StockCountStatus::Submitted)
         <p role="note" class="rounded-md bg-warning-soft px-4 py-3 text-warning-ink">
             أرسله {{ $count->submittedBy?->name }} في {{ $count->submitted_at->translatedFormat('j F Y، H:i') }}، وينتظر اعتماد صاحب المخبز. كمياته لا تتغير بعد الآن.
@@ -125,6 +136,65 @@
             @endforeach
         </tbody>
     </x-table>
+
+    {{-- The owner's decision: approve (the differences are adjusted) or reject with a reason. --}}
+    @if ($canDecide)
+        <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="decide-title">
+            <h2 id="decide-title" class="text-lg font-bold">الاعتماد</h2>
+
+            @if ($adjusted->isEmpty())
+                <p>كل المواد طابقت المسجّل: الاعتماد لا يغيّر شيئاً في المخزن.</p>
+            @else
+                <div>
+                    <p>عند الاعتماد تُسجَّل حركات "تسوية جرد":</p>
+                    <ul class="mt-2 flex flex-col gap-1">
+                        @foreach ($adjusted as $item)
+                            @php
+                                $difference = $item->difference();
+                            @endphp
+                            <li class="flex flex-wrap items-baseline justify-between gap-x-3">
+                                <span>{{ $item->material->name }}</span>
+                                <span @class(['font-bold', 'text-danger-ink' => bccomp($difference, '0', 3) < 0, 'text-success-ink' => bccomp($difference, '0', 3) > 0])>
+                                    {{ bccomp($difference, '0', 3) < 0 ? 'يخرج' : 'يدخل' }}
+                                    <span dir="ltr" class="tabular-nums">{{ $trim(ltrim($difference, '-')) }}</span> {{ $item->material->unit->symbol() }}
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            @if ($count->submitted_by === auth()->id())
+                <p class="text-sm text-ink-muted">أنت من أرسل هذا الجرد؛ يظهر ذلك عند اعتماده.</p>
+            @endif
+
+            @if ($rejecting)
+                <form wire:submit="reject" class="flex animate-fade-in flex-col gap-4" novalidate>
+                    <x-form.input name="rejectReason" label="سبب الرفض" autocomplete="off" placeholder="مثلاً: فرق الطحين كبير، أعيدوا العدّ" autofocus />
+                    <div class="flex gap-2 *:flex-1">
+                        <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="reject">رفض الجرد</x-button>
+                        <x-button variant="secondary" wire:click="$set('rejecting', false)">تراجع</x-button>
+                    </div>
+                </form>
+            @else
+                {{-- A grid, not flex-1: the confirm's wrapper is display:contents, so its button is the grid item. --}}
+                <div class="grid grid-cols-2 gap-2 sm:flex">
+                    <x-confirm
+                        title="اعتماد الجرد؟"
+                        :message="$adjusted->isEmpty() ? 'لا فروقات: لن يتغير شيء في المخزن.' : 'تُسجَّل حركات التسوية في المخزن، ولا يُتراجع عنها؛ الخطأ يُصحَّح بجرد جديد.'"
+                        confirm-label="اعتماد"
+                        tone="neutral"
+                        wire:click="approve"
+                    >
+                        <x-slot:trigger>
+                            <x-button variant="outline-success">اعتماد</x-button>
+                        </x-slot:trigger>
+                    </x-confirm>
+                    <x-button variant="outline-danger" wire:click="$set('rejecting', true)">رفض</x-button>
+                </div>
+            @endif
+        </section>
+    @endif
 
     @if ($canCount && $cancelling)
         <form wire:submit="cancelCount" class="flex animate-fade-in flex-col gap-4 rounded-lg border border-danger/40 bg-surface p-4 sm:p-5" novalidate>
