@@ -1,0 +1,111 @@
+@php
+    $trim = fn (?string $value): string => \App\Support\Numbers::trimDecimal((string) $value);
+@endphp
+
+<div class="mx-auto flex max-w-3xl flex-col gap-5">
+    <form wire:submit="save" class="flex flex-col gap-5" novalidate>
+        <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="batch-title">
+            <h2 id="batch-title" class="text-lg font-bold">الدفعة</h2>
+
+            @if ($products->count() > 1)
+                <x-form.select name="productId" label="المنتج" wire:model="productId">
+                    @foreach ($products as $product)
+                        <option value="{{ $product->id }}">{{ $product->name }}</option>
+                    @endforeach
+                </x-form.select>
+            @endif
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <x-form.input name="flourKg" label="الطحين (كغ)" inputmode="decimal" autocomplete="off" blur ltr />
+                <x-form.input name="breadKg" label="الخبز الجيد (كغ)" inputmode="decimal" autocomplete="off" blur ltr />
+                <x-form.input name="wasteKg" label="التالف في الفرن (كغ)" inputmode="decimal" autocomplete="off" placeholder="0" hint="محروق أو مشوّه." blur ltr />
+            </div>
+
+            {{-- What the flour should give, and what is missing beyond the spoiled. --}}
+            <dl class="grid grid-cols-2 gap-3 rounded-md bg-dough px-3 py-3" aria-live="polite">
+                <div>
+                    <dt class="text-sm text-ink-muted">المتوقع (× {{ $trim($ratio) }})</dt>
+                    <dd class="text-lg font-bold">
+                        @if ($expected !== null)
+                            <span dir="ltr" class="tabular-nums">{{ $trim($expected) }}</span> كغ
+                        @else
+                            <span class="font-normal text-ink-muted">—</span>
+                        @endif
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-ink-muted">هدر غير مفسَّر</dt>
+                    <dd @class(['text-lg font-bold', 'text-danger-ink' => $loss !== null && bccomp($loss, '0', 3) > 0, 'text-success-ink' => $loss !== null && bccomp($loss, '0', 3) <= 0])>
+                        @if ($loss !== null)
+                            <span dir="ltr" class="tabular-nums">{{ $trim($loss) }}</span> كغ
+                        @else
+                            <span class="font-normal text-ink-muted">—</span>
+                        @endif
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="materials-title">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="materials-title" class="text-lg font-bold">المواد الأخرى</h2>
+                <x-button variant="ghost" size="sm" wire:click="likeLastBatch" wire:loading.attr="disabled" wire:target="likeLastBatch">مثل الدفعة السابقة</x-button>
+            </div>
+
+            @error('materials')
+                <p role="alert" class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+            @enderror
+
+            <ul class="flex flex-col gap-3">
+                @foreach ($materials as $i => $line)
+                    @php
+                        $material = ctype_digit((string) ($line['material_id'] ?? '')) ? $materialOptions->get((int) $line['material_id']) : null;
+                    @endphp
+                    <li wire:key="material-{{ $i }}" class="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-end gap-2">
+                        <x-form.select :name="'materials.'.$i.'.material_id'" :label="$i === 0 ? 'المادة' : ''" wire:model.live="materials.{{ $i }}.material_id" :aria-label="'المادة '.($i + 1)">
+                            <option value="">اختر...</option>
+                            @foreach ($materialOptions as $option)
+                                <option value="{{ $option->id }}">{{ $option->name }}</option>
+                            @endforeach
+                        </x-form.select>
+                        <x-form.input
+                            :name="'materials.'.$i.'.quantity'"
+                            :label="$i === 0 ? 'الكمية' : ''"
+                            :aria-label="'الكمية '.($i + 1).($material ? ' ('.$material->unit->symbol().')' : '')"
+                            :placeholder="$material?->unit->symbol()"
+                            inputmode="decimal"
+                            autocomplete="off"
+                            compact
+                            ltr
+                        />
+                        <x-button variant="ghost" size="sm" wire:click="removeMaterial({{ $i }})" :aria-label="'حذف المادة '.($i + 1)" class="mb-1 text-danger-ink">حذف</x-button>
+                    </li>
+                @endforeach
+            </ul>
+
+            <x-button variant="secondary" wire:click="addMaterial" class="sm:w-fit">إضافة مادة</x-button>
+        </section>
+
+        <x-form.actions>
+            <x-button type="submit" wire:loading.attr="disabled" wire:target="save">تسجيل الدفعة</x-button>
+        </x-form.actions>
+    </form>
+
+    @if ($todays->isNotEmpty())
+        <section class="flex flex-col gap-3" aria-labelledby="todays-title">
+            <h2 id="todays-title" class="text-lg font-bold">دفعاتك اليوم</h2>
+            <ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-4">
+                @foreach ($todays as $batch)
+                    <li wire:key="batch-{{ $batch->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                        <p class="flex flex-wrap items-baseline gap-x-2">
+                            <span class="font-bold tabular-nums">#{{ $batch->id }}</span>
+                            <span><span dir="ltr" class="tabular-nums">{{ $trim($batch->flour_kg) }}</span> كغ طحين ← <span dir="ltr" class="tabular-nums">{{ $trim($batch->bread_kg) }}</span> كغ خبز</span>
+                            <span class="text-sm text-ink-muted tabular-nums">{{ $batch->produced_at->format('H:i') }}</span>
+                        </p>
+                        <x-badge :tone="$batch->status->tone()">{{ $batch->status->label() }}</x-badge>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+</div>

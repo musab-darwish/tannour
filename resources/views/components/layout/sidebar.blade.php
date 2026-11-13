@@ -58,6 +58,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can(\App\Enums\Permission::RecordProduction->value)
+            <x-layout.nav-link :href="route('production.record')" :active="request()->routeIs('production.*')">
+                الإنتاج
+            </x-layout.nav-link>
+        @endcan
+
         @can('viewAny', \App\Models\Material::class)
             <x-layout.nav-link :href="route('materials.index')" :active="request()->routeIs('materials.*')">
                 المخزون
