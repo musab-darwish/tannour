@@ -123,6 +123,7 @@ class Index extends Component
             'logoVersion' => md5($settings->get(SettingKey::BakeryLogo)),
             'roundingSteps' => SettingKey::ROUNDING_STEPS,
             'currencyForms' => SettingKey::CURRENCY_FORMS,
+            'workDayHours' => SettingKey::WORK_DAY_HOURS,
         ]);
     }
 

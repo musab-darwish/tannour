@@ -9,6 +9,7 @@ use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\ProductionBatch;
 use App\Services\ProductionService;
+use App\Support\WorkDay;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +22,7 @@ use Livewire\Component;
  * with its weights, the bread expected and what is missing beyond the
  * spoiled. Each is confirmed with a rating of its bread (good, acceptable,
  * or bad with a note), or rejected with a reason (its flour and materials
- * go back to stock). Below, today's batches already decided.
+ * go back to stock). Below, the batches decided this working day.
  */
 #[Title('تأكيد الإنتاج')]
 class Verify extends Component
@@ -141,7 +142,7 @@ class Verify extends Component
                 ->get(),
             'decidedToday' => ProductionBatch::query()
                 ->where('status', '!=', ProductionBatchStatus::Pending)
-                ->where('decided_at', '>=', today())
+                ->where('decided_at', '>=', WorkDay::start(WorkDay::today()))
                 ->with(['recordedBy', 'decidedBy'])
                 ->latest('decided_at')
                 ->get(),

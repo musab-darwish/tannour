@@ -28,6 +28,7 @@ use App\Livewire\Users;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Material;
+use App\Models\ProductionBatch;
 use App\Models\StockCount;
 use Illuminate\Support\Facades\Route;
 
@@ -113,6 +114,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
         Route::livewire('/production/verify', Production\Verify::class)
             ->middleware('can:'.Permission::VerifyProduction->value)
             ->name('production.verify');
+
+        Route::livewire('/production/day', Production\Day::class)
+            ->can('viewAny', ProductionBatch::class)
+            ->name('production.day');
 
         Route::livewire('/stock-counts', StockCounts\Index::class)
             ->can('viewAny', StockCount::class)

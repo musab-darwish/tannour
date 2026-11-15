@@ -13,6 +13,7 @@ use App\Models\ProductionBatch;
 use App\Services\ProductionService;
 use App\Services\SettingsService;
 use App\Support\Numbers;
+use App\Support\WorkDay;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -207,11 +208,12 @@ class Record extends Component
             'ratio' => $ratio,
             'expected' => $expected,
             'loss' => $expected !== null && $bread !== null && $waste !== null ? bcsub(bcsub($expected, $bread, 3), $waste, 3) : null,
-            // Today's, and any still waiting from before: one recorded just before midnight can still be withdrawn.
+            // This working day's, and any still waiting from before: one left waiting can still be withdrawn.
+            'dayStart' => WorkDay::start(WorkDay::today()),
             'mine' => ProductionBatch::query()
                 ->where('recorded_by', auth()->id())
                 ->where(fn ($query) => $query
-                    ->where('produced_at', '>=', today())
+                    ->where('produced_at', '>=', WorkDay::start(WorkDay::today()))
                     ->orWhere('status', ProductionBatchStatus::Pending))
                 ->latest('id')
                 ->get(),

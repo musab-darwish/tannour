@@ -18,6 +18,7 @@ enum SettingKey: string
 
     case FlourToBreadRatio = 'flour_to_bread_ratio';
     case StandardBagWeightKg = 'standard_bag_weight_kg';
+    case WorkDayStartHour = 'work_day_start_hour';
 
     case QuickWeights = 'quick_weights';
     case RoundingStep = 'rounding_step';
@@ -33,6 +34,9 @@ enum SettingKey: string
     public const array ROUNDING_STEPS = ['0.01', '0.10', '0.50', '1.00'];
 
     public const array CURRENCY_FORMS = ['₪', 'شيكل', 'ش'];
+
+    /** The hours a working day may start at: midnight to noon. */
+    public const array WORK_DAY_HOURS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 
     /** A decimal with up to 4 whole digits and 3 decimals, like a weight. */
     private const string DECIMAL_PATTERN = 'regex:/^\d{1,4}(\.\d{1,3})?$/';
@@ -54,6 +58,7 @@ enum SettingKey: string
             self::BakeryAddress, self::BakeryPhone, self::BakeryLogo => '',
             self::FlourToBreadRatio => '1.000',
             self::StandardBagWeightKg => '25.000',
+            self::WorkDayStartHour => '4',
             self::QuickWeights => '1,1.5,2,3',
             self::RoundingStep => '0.10',
             self::UnusualWeightKg => '10.000',
@@ -75,6 +80,7 @@ enum SettingKey: string
             self::BakeryLogo => 'الشعار',
             self::FlourToBreadRatio => 'الخبز الناتج من كيلو طحين (كغ)',
             self::StandardBagWeightKg => 'وزن الكيس القياسي (كغ)',
+            self::WorkDayStartHour => 'بداية يوم العمل',
             self::QuickWeights => 'أزرار الوزن السريعة (كغ)',
             self::RoundingStep => 'درجة تقريب الفاتورة',
             self::UnusualWeightKg => 'وزن يطلب تأكيداً عند البيع (كغ)',
@@ -112,6 +118,7 @@ enum SettingKey: string
             self::BakeryLogo => ['nullable', 'string'],
             self::FlourToBreadRatio => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:5'],
             self::StandardBagWeightKg => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:200'],
+            self::WorkDayStartHour => ['required', 'string', Rule::in(self::WORK_DAY_HOURS)],
             self::QuickWeights => ['required', 'string', new WeightList],
             self::RoundingStep => ['required', 'string', Rule::in(self::ROUNDING_STEPS)],
             self::UnusualWeightKg => ['required', 'string', self::DECIMAL_PATTERN, 'numeric', 'gt:0', 'max:999'],

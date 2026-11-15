@@ -84,6 +84,17 @@
             hint="يُنبَّه الكاشير إن زاد وزن الطحين عن عدد الأكياس × هذا الوزن."
             ltr
         />
+
+        <x-form.select
+            name="values.work_day_start_hour"
+            :label="$key::WorkDayStartHour->label()"
+            wire:model="values.work_day_start_hour"
+            hint="ما قبل هذه الساعة يُحسب على اليوم السابق، في الإنتاج والمطابقة. تغييرها يغيّر تجميع الأيام السابقة أيضاً."
+        >
+            @foreach ($workDayHours as $hour)
+                <option value="{{ $hour }}">{{ str_pad($hour, 2, '0', STR_PAD_LEFT) }}:00{{ $hour === '0' ? ' (منتصف الليل)' : '' }}</option>
+            @endforeach
+        </x-form.select>
     </section>
 
     <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5">
