@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ProductionBatchStatus;
+use App\Enums\QualityRating;
 use Database\Factories\ProductionBatchFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -27,10 +28,12 @@ use LogicException;
  * @property ProductionBatchStatus $status
  * @property ?Carbon $decided_at
  * @property ?string $decision_note
+ * @property ?QualityRating $quality how the bread came out; set only when confirmed (none on batches confirmed before 5.4)
+ * @property ?string $quality_note why, always there when bad
  */
 #[Fillable([
     'product_id', 'flour_kg', 'bread_kg', 'waste_kg', 'bread_ratio', 'produced_at', 'recorded_by',
-    'status', 'decided_at', 'decided_by', 'decision_note', 'request_token',
+    'status', 'decided_at', 'decided_by', 'decision_note', 'quality', 'quality_note', 'request_token',
 ])]
 class ProductionBatch extends Model
 {
@@ -38,7 +41,7 @@ class ProductionBatch extends Model
     use HasFactory;
 
     /** What may change after it is recorded: the monitor's decision, or its withdrawal. */
-    private const array CHANGEABLE = ['status', 'decided_at', 'decided_by', 'decision_note', 'updated_at'];
+    private const array CHANGEABLE = ['status', 'decided_at', 'decided_by', 'decision_note', 'quality', 'quality_note', 'updated_at'];
 
     protected static function booted(): void
     {
@@ -70,6 +73,7 @@ class ProductionBatch extends Model
             'produced_at' => 'datetime',
             'status' => ProductionBatchStatus::class,
             'decided_at' => 'datetime',
+            'quality' => QualityRating::class,
         ];
     }
 

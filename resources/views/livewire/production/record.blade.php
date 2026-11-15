@@ -104,12 +104,15 @@
                         </p>
                         <span class="flex items-center gap-2">
                             <x-badge :tone="$batch->status->tone()">{{ $batch->status->label() }}</x-badge>
+                            @if ($batch->quality)
+                                <x-badge :tone="$batch->quality->tone()">{{ $batch->quality->label() }}</x-badge>
+                            @endif
                             @if ($batch->status === \App\Enums\ProductionBatchStatus::Pending && $cancellingId !== $batch->id)
                                 <x-button variant="ghost" size="sm" aria-label="إلغاء الدفعة #{{ $batch->id }}" wire:click="startCancelling({{ $batch->id }})">إلغاء</x-button>
                             @endif
                         </span>
-                        @if ($batch->decision_note)
-                            <p class="basis-full text-sm text-ink-muted">{{ $batch->decision_note }}</p>
+                        @if ($batch->decision_note || $batch->quality_note)
+                            <p class="basis-full text-sm text-ink-muted">{{ $batch->decision_note ?? $batch->quality_note }}</p>
                         @endif
                         @if ($cancellingId === $batch->id)
                             <form wire:submit="cancel" class="flex basis-full animate-fade-in flex-col gap-3 pt-1" novalidate>

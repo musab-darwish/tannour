@@ -4,6 +4,7 @@ namespace App\Livewire\Production;
 
 use App\Enums\Permission;
 use App\Enums\ProductionBatchStatus;
+use App\Enums\QualityRating;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\ProductionBatch;
@@ -18,8 +19,9 @@ use Livewire\Component;
 /**
  * The monitor's check of what was baked: every batch waiting, oldest first,
  * with its weights, the bread expected and what is missing beyond the
- * spoiled. Each is confirmed, or rejected with a reason (its flour and
- * materials go back to stock). Below, today's batches already decided.
+ * spoiled. Each is confirmed with a rating of its bread (good, acceptable,
+ * or bad with a note), or rejected with a reason (its flour and materials
+ * go back to stock). Below, today's batches already decided.
  */
 #[Title('تأكيد الإنتاج')]
 class Verify extends Component
@@ -32,6 +34,12 @@ class Verify extends Component
 
     public string $rejectReason = '';
 
+    /** The batch being rated bad, waiting for its note. Only the server sets it. */
+    #[Locked]
+    public ?int $ratingBadId = null;
+
+    public string $qualityNote = '';
+
     /**
      * Runs on every request, so a permission removed while the page is
      * open takes effect at once.
@@ -41,13 +49,51 @@ class Verify extends Component
         Gate::authorize(Permission::VerifyProduction->value);
     }
 
-    public function verify(int $batchId, ProductionService $production): void
+    /**
+     * Confirm with a good or acceptable rating, in one tap. A bad rating
+     * goes through startRatingBad(), for its note.
+     */
+    public function verify(int $batchId, string $quality, ProductionService $production): void
+    {
+        $rating = QualityRating::tryFrom($quality);
+
+        if ($rating === null || $rating === QualityRating::Bad) {
+            return;
+        }
+
+        $batch = ProductionBatch::query()->findOrFail($batchId);
+
+        if ($this->attempt(fn () => $production->verify(auth()->user(), $batch, $rating))) {
+            $this->toast("أُكّدت دفعة الإنتاج #{$batch->id}، وجودتها {$rating->label()}.");
+        }
+    }
+
+    public function startRatingBad(int $batchId): void
     {
         $batch = ProductionBatch::query()->findOrFail($batchId);
 
-        if ($this->attempt(fn () => $production->verify(auth()->user(), $batch))) {
-            $this->toast("أُكّدت دفعة الإنتاج #{$batch->id}.");
+        if ($batch->status === ProductionBatchStatus::Pending) {
+            $this->closeForms();
+            $this->ratingBadId = $batch->id;
         }
+    }
+
+    public function verifyBad(ProductionService $production): void
+    {
+        if ($this->ratingBadId === null) {
+            return;
+        }
+
+        $batch = ProductionBatch::query()->findOrFail($this->ratingBadId);
+
+        try {
+            $production->verify(auth()->user(), $batch, QualityRating::Bad, $this->qualityNote);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['qualityNote' => $exception->validator->errors()->first()]);
+        }
+
+        $this->closeForms();
+        $this->toast("أُكّدت دفعة الإنتاج #{$batch->id}، وجودتها سيئة.", ToastType::Warning);
     }
 
     public function startRejecting(int $batchId): void
@@ -55,15 +101,15 @@ class Verify extends Component
         $batch = ProductionBatch::query()->findOrFail($batchId);
 
         if ($batch->status === ProductionBatchStatus::Pending) {
-            $this->resetValidation();
+            $this->closeForms();
             $this->rejectingId = $batch->id;
-            $this->rejectReason = '';
         }
     }
 
-    public function stopRejecting(): void
+    /** Close whichever form is open: one at a time. */
+    public function closeForms(): void
     {
-        $this->reset('rejectingId', 'rejectReason');
+        $this->reset('rejectingId', 'rejectReason', 'ratingBadId', 'qualityNote');
         $this->resetValidation();
     }
 
@@ -81,7 +127,7 @@ class Verify extends Component
             throw ValidationException::withMessages(['rejectReason' => $exception->validator->errors()->first()]);
         }
 
-        $this->stopRejecting();
+        $this->closeForms();
         $this->toast("رُفضت دفعة الإنتاج #{$batch->id}، وعاد طحينها وموادها إلى المخزن.", ToastType::Warning);
     }
 

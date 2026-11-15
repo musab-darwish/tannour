@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityDescription;
 use App\Enums\Permission;
 use App\Enums\ProductionBatchStatus;
+use App\Enums\QualityRating;
 use App\Enums\SettingKey;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
@@ -28,7 +29,8 @@ use Illuminate\Validation\ValidationException;
  * never entered must not cost the record of what was baked. The stock
  * screen flags the negative balance until a purchase or a count fixes it.
  *
- * The production manager records; the monitor confirms or rejects (5.3).
+ * The production manager records; the monitor confirms, rating the bread,
+ * or rejects.
  * The request token works as in a sale: the same request twice records
  * the batch once.
  */
@@ -106,13 +108,15 @@ class ProductionService
     }
 
     /**
-     * The monitor confirms the quantities: the batch is final from now on.
+     * The monitor confirms the quantities and rates the bread in the same
+     * step: the batch is final from now on. A bad rating needs a note
+     * saying why; the others may carry one.
      *
      * Never by whoever recorded it, the owner included: a confirmation is a
      * second pair of eyes, or it means nothing. Rejecting your own batch
      * stays open, since it only gives the stock back.
      */
-    public function verify(User $by, ProductionBatch $batch): ProductionBatch
+    public function verify(User $by, ProductionBatch $batch, QualityRating $quality, string $note = ''): ProductionBatch
     {
         Gate::forUser($by)->authorize(Permission::VerifyProduction->value);
 
@@ -120,16 +124,28 @@ class ProductionService
             throw ValidationException::withMessages(['reason' => 'لا تؤكد دفعة سجّلتها. يؤكدها مراقب غيرك.']);
         }
 
-        return DB::transaction(function () use ($by, $batch): ProductionBatch {
+        $note = trim($note);
+
+        if (mb_strlen($note) > 500 || ($quality === QualityRating::Bad && mb_strlen($note) < 5)) {
+            throw ValidationException::withMessages(['quality_note' => $quality === QualityRating::Bad
+                ? 'اكتب ما السيئ في الخبز (من 5 أحرف حتى 500).'
+                : 'الملاحظة حتى 500 حرف.']);
+        }
+
+        return DB::transaction(function () use ($by, $batch, $quality, $note): ProductionBatch {
             $batch = $this->lockedPending($batch, 'reason');
 
             $batch->update([
                 'status' => ProductionBatchStatus::Verified,
                 'decided_at' => now(),
                 'decided_by' => $by->id,
+                'quality' => $quality,
+                'quality_note' => $note === '' ? null : $note,
             ]);
 
-            ActivityLog::record(ActivityDescription::ProductionVerified, $batch, causer: $by);
+            ActivityLog::record(ActivityDescription::ProductionVerified, $batch, [
+                'attributes' => array_filter(['quality' => $quality->value, 'quality_note' => $batch->quality_note]),
+            ], causer: $by);
 
             return $batch;
         });

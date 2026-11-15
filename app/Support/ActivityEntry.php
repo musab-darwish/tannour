@@ -10,6 +10,7 @@ use App\Enums\DrawerDirection;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
+use App\Enums\QualityRating;
 use App\Enums\SettingKey;
 use App\Enums\Unit;
 use App\Models\Activity;
@@ -98,6 +99,8 @@ class ActivityEntry
         'purchases' => 'فواتير الشراء',
         'bread_out' => 'الخبز الناتج',
         'waste' => 'التالف',
+        'quality' => 'الجودة',
+        'quality_note' => 'ملاحظة الجودة',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -334,6 +337,7 @@ class ActivityEntry
             'min_stock' => Numbers::trimDecimal((string) $value),
             'unit' => Unit::tryFrom((string) $value)?->label() ?? (string) $value,
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
+            'quality' => QualityRating::tryFrom((string) $value)?->label() ?? (string) $value,
             // The stored path means nothing to a reader; what matters is that it changed.
             SettingKey::BakeryLogo->value => 'مرفوع',
             'type' => PriceType::tryFrom((string) $value)?->label() ?? CustomerType::tryFrom((string) $value)?->label() ?? (string) $value,

@@ -3,7 +3,7 @@
 @endphp
 
 <div class="mx-auto flex max-w-3xl flex-col gap-5" wire:poll.30s>
-    <p class="text-ink-muted">قارن الأوزان بما تراه في الفرن، ثم أكّد الدفعة أو ارفضها بسبب. الرفض يعيد طحينها وموادها إلى المخزن.</p>
+    <p class="text-ink-muted">قارن الأوزان بما تراه في الفرن، وانظر إلى الخبز: لونه ونضجه وحجمه. ثم أكّد الدفعة بتقييم جودتها، أو ارفض أوزانها بسبب إن كانت غير صحيحة، فيعود طحينها وموادها إلى المخزن.</p>
 
     <section class="flex flex-col gap-3" aria-labelledby="pending-title">
         <h2 id="pending-title" class="text-lg font-bold">
@@ -60,7 +60,15 @@
                                 <x-form.input name="rejectReason" label="سبب الرفض" autocomplete="off" placeholder="مثلاً: الخبز الموزون أقل مما سُجّل" autofocus />
                                 <div class="flex gap-2 *:flex-1">
                                     <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="reject">رفض الدفعة</x-button>
-                                    <x-button variant="secondary" wire:click="stopRejecting">تراجع</x-button>
+                                    <x-button variant="secondary" wire:click="closeForms">تراجع</x-button>
+                                </div>
+                            </form>
+                        @elseif ($ratingBadId === $batch->id)
+                            <form wire:submit="verifyBad" class="flex animate-fade-in flex-col gap-3" novalidate>
+                                <x-form.input name="qualityNote" label="ما السيئ في الخبز؟" autocomplete="off" placeholder="مثلاً: محروق من الأسفل، الفرن حار زيادة" autofocus />
+                                <div class="flex gap-2 *:flex-1">
+                                    <x-button type="submit" aria-label="تأكيد الدفعة #{{ $batch->id }} بجودة سيئة" wire:loading.attr="disabled" wire:target="verifyBad">تأكيد</x-button>
+                                    <x-button variant="secondary" wire:click="closeForms">تراجع</x-button>
                                 </div>
                             </form>
                         @elseif ($batch->recorded_by === auth()->id())
@@ -69,9 +77,16 @@
                                 <x-button variant="outline-danger" aria-label="رفض الدفعة #{{ $batch->id }}" wire:click="startRejecting({{ $batch->id }})">رفض</x-button>
                             </div>
                         @else
-                            <div class="grid grid-cols-2 gap-2 sm:flex">
-                                <x-button variant="outline-success" aria-label="تأكيد الدفعة #{{ $batch->id }}" wire:click="verify({{ $batch->id }})" wire:loading.attr="disabled" wire:target="verify({{ $batch->id }})">تأكيد</x-button>
-                                <x-button variant="outline-danger" aria-label="رفض الدفعة #{{ $batch->id }}" wire:click="startRejecting({{ $batch->id }})">رفض</x-button>
+                            <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                                <div class="flex flex-col gap-2" role="group" aria-labelledby="rate-{{ $batch->id }}">
+                                    <p id="rate-{{ $batch->id }}" class="text-sm text-ink-muted">أكّد بجودة الخبز:</p>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <x-button variant="outline-success" aria-label="تأكيد الدفعة #{{ $batch->id }} بجودة جيدة" wire:click="verify({{ $batch->id }}, 'good')" wire:loading.attr="disabled" wire:target="verify({{ $batch->id }}, 'good')">جيد</x-button>
+                                        <x-button variant="secondary" aria-label="تأكيد الدفعة #{{ $batch->id }} بجودة مقبولة" wire:click="verify({{ $batch->id }}, 'acceptable')" wire:loading.attr="disabled" wire:target="verify({{ $batch->id }}, 'acceptable')">مقبول</x-button>
+                                        <x-button variant="outline-danger" aria-label="تأكيد الدفعة #{{ $batch->id }} بجودة سيئة" wire:click="startRatingBad({{ $batch->id }})">سيئ</x-button>
+                                    </div>
+                                </div>
+                                <x-button variant="ghost" aria-label="رفض أوزان الدفعة #{{ $batch->id }}" wire:click="startRejecting({{ $batch->id }})">رفض الأوزان</x-button>
                             </div>
                         @endif
                     </li>
@@ -92,9 +107,14 @@
                             <span class="text-sm text-ink-muted">{{ $batch->decidedBy?->name }}{{ $batch->decided_by === $batch->recorded_by ? ' (وهو من سجّلها)' : '' }}</span>
                         </p>
                         <span class="flex flex-col items-end gap-1">
-                            <x-badge :tone="$batch->status->tone()">{{ $batch->status->label() }}</x-badge>
-                            @if ($batch->decision_note)
-                                <span class="text-sm text-ink-muted">{{ $batch->decision_note }}</span>
+                            <span class="flex gap-1">
+                                <x-badge :tone="$batch->status->tone()">{{ $batch->status->label() }}</x-badge>
+                                @if ($batch->quality)
+                                    <x-badge :tone="$batch->quality->tone()">{{ $batch->quality->label() }}</x-badge>
+                                @endif
+                            </span>
+                            @if ($batch->decision_note || $batch->quality_note)
+                                <span class="text-sm text-ink-muted">{{ $batch->decision_note ?? $batch->quality_note }}</span>
                             @endif
                         </span>
                     </li>

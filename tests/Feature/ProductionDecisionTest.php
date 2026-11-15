@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Enums\ProductionBatchStatus;
+use App\Enums\QualityRating;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
 use App\Livewire\Production\Record;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\MaterialService;
 use App\Services\ProductionService;
 use App\Services\StockService;
+use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -78,9 +80,11 @@ class ProductionDecisionTest extends TestCase
 
     public function test_the_monitor_confirms_a_batch_and_its_stock_stays_used(): void
     {
-        $batch = $this->production->verify($this->monitor, $this->bake());
+        $batch = $this->production->verify($this->monitor, $this->bake(), QualityRating::Good);
 
         $this->assertSame(ProductionBatchStatus::Verified, $batch->status);
+        $this->assertSame(QualityRating::Good, $batch->quality);
+        $this->assertNull($batch->quality_note);
         $this->assertSame($this->monitor->id, $batch->decided_by);
         $this->assertNotNull($batch->decided_at);
         $this->assertSame('450.000', $this->stock->balance(Material::flour()));
@@ -134,10 +138,10 @@ class ProductionDecisionTest extends TestCase
         }
 
         $this->assertSame(ProductionBatchStatus::Pending, $batch->fresh()->status);
-        $this->production->verify($this->monitor, $batch);
+        $this->production->verify($this->monitor, $batch, QualityRating::Good);
 
         foreach ([
-            fn () => $this->production->verify($this->monitor, $batch),
+            fn () => $this->production->verify($this->monitor, $batch, QualityRating::Good),
             fn () => $this->production->reject($this->monitor, $batch, 'رفض بعد التأكيد'),
             fn () => $this->production->cancel($this->baker, $batch, 'إلغاء بعد التأكيد'),
         ] as $decide) {
@@ -159,7 +163,7 @@ class ProductionDecisionTest extends TestCase
         $cashier = User::factory()->create()->assignRole(DefaultRole::Cashier);
 
         foreach ([
-            fn () => $this->production->verify($this->baker, $batch),   // the one who baked does not confirm it
+            fn () => $this->production->verify($this->baker, $batch, QualityRating::Good),   // the one who baked does not confirm it
             fn () => $this->production->reject($cashier, $batch, 'سبب كافٍ للرفض'),
             fn () => $this->production->cancel($this->monitor, $batch, 'سبب كافٍ للإلغاء'),
         ] as $decide) {
@@ -179,7 +183,7 @@ class ProductionDecisionTest extends TestCase
         $batch = $this->bake($owner);
 
         try {
-            $this->production->verify($owner, $batch);
+            $this->production->verify($owner, $batch, QualityRating::Good);
             $this->fail('The owner confirmed their own batch.');
         } catch (ValidationException $exception) {
             $this->assertStringContainsString('سجّلتها', $exception->validator->errors()->first('reason'));
@@ -196,9 +200,9 @@ class ProductionDecisionTest extends TestCase
 
         Livewire::test(Verify::class)
             ->assertSee('سجّلتها أنت، فيؤكدها مراقب غيرك.')
-            ->assertDontSeeHtml("aria-label=\"تأكيد الدفعة #{$other->id}\"")
+            ->assertDontSeeHtml("تأكيد الدفعة #{$other->id} بجودة")
             ->assertSeeHtml("aria-label=\"رفض الدفعة #{$other->id}\"")
-            ->call('verify', $other->id)
+            ->call('verify', $other->id, 'good')
             ->assertDispatched('toast', message: 'لا تؤكد دفعة سجّلتها. يؤكدها مراقب غيرك.', type: 'error');
 
         $this->assertSame(ProductionBatchStatus::Pending, $other->fresh()->status);
@@ -208,7 +212,7 @@ class ProductionDecisionTest extends TestCase
     {
         $this->travelTo(today()->subDay()->setTime(23, 50));
         $waiting = $this->bake();
-        $confirmed = $this->production->verify($this->monitor, $this->bake());
+        $confirmed = $this->production->verify($this->monitor, $this->bake(), QualityRating::Good);
         $this->travelBack();
 
         $this->actingAs($this->baker);
@@ -224,6 +228,91 @@ class ProductionDecisionTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame(ProductionBatchStatus::Cancelled, $waiting->fresh()->status);
+    }
+
+    public function test_a_bad_rating_needs_a_note_and_the_others_may_carry_one(): void
+    {
+        $batch = $this->bake();
+
+        foreach (['', '   ', 'سيئ'] as $note) {
+            try {
+                $this->production->verify($this->monitor, $batch, QualityRating::Bad, $note);
+                $this->fail("Rated bad with the note [{$note}].");
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('quality_note', $exception->errors());
+            }
+        }
+
+        $this->assertSame(ProductionBatchStatus::Pending, $batch->fresh()->status);
+
+        $bad = $this->production->verify($this->monitor, $batch, QualityRating::Bad, '  محروق من الأسفل  ');
+        $this->assertSame(QualityRating::Bad, $bad->quality);
+        $this->assertSame('محروق من الأسفل', $bad->quality_note);
+
+        $acceptable = $this->production->verify($this->monitor, $this->bake(), QualityRating::Acceptable, 'أصغر من العادة');
+        $this->assertSame('أصغر من العادة', $acceptable->quality_note);
+
+        $entry = new ActivityEntry(Activity::where('description', ActivityDescription::ProductionVerified->value)->oldest('id')->first());
+        $changes = collect($entry->changes())->keyBy('label');
+        $this->assertSame('سيئ', $changes['الجودة']['new']);
+        $this->assertSame('محروق من الأسفل', $changes['ملاحظة الجودة']['new']);
+    }
+
+    public function test_the_database_keeps_the_rating_honest(): void
+    {
+        $pending = $this->bake();
+        $rejected = $this->production->reject($this->monitor, $this->bake(), 'الخبز الموزون أقل');
+
+        $database = [
+            fn () => DB::table('production_batches')->where('id', $pending->id)->update(['quality' => 'good']),   // rated, not confirmed
+            fn () => DB::table('production_batches')->where('id', $pending->id)->update([
+                'status' => 'verified', 'decided_at' => now(), 'decided_by' => $this->monitor->id, 'quality' => 'bad',   // bad without a note
+            ]),
+            fn () => DB::table('production_batches')->where('id', $pending->id)->update([
+                'status' => 'verified', 'decided_at' => now(), 'decided_by' => $this->monitor->id, 'quality' => 'excellent',
+            ]),
+            fn () => DB::table('production_batches')->where('id', $pending->id)->update(['quality_note' => 'ملاحظة بلا تقييم']),
+            fn () => DB::table('production_batches')->where('id', $rejected->id)->update(['quality' => 'good']),   // decided: frozen
+        ];
+
+        foreach ($database as $change) {
+            try {
+                $change();
+                $this->fail('The database let a rating through.');
+            } catch (QueryException) {
+            }
+        }
+
+        $this->assertNull($pending->fresh()->quality);
+        $this->assertNull($rejected->fresh()->quality);
+    }
+
+    public function test_the_monitor_screen_rates_bad_with_a_note_one_form_at_a_time(): void
+    {
+        $batch = $this->bake();
+        $this->actingAs($this->monitor);
+
+        Livewire::test(Verify::class)
+            ->assertSeeHtml("aria-label=\"تأكيد الدفعة #{$batch->id} بجودة سيئة\"")
+            ->call('verify', $batch->id, 'bad')   // bad never skips its note
+            ->assertSet('ratingBadId', null)
+            ->call('startRejecting', $batch->id)
+            ->call('startRatingBad', $batch->id)
+            ->assertSet('rejectingId', null)
+            ->assertSet('ratingBadId', $batch->id)
+            ->call('verifyBad')
+            ->assertHasErrors('qualityNote')
+            ->set('qualityNote', 'محروق من الأسفل، الفرن حار')
+            ->call('verifyBad')
+            ->assertHasNoErrors()
+            ->assertSet('ratingBadId', null)
+            ->assertDispatched('toast', message: "أُكّدت دفعة الإنتاج #{$batch->id}، وجودتها سيئة.", type: 'warning')
+            ->assertSee('محروق من الأسفل، الفرن حار');
+
+        $this->assertSame(QualityRating::Bad, $batch->fresh()->quality);
+
+        $this->actingAs($this->baker);
+        Livewire::test(Record::class)->assertSee(['مؤكدة', 'سيئ', 'محروق من الأسفل، الفرن حار']);
     }
 
     public function test_the_database_keeps_a_decided_batch_as_it_is(): void
@@ -250,7 +339,7 @@ class ProductionDecisionTest extends TestCase
         Livewire::test(Verify::class)
             ->assertSee("دفعة #{$first->id}")
             ->assertSee('مسؤول الإنتاج')
-            ->call('verify', $first->id)
+            ->call('verify', $first->id, 'good')
             ->call('startRejecting', $second->id)
             ->assertSet('rejectingId', $second->id)
             ->set('rejectReason', 'قصير')
@@ -274,9 +363,9 @@ class ProductionDecisionTest extends TestCase
         $this->actingAs($this->monitor);
         $screen = Livewire::test(Verify::class);
 
-        $this->production->verify(User::factory()->create()->assignRole(DefaultRole::Monitor), $batch);
+        $this->production->verify(User::factory()->create()->assignRole(DefaultRole::Monitor), $batch, QualityRating::Good);
 
-        $screen->call('verify', $batch->id)
+        $screen->call('verify', $batch->id, 'acceptable')
             ->assertDispatched('toast', message: "دفعة الإنتاج #{$batch->id} مؤكدة.", type: 'error');
         $this->assertSame(1, Activity::where('description', ActivityDescription::ProductionVerified->value)->count());
     }
