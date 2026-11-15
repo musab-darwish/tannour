@@ -49,6 +49,12 @@ class Record extends Component
     #[Locked]
     public string $requestToken = '';
 
+    /** Your own batch being withdrawn. Only the server sets it, after checking it waits. */
+    #[Locked]
+    public ?int $cancellingId = null;
+
+    public string $cancelReason = '';
+
     /**
      * Runs on every request, so a permission removed while the page is
      * open takes effect at once.
@@ -146,6 +152,45 @@ class Record extends Component
         $this->toast("سُجّلت دفعة الإنتاج #{$batch->id}: ".Numbers::trimDecimal($batch->bread_kg).' كغ خبز من '.Numbers::trimDecimal($batch->flour_kg).' كغ طحين'
             .(bccomp($loss, '0', 3) > 0 ? '، وهدر غير مفسَّر '.Numbers::trimDecimal($loss).' كغ' : '')
             .'. بانتظار تأكيد المراقب.');
+    }
+
+    public function startCancelling(int $batchId): void
+    {
+        $batch = ProductionBatch::query()->where('recorded_by', auth()->id())->findOrFail($batchId);
+
+        if ($batch->status === ProductionBatchStatus::Pending) {
+            $this->resetValidation('cancelReason');
+            $this->cancellingId = $batch->id;
+            $this->cancelReason = '';
+        }
+    }
+
+    public function stopCancelling(): void
+    {
+        $this->reset('cancellingId', 'cancelReason');
+        $this->resetValidation('cancelReason');
+    }
+
+    /**
+     * Withdraw your own batch while it waits (a weight typed wrong): its
+     * flour and materials go back to stock.
+     */
+    public function cancel(ProductionService $production): void
+    {
+        if ($this->cancellingId === null) {
+            return;
+        }
+
+        $batch = ProductionBatch::query()->findOrFail($this->cancellingId);
+
+        try {
+            $production->cancel(auth()->user(), $batch, $this->cancelReason);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['cancelReason' => $exception->validator->errors()->first()]);
+        }
+
+        $this->stopCancelling();
+        $this->toast("أُلغيت دفعة الإنتاج #{$batch->id}، وعاد طحينها وموادها إلى المخزن.", ToastType::Warning);
     }
 
     public function render(SettingsService $settings): View

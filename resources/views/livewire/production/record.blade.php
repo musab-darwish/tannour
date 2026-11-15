@@ -102,7 +102,24 @@
                             <span><span dir="ltr" class="tabular-nums">{{ $trim($batch->flour_kg) }}</span> كغ طحين ← <span dir="ltr" class="tabular-nums">{{ $trim($batch->bread_kg) }}</span> كغ خبز</span>
                             <span class="text-sm text-ink-muted tabular-nums">{{ $batch->produced_at->format('H:i') }}</span>
                         </p>
-                        <x-badge :tone="$batch->status->tone()">{{ $batch->status->label() }}</x-badge>
+                        <span class="flex items-center gap-2">
+                            <x-badge :tone="$batch->status->tone()">{{ $batch->status->label() }}</x-badge>
+                            @if ($batch->status === \App\Enums\ProductionBatchStatus::Pending && $cancellingId !== $batch->id)
+                                <x-button variant="ghost" size="sm" aria-label="إلغاء الدفعة #{{ $batch->id }}" wire:click="startCancelling({{ $batch->id }})">إلغاء</x-button>
+                            @endif
+                        </span>
+                        @if ($batch->decision_note)
+                            <p class="basis-full text-sm text-ink-muted">{{ $batch->decision_note }}</p>
+                        @endif
+                        @if ($cancellingId === $batch->id)
+                            <form wire:submit="cancel" class="flex basis-full animate-fade-in flex-col gap-3 pt-1" novalidate>
+                                <x-form.input name="cancelReason" label="سبب الإلغاء" autocomplete="off" placeholder="مثلاً: كتبت وزن الطحين خطأ" autofocus />
+                                <div class="flex gap-2 *:flex-1">
+                                    <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="cancel">إلغاء الدفعة</x-button>
+                                    <x-button variant="secondary" wire:click="stopCancelling">تراجع</x-button>
+                                </div>
+                            </form>
+                        @endif
                     </li>
                 @endforeach
             </ul>

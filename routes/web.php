@@ -110,6 +110,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->middleware('can:'.Permission::RecordProduction->value)
             ->name('production.record');
 
+        Route::livewire('/production/verify', Production\Verify::class)
+            ->middleware('can:'.Permission::VerifyProduction->value)
+            ->name('production.verify');
+
         Route::livewire('/stock-counts', StockCounts\Index::class)
             ->can('viewAny', StockCount::class)
             ->name('stock-counts.index');

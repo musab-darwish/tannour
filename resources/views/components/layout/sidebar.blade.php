@@ -59,8 +59,14 @@
         @endcan
 
         @can(\App\Enums\Permission::RecordProduction->value)
-            <x-layout.nav-link :href="route('production.record')" :active="request()->routeIs('production.*')">
+            <x-layout.nav-link :href="route('production.record')" :active="request()->routeIs('production.record')">
                 الإنتاج
+            </x-layout.nav-link>
+        @endcan
+
+        @can(\App\Enums\Permission::VerifyProduction->value)
+            <x-layout.nav-link :href="route('production.verify')" :active="request()->routeIs('production.verify')">
+                تأكيد الإنتاج
             </x-layout.nav-link>
         @endcan
 

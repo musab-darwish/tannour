@@ -106,6 +106,103 @@ class ProductionService
     }
 
     /**
+     * The monitor confirms the quantities: the batch is final from now on.
+     */
+    public function verify(User $by, ProductionBatch $batch): ProductionBatch
+    {
+        Gate::forUser($by)->authorize(Permission::VerifyProduction->value);
+
+        return DB::transaction(function () use ($by, $batch): ProductionBatch {
+            $batch = $this->lockedPending($batch, 'reason');
+
+            $batch->update([
+                'status' => ProductionBatchStatus::Verified,
+                'decided_at' => now(),
+                'decided_by' => $by->id,
+            ]);
+
+            ActivityLog::record(ActivityDescription::ProductionVerified, $batch, causer: $by);
+
+            return $batch;
+        });
+    }
+
+    /**
+     * The monitor refuses the batch, with the reason: what it took out of
+     * stock comes back, as if it had never been recorded.
+     */
+    public function reject(User $by, ProductionBatch $batch, string $reason): ProductionBatch
+    {
+        Gate::forUser($by)->authorize(Permission::VerifyProduction->value);
+
+        return $this->undo($by, $batch, $reason, ProductionBatchStatus::Rejected, ActivityDescription::ProductionRejected);
+    }
+
+    /**
+     * Whoever recorded a batch withdraws it while it waits for the monitor
+     * (a weight typed wrong), with the reason: its stock comes back.
+     */
+    public function cancel(User $by, ProductionBatch $batch, string $reason): ProductionBatch
+    {
+        Gate::forUser($by)->authorize(Permission::RecordProduction->value);
+
+        if ($batch->recorded_by !== $by->id) {
+            throw ValidationException::withMessages(['reason' => 'يلغي الدفعة من سجّلها. اطلب من المراقب رفضها.']);
+        }
+
+        return $this->undo($by, $batch, $reason, ProductionBatchStatus::Cancelled, ActivityDescription::ProductionCancelled);
+    }
+
+    /**
+     * Reject or cancel: the flour and the materials go back into stock,
+     * linked to the batch, then the batch is closed with the reason.
+     */
+    private function undo(User $by, ProductionBatch $batch, string $reason, ProductionBatchStatus $status, ActivityDescription $description): ProductionBatch
+    {
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب السبب (من 5 أحرف حتى 500).']);
+        }
+
+        return DB::transaction(function () use ($by, $batch, $reason, $status, $description): ProductionBatch {
+            $batch = $this->lockedPending($batch, 'reason');
+            $batch->load('materials.material');
+
+            // Flour first, then the others in material order, as when it was recorded.
+            $this->stock->record(Material::flour(), StockDirection::In, $batch->flour_kg, StockMovementType::ProductionReturn, $by, $batch);
+
+            foreach ($batch->materials->sortBy('material_id') as $line) {
+                $this->stock->record($line->material, StockDirection::In, $line->quantity, StockMovementType::ProductionReturn, $by, $batch);
+            }
+
+            $batch->update([
+                'status' => $status,
+                'decided_at' => now(),
+                'decided_by' => $by->id,
+                'decision_note' => $reason,
+            ]);
+
+            ActivityLog::record($description, $batch, [
+                'attributes' => ['flour_kg' => $batch->flour_kg, 'bread_out' => $batch->bread_kg, 'note' => $reason],
+            ], causer: $by);
+
+            return $batch;
+        });
+    }
+
+    private function lockedPending(ProductionBatch $batch, string $field): ProductionBatch
+    {
+        $batch = ProductionBatch::query()->lockForUpdate()->findOrFail($batch->id);
+
+        if ($batch->status !== ProductionBatchStatus::Pending) {
+            throw ValidationException::withMessages([$field => "دفعة الإنتاج #{$batch->id} {$batch->status->label()}."]);
+        }
+
+        return $batch;
+    }
+
+    /**
      * Check a batch without recording it, and tidy it. The screen shows this
      * as a review; record() runs the same checks again.
      *
