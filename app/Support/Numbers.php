@@ -38,4 +38,14 @@ class Numbers
     {
         return str_contains($value, '.') ? rtrim(rtrim($value, '0'), '.') : $value;
     }
+
+    /**
+     * A number kept left to right inside Arabic plain text (a toast): wrapped
+     * in Unicode isolate marks (LRI … PDI), so "-4" never reads "4-". In
+     * HTML, a <span dir="ltr"> does the same.
+     */
+    public static function ltr(string $value): string
+    {
+        return "\u{2066}{$value}\u{2069}";
+    }
 }

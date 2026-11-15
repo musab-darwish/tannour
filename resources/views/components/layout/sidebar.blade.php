@@ -76,6 +76,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can(\App\Enums\Permission::PerformProductCount->value)
+            <x-layout.nav-link :href="route('product-counts.index')" :active="request()->routeIs('product-counts.*')">
+                مطابقة الخبز
+            </x-layout.nav-link>
+        @endcan
+
         @can('viewAny', \App\Models\Material::class)
             <x-layout.nav-link :href="route('materials.index')" :active="request()->routeIs('materials.*')">
                 المخزون

@@ -16,6 +16,7 @@ use App\Livewire\Home;
 use App\Livewire\Invoices;
 use App\Livewire\Materials;
 use App\Livewire\Prices;
+use App\Livewire\ProductCounts;
 use App\Livewire\Production;
 use App\Livewire\Purchases;
 use App\Livewire\Roles;
@@ -118,6 +119,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
         Route::livewire('/production/day', Production\Day::class)
             ->can('viewAny', ProductionBatch::class)
             ->name('production.day');
+
+        Route::livewire('/product-counts', ProductCounts\Index::class)
+            ->middleware('can:'.Permission::PerformProductCount->value)
+            ->name('product-counts.index');
 
         Route::livewire('/stock-counts', StockCounts\Index::class)
             ->can('viewAny', StockCount::class)
