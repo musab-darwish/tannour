@@ -1,0 +1,255 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ActivityDescription;
+use App\Enums\InvoiceItemKind;
+use App\Enums\InvoiceStatus;
+use App\Enums\Permission;
+use App\Enums\ProductionBatchStatus;
+use App\Models\FlourWithdrawal;
+use App\Models\FlourWithdrawalReversal;
+use App\Models\InvoiceItem;
+use App\Models\Product;
+use App\Models\ProductCount;
+use App\Models\ProductionBatch;
+use App\Models\User;
+use App\Support\ActivityLog;
+use App\Support\Numbers;
+use App\Support\WorkDay;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The daily bread count. The monitor weighs what is left of a bread; the
+ * records say what should be left since the previous count:
+ *
+ *   expected = opening + produced − sold − withdrawn − delivered − distributed − waste
+ *
+ * - opening: what the previous count found.
+ * - produced: good bread of the batches waiting or confirmed (the rejected
+ *   and withdrawn gave their stock back).
+ * - sold: the bread on invoices not cancelled.
+ * - withdrawn: bread handed out from customers' flour balances, net of
+ *   corrections. A withdrawal names no bread, so it counts against the
+ *   bakery's own bread (the first product): right while the bakery sells
+ *   one bread, to be revisited if a second is added.
+ * - delivered and distributed: zero until institutions (6) and initiatives (7).
+ * - waste: spoiled after baking, thrown away at the count, with its reason.
+ *
+ * A count covers the time since the previous one up to its own moment, so
+ * bread sold after it falls to the next count. Known limit: a sale saved in
+ * the very instant of a count, committed after it, falls between the two.
+ * Counts happen once a day at closing, so this is accepted.
+ *
+ * The first count of a bread is its opening balance. One count per bread
+ * per working day, and every part is kept as it was (see the migration).
+ * The bread's row is locked while counting, so two counts of the same
+ * bread never overlap; nothing else locks products, so no deadlock.
+ */
+class ProductCountService
+{
+    public const string MAX_KG = '9999.999';
+
+    /**
+     * What a count of this bread made now would compare with: for the
+     * screen to show while the monitor weighs. record() works it out again.
+     *
+     * @return array{is_opening: bool, since: ?CarbonImmutable, counted_today: bool, opening: string, produced: string, sold: string, withdrawn: string, delivered: string, distributed: string}
+     */
+    public function preview(Product $product): array
+    {
+        $now = CarbonImmutable::now();
+
+        return [
+            ...$this->figures($product, $this->last($product), $now),
+            'counted_today' => $this->countedOn($product, WorkDay::of($now)),
+        ];
+    }
+
+    public function record(User $by, Product $product, string $actualKg, string $wasteKg, string $wasteReason, string $requestToken): ProductCount
+    {
+        Gate::forUser($by)->authorize(Permission::PerformProductCount->value);
+
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        $done = ProductCount::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $this->sameCount($done, $by);
+        }
+
+        $actual = $this->weight($actualKg, 'actual_kg', 'المتبقي الفعلي');
+        $waste = $this->weight($wasteKg === '' ? '0' : $wasteKg, 'waste_kg', 'التالف');
+        $reason = trim($wasteReason);
+
+        if (bccomp($waste, '0', 3) > 0 && (mb_strlen($reason) < 3 || mb_strlen($reason) > 300)) {
+            throw ValidationException::withMessages(['waste_reason' => 'اكتب سبب التالف (من 3 أحرف حتى 300): بائت، محروق...']);
+        }
+
+        try {
+            return DB::transaction(function () use ($by, $product, $actual, $waste, $reason, $requestToken): ProductCount {
+                $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+                $now = CarbonImmutable::now();
+                $day = WorkDay::of($now);
+
+                if ($this->countedOn($product, $day)) {
+                    throw ValidationException::withMessages(['actual_kg' => "عُدّ {$product->name} في يوم العمل هذا. العدّ التالي غداً."]);
+                }
+
+                $figures = $this->figures($product, $this->last($product), $now);
+
+                if ($figures['is_opening'] && bccomp($waste, '0', 3) > 0) {
+                    throw ValidationException::withMessages(['waste_kg' => 'الرصيد الافتتاحي هو ما على الرف الآن، بلا تالف.']);
+                }
+
+                $opening = $figures['is_opening'] ? $actual : $figures['opening'];
+                $expected = $opening;
+
+                foreach (['produced' => 'bcadd', 'sold' => 'bcsub', 'withdrawn' => 'bcsub', 'delivered' => 'bcsub', 'distributed' => 'bcsub'] as $part => $operation) {
+                    $expected = $operation($expected, $figures[$part], 3);
+                }
+
+                $expected = bcsub($expected, $waste, 3);
+                $difference = bcsub($actual, $expected, 3);
+
+                $count = ProductCount::create([
+                    'product_id' => $product->id,
+                    'work_day' => $day->toDateString(),
+                    'counted_at' => $now,
+                    'is_opening' => $figures['is_opening'],
+                    'opening_kg' => $opening,
+                    'produced_kg' => $figures['produced'],
+                    'sold_kg' => $figures['sold'],
+                    'withdrawn_kg' => $figures['withdrawn'],
+                    'delivered_kg' => $figures['delivered'],
+                    'distributed_kg' => $figures['distributed'],
+                    'waste_kg' => $waste,
+                    'waste_reason' => bccomp($waste, '0', 3) > 0 ? $reason : null,
+                    'expected_kg' => $expected,
+                    'actual_kg' => $actual,
+                    'difference_kg' => $difference,
+                    'counted_by' => $by->id,
+                    'request_token' => $requestToken,
+                ]);
+
+                ActivityLog::record(
+                    $figures['is_opening'] ? ActivityDescription::ProductOpeningCounted : ActivityDescription::ProductCounted,
+                    $count,
+                    ['attributes' => $figures['is_opening']
+                        ? ['actual_kg' => $actual]
+                        : array_filter([
+                            'expected_kg' => $expected,
+                            'actual_kg' => $actual,
+                            'difference_kg' => $difference,
+                            'waste' => bccomp($waste, '0', 3) > 0 ? $waste : null,
+                            'note' => $count->waste_reason,
+                        ], fn (?string $value): bool => $value !== null)],
+                    causer: $by,
+                );
+
+                return $count;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $done = ProductCount::query()->where('request_token', $requestToken)->first();
+
+            return $done !== null ? $this->sameCount($done, $by) : throw $exception;
+        }
+    }
+
+    /**
+     * The parts of the sum, from the records between the previous count
+     * (excluded) and the given moment (included).
+     *
+     * @return array{is_opening: bool, since: ?CarbonImmutable, opening: string, produced: string, sold: string, withdrawn: string, delivered: string, distributed: string}
+     */
+    private function figures(Product $product, ?ProductCount $last, CarbonImmutable $until): array
+    {
+        if ($last === null) {
+            return [
+                'is_opening' => true, 'since' => null, 'opening' => '0.000', 'produced' => '0.000', 'sold' => '0.000',
+                'withdrawn' => '0.000', 'delivered' => '0.000', 'distributed' => '0.000',
+            ];
+        }
+
+        $since = CarbonImmutable::instance($last->counted_at);
+        $between = fn (Builder $query, string $column): Builder => $query->where($column, '>', $since)->where($column, '<=', $until);
+
+        $produced = $between(ProductionBatch::query(), 'produced_at')
+            ->where('product_id', $product->id)
+            ->whereIn('status', [ProductionBatchStatus::Pending, ProductionBatchStatus::Verified])
+            ->sum('bread_kg');
+
+        $sold = InvoiceItem::query()
+            ->where('product_id', $product->id)
+            ->where('kind', InvoiceItemKind::Product)
+            ->whereHas('invoice', fn (Builder $invoice): Builder => $between($invoice, 'issued_at')->where('status', '!=', InvoiceStatus::Cancelled))
+            ->sum('quantity');
+
+        $withdrawn = '0';
+
+        if ($this->isFlourServiceBread($product)) {
+            $withdrawn = bcsub(
+                (string) $between(FlourWithdrawal::query(), 'created_at')->sum('bread_kg'),
+                (string) $between(FlourWithdrawalReversal::query(), 'created_at')->sum('bread_kg'),
+                3,
+            );
+        }
+
+        return [
+            'is_opening' => false,
+            'since' => $since,
+            'opening' => $last->actual_kg,
+            'produced' => bcadd((string) $produced, '0', 3),
+            'sold' => bcadd((string) $sold, '0', 3),
+            'withdrawn' => bcadd($withdrawn, '0', 3),
+            'delivered' => '0.000',
+            'distributed' => '0.000',
+        ];
+    }
+
+    private function last(Product $product): ?ProductCount
+    {
+        return ProductCount::query()->where('product_id', $product->id)->latest('counted_at')->latest('id')->first();
+    }
+
+    private function countedOn(Product $product, CarbonImmutable $day): bool
+    {
+        return ProductCount::query()->where('product_id', $product->id)->whereDate('work_day', $day->toDateString())->exists();
+    }
+
+    /** The bread handed out from flour balances: the bakery's own, its first product. */
+    private function isFlourServiceBread(Product $product): bool
+    {
+        return Product::query()->orderBy('id')->value('id') === $product->id;
+    }
+
+    private function weight(string $value, string $field, string $label): string
+    {
+        $value = Numbers::normalizeDigits(trim($value));
+
+        if (preg_match('/^\d{1,4}(\.\d{1,3})?$/', $value) !== 1 || bccomp($value, self::MAX_KG, 3) > 0) {
+            throw ValidationException::withMessages([
+                $field => "{$label} رقم من صفر حتى ".self::MAX_KG.' كغ، بثلاث خانات عشرية على الأكثر.',
+            ]);
+        }
+
+        return bcadd($value, '0', 3);
+    }
+
+    /** A token belongs to whoever sent it. */
+    private function sameCount(ProductCount $done, User $by): ProductCount
+    {
+        if ($done->counted_by !== $by->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return $done;
+    }
+}

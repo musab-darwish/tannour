@@ -61,6 +61,8 @@ enum ActivityDescription: string
     case ProductionVerified = 'production.verified';
     case ProductionRejected = 'production.rejected';
     case ProductionCancelled = 'production.cancelled';
+    case ProductOpeningCounted = 'product-count.opening';
+    case ProductCounted = 'product-count.counted';
 
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
@@ -118,6 +120,8 @@ enum ActivityDescription: string
             self::ProductionVerified => 'أكّد دفعة إنتاج',
             self::ProductionRejected => 'رفض دفعة إنتاج',
             self::ProductionCancelled => 'ألغى دفعة إنتاج',
+            self::ProductOpeningCounted => 'سجّل رصيد الخبز الافتتاحي',
+            self::ProductCounted => 'عدّ الخبز المتبقي',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -151,7 +155,8 @@ enum ActivityDescription: string
             self::MaterialCreated, self::MaterialUpdated, self::StockWrittenOff,
             self::StockCountStarted, self::StockCountSubmitted, self::StockCountCancelled,
             self::StockCountApproved, self::StockCountRejected => ActivityLogName::Stock,
-            self::ProductionRecorded, self::ProductionVerified, self::ProductionRejected, self::ProductionCancelled => ActivityLogName::Production,
+            self::ProductionRecorded, self::ProductionVerified, self::ProductionRejected, self::ProductionCancelled,
+            self::ProductOpeningCounted, self::ProductCounted => ActivityLogName::Production,
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
         };
     }

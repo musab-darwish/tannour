@@ -20,6 +20,7 @@ use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Payment;
 use App\Models\Price;
+use App\Models\ProductCount;
 use App\Models\ProductionBatch;
 use App\Models\Purchase;
 use App\Models\Sequence;
@@ -98,6 +99,9 @@ class ActivityEntry
         'supplier_method' => 'طريقة الدفع',
         'purchases' => 'فواتير الشراء',
         'bread_out' => 'الخبز الناتج',
+        'expected_kg' => 'المتبقي المتوقع',
+        'actual_kg' => 'المتبقي الفعلي',
+        'difference_kg' => 'الفرق',
         'waste' => 'التالف',
         'quality' => 'الجودة',
         'quality_note' => 'ملاحظة الجودة',
@@ -180,6 +184,10 @@ class ActivityEntry
 
         if ($subject instanceof ProductionBatch) {
             return "دفعة الإنتاج #{$subject->id}";
+        }
+
+        if ($subject instanceof ProductCount) {
+            return "{$subject->product->name} ليوم {$subject->work_day->translatedFormat('j F')}";
         }
 
         if ($subject instanceof StockCount) {
@@ -333,7 +341,7 @@ class ActivityEntry
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund' => Money::display((string) $value),
             'discount_percent' => $value.'%',
             'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
-            'quantity', 'flour_kg', 'bread_kg', 'bread_out', 'waste' => Numbers::trimDecimal((string) $value).' كغ',
+            'quantity', 'flour_kg', 'bread_kg', 'bread_out', 'waste', 'expected_kg', 'actual_kg', 'difference_kg' => Numbers::trimDecimal((string) $value).' كغ',
             'min_stock' => Numbers::trimDecimal((string) $value),
             'unit' => Unit::tryFrom((string) $value)?->label() ?? (string) $value,
             'method' => PaymentMethod::tryFrom((string) $value)?->label() ?? (string) $value,
