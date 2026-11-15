@@ -186,13 +186,13 @@ class Show extends Component
     }
 
     /**
-     * Shifts whose drawer cash can be refunded from: open, and opened today.
+     * Shifts whose drawer cash can be refunded from: open, and opened this working day.
      *
      * @return Collection<int, Shift>
      */
     private function openShifts(): Collection
     {
-        return Shift::query()->open()->with('user')->where('opened_at', '>=', today())->orderBy('opened_at')->get();
+        return Shift::query()->usable()->with('user')->orderBy('opened_at')->get();
     }
 
     private function resetCancellation(): void

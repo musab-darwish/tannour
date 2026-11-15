@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
+use App\Enums\DrawerDirection;
 use App\Livewire\Shifts\Current;
 use App\Models\Activity;
 use App\Models\Shift;
@@ -13,6 +14,7 @@ use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use LogicException;
@@ -187,6 +189,7 @@ class ShiftTest extends TestCase
 
     public function test_a_shift_left_open_from_an_earlier_day_is_flagged(): void
     {
+        $this->travelTo(today()->setTime(10, 0));
         $shift = Shift::factory()->for($this->cashier)->openedAt(today()->subDay()->setTime(18, 0))->create();
 
         $this->assertTrue($shift->isLeftOver());
@@ -197,6 +200,29 @@ class ShiftTest extends TestCase
 
         $shift->opened_at = today()->setTime(6, 0);
         $this->assertFalse($shift->isLeftOver());
+    }
+
+    public function test_a_night_shift_runs_to_the_end_of_the_working_day_not_to_midnight(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-17 22:00', 'Asia/Gaza'));
+        $shift = $this->shifts->open($this->cashier, '100.00');
+
+        foreach (['2026-11-18 00:30', '2026-11-18 03:59'] as $moment) {
+            $this->travelTo(Carbon::parse($moment, 'Asia/Gaza'));
+
+            $this->assertFalse($shift->fresh()->isLeftOver(), "Left over at {$moment}.");
+            $this->assertTrue(Shift::query()->usable()->whereKey($shift->id)->exists());
+        }
+
+        $this->shifts->moveCash($shift, $this->cashier, DrawerDirection::In, '20.00', 'فكّة من صاحب المخبز');   // after midnight, same night
+
+        // At 4 am a new working day starts: the shift is left over until its cash is counted.
+        $this->travelTo(Carbon::parse('2026-11-18 04:00', 'Asia/Gaza'));
+        $this->assertTrue($shift->fresh()->isLeftOver());
+        $this->assertFalse(Shift::query()->usable()->whereKey($shift->id)->exists());
+
+        $this->expectException(ValidationException::class);
+        $this->shifts->moveCash($shift->fresh(), $this->cashier, DrawerDirection::In, '20.00', 'فكّة من صاحب المخبز');
     }
 
     public function test_a_shift_is_never_deleted(): void

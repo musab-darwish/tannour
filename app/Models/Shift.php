@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\WorkDay;
 use Database\Factories\ShiftFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -106,12 +107,14 @@ class Shift extends Model
     }
 
     /**
-     * Still open from an earlier day: a forgotten shift, or one left open by
-     * a power cut. It has to be closed (cash counted) before cash sales go on.
+     * Still open from an earlier working day: a forgotten shift, or one left
+     * open by a power cut. It has to be closed (cash counted) before cash
+     * sales go on. The day is the working day (it starts at 4 am by
+     * default), so a shift opened at 10 pm still takes cash after midnight.
      */
     public function isLeftOver(): bool
     {
-        return $this->isOpen() && $this->opened_at->lt(today());
+        return $this->isOpen() && $this->opened_at->lt(WorkDay::start(WorkDay::today()));
     }
 
     /**
@@ -121,5 +124,17 @@ class Shift extends Model
     protected function open(Builder $query): void
     {
         $query->whereNull('closed_at');
+    }
+
+    /**
+     * Open and opened this working day: the drawers cash can move through
+     * (the opposite of isLeftOver()).
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function usable(Builder $query): void
+    {
+        $query->whereNull('closed_at')->where('opened_at', '>=', WorkDay::start(WorkDay::today()));
     }
 }
