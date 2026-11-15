@@ -63,6 +63,11 @@
                                     <x-button variant="secondary" wire:click="stopRejecting">تراجع</x-button>
                                 </div>
                             </form>
+                        @elseif ($batch->recorded_by === auth()->id())
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="text-sm text-ink-muted">سجّلتها أنت، فيؤكدها مراقب غيرك.</p>
+                                <x-button variant="outline-danger" aria-label="رفض الدفعة #{{ $batch->id }}" wire:click="startRejecting({{ $batch->id }})">رفض</x-button>
+                            </div>
                         @else
                             <div class="grid grid-cols-2 gap-2 sm:flex">
                                 <x-button variant="outline-success" aria-label="تأكيد الدفعة #{{ $batch->id }}" wire:click="verify({{ $batch->id }})" wire:loading.attr="disabled" wire:target="verify({{ $batch->id }})">تأكيد</x-button>

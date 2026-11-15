@@ -107,10 +107,18 @@ class ProductionService
 
     /**
      * The monitor confirms the quantities: the batch is final from now on.
+     *
+     * Never by whoever recorded it, the owner included: a confirmation is a
+     * second pair of eyes, or it means nothing. Rejecting your own batch
+     * stays open, since it only gives the stock back.
      */
     public function verify(User $by, ProductionBatch $batch): ProductionBatch
     {
         Gate::forUser($by)->authorize(Permission::VerifyProduction->value);
+
+        if ($batch->recorded_by === $by->id) {
+            throw ValidationException::withMessages(['reason' => 'لا تؤكد دفعة سجّلتها. يؤكدها مراقب غيرك.']);
+        }
 
         return DB::transaction(function () use ($by, $batch): ProductionBatch {
             $batch = $this->lockedPending($batch, 'reason');

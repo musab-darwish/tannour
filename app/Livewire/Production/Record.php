@@ -207,9 +207,12 @@ class Record extends Component
             'ratio' => $ratio,
             'expected' => $expected,
             'loss' => $expected !== null && $bread !== null && $waste !== null ? bcsub(bcsub($expected, $bread, 3), $waste, 3) : null,
-            'todays' => ProductionBatch::query()
+            // Today's, and any still waiting from before: one recorded just before midnight can still be withdrawn.
+            'mine' => ProductionBatch::query()
                 ->where('recorded_by', auth()->id())
-                ->where('produced_at', '>=', today())
+                ->where(fn ($query) => $query
+                    ->where('produced_at', '>=', today())
+                    ->orWhere('status', ProductionBatchStatus::Pending))
                 ->latest('id')
                 ->get(),
         ]);

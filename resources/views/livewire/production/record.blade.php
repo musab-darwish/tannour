@@ -91,16 +91,16 @@
         </x-form.actions>
     </form>
 
-    @if ($todays->isNotEmpty())
-        <section class="flex flex-col gap-3" aria-labelledby="todays-title">
-            <h2 id="todays-title" class="text-lg font-bold">دفعاتك اليوم</h2>
+    @if ($mine->isNotEmpty())
+        <section class="flex flex-col gap-3" aria-labelledby="mine-title">
+            <h2 id="mine-title" class="text-lg font-bold">دفعاتك اليوم والمنتظرة</h2>
             <ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-4">
-                @foreach ($todays as $batch)
+                @foreach ($mine as $batch)
                     <li wire:key="batch-{{ $batch->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                         <p class="flex flex-wrap items-baseline gap-x-2">
                             <span class="font-bold tabular-nums">#{{ $batch->id }}</span>
                             <span><span dir="ltr" class="tabular-nums">{{ $trim($batch->flour_kg) }}</span> كغ طحين ← <span dir="ltr" class="tabular-nums">{{ $trim($batch->bread_kg) }}</span> كغ خبز</span>
-                            <span class="text-sm text-ink-muted tabular-nums">{{ $batch->produced_at->format('H:i') }}</span>
+                            <span class="text-sm text-ink-muted tabular-nums">{{ $batch->produced_at->isToday() ? $batch->produced_at->format('H:i') : $batch->produced_at->translatedFormat('j F، H:i') }}</span>
                         </p>
                         <span class="flex items-center gap-2">
                             <x-badge :tone="$batch->status->tone()">{{ $batch->status->label() }}</x-badge>

@@ -173,6 +173,59 @@ class ProductionDecisionTest extends TestCase
         $this->assertSame(ProductionBatchStatus::Pending, $batch->fresh()->status);
     }
 
+    public function test_no_one_confirms_a_batch_they_recorded_the_owner_included(): void
+    {
+        $owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+        $batch = $this->bake($owner);
+
+        try {
+            $this->production->verify($owner, $batch);
+            $this->fail('The owner confirmed their own batch.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('سجّلتها', $exception->validator->errors()->first('reason'));
+        }
+
+        $this->assertSame(ProductionBatchStatus::Pending, $batch->fresh()->status);
+
+        // Rejecting it stays open: it only gives the stock back.
+        $this->production->reject($owner, $batch, 'وزن الخبز مكتوب خطأ');
+        $this->assertSame('500.000', $this->stock->balance(Material::flour()));
+
+        $this->actingAs($owner);
+        $other = $this->bake($owner);
+
+        Livewire::test(Verify::class)
+            ->assertSee('سجّلتها أنت، فيؤكدها مراقب غيرك.')
+            ->assertDontSeeHtml("aria-label=\"تأكيد الدفعة #{$other->id}\"")
+            ->assertSeeHtml("aria-label=\"رفض الدفعة #{$other->id}\"")
+            ->call('verify', $other->id)
+            ->assertDispatched('toast', message: 'لا تؤكد دفعة سجّلتها. يؤكدها مراقب غيرك.', type: 'error');
+
+        $this->assertSame(ProductionBatchStatus::Pending, $other->fresh()->status);
+    }
+
+    public function test_the_recorder_still_sees_and_withdraws_a_batch_waiting_from_before_midnight(): void
+    {
+        $this->travelTo(today()->subDay()->setTime(23, 50));
+        $waiting = $this->bake();
+        $confirmed = $this->production->verify($this->monitor, $this->bake());
+        $this->travelBack();
+
+        $this->actingAs($this->baker);
+
+        Livewire::test(Record::class)
+            ->assertSee('دفعاتك اليوم والمنتظرة')
+            ->assertSeeHtml("aria-label=\"إلغاء الدفعة #{$waiting->id}\"")
+            ->assertSeeHtml("wire:key=\"batch-{$waiting->id}\"")
+            ->assertDontSeeHtml("wire:key=\"batch-{$confirmed->id}\"")   // decided yesterday: no longer listed
+            ->call('startCancelling', $waiting->id)
+            ->set('cancelReason', 'كتبت وزن الطحين خطأ')
+            ->call('cancel')
+            ->assertHasNoErrors();
+
+        $this->assertSame(ProductionBatchStatus::Cancelled, $waiting->fresh()->status);
+    }
+
     public function test_the_database_keeps_a_decided_batch_as_it_is(): void
     {
         $batch = $this->production->reject($this->monitor, $this->bake(), 'الخبز الموزون أقل');
