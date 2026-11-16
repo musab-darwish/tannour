@@ -70,6 +70,11 @@ enum ActivityDescription: string
     case SupplierPaid = 'supplier.paid';
     case PurchaseCancelled = 'purchase.cancelled';
 
+    case OrderCreated = 'order.created';
+    case OrderUpdated = 'order.updated';
+    case OrderStatusChanged = 'order.status_changed';
+    case OrderCancelled = 'order.cancelled';
+
     case BackupCreated = 'backup.created';
     case BackupFailed = 'backup.failed';
 
@@ -127,6 +132,10 @@ enum ActivityDescription: string
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
             self::SupplierPaid => 'دفع لمورد',
             self::PurchaseCancelled => 'ألغى فاتورة شراء',
+            self::OrderCreated => 'سجّل طلب مؤسسة',
+            self::OrderUpdated => 'عدّل طلب مؤسسة',
+            self::OrderStatusChanged => 'غيّر حالة طلب مؤسسة',
+            self::OrderCancelled => 'ألغى طلب مؤسسة',
             self::BackupCreated => 'أخذ نسخة احتياطية',
             self::BackupFailed => 'فشلت النسخة الاحتياطية',
             self::SignedIn => 'سجّل الدخول',
@@ -158,6 +167,7 @@ enum ActivityDescription: string
             self::ProductionRecorded, self::ProductionVerified, self::ProductionRejected, self::ProductionCancelled,
             self::ProductOpeningCounted, self::ProductCounted => ActivityLogName::Production,
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
+            self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled => ActivityLogName::Institutions,
         };
     }
 }

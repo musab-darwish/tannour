@@ -7,6 +7,7 @@ use App\Enums\ActivityLogName;
 use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
 use App\Enums\DrawerDirection;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
@@ -18,6 +19,7 @@ use App\Models\Customer;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Material;
+use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Price;
 use App\Models\ProductCount;
@@ -105,6 +107,10 @@ class ActivityEntry
         'waste' => 'التالف',
         'quality' => 'الجودة',
         'quality_note' => 'ملاحظة الجودة',
+        'deliver_at' => 'موعد التسليم',
+        'weight_kg' => 'الوزن المطلوب',
+        'unit_price' => 'سعر الكيلو',
+        'status' => 'الحالة',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -186,6 +192,10 @@ class ActivityEntry
             return "دفعة الإنتاج #{$subject->id}";
         }
 
+        if ($subject instanceof Order) {
+            return "طلب #{$subject->id} لـ{$subject->customer->name}";
+        }
+
         if ($subject instanceof ProductCount) {
             return "{$subject->product->name} ليوم {$subject->work_day->translatedFormat('j F')}";
         }
@@ -220,7 +230,7 @@ class ActivityEntry
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
             ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff, ActivityDescription::PurchaseCancelled, ActivityDescription::StockCountCancelled, ActivityDescription::StockCountRejected,
-            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled => 'warning',
+            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled, ActivityDescription::OrderCancelled => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',
@@ -338,7 +348,11 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund' => Money::display((string) $value),
+            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'unit_price' => Money::display((string) $value),
+            'weight_kg' => Numbers::trimDecimal((string) $value).' كغ',
+            'status' => OrderStatus::tryFrom((string) $value)?->label() ?? (string) $value,
+            // Stored by the model in UTC (ISO 8601); shown in the bakery's time.
+            'deliver_at' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y، H:i'),
             'discount_percent' => $value.'%',
             'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
             'quantity', 'flour_kg', 'bread_kg', 'bread_out', 'waste', 'expected_kg', 'actual_kg', 'difference_kg' => Numbers::trimDecimal((string) $value).' كغ',
