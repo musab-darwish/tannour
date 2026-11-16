@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\DefaultRole;
 use App\Enums\InvoiceStatus;
+use App\Livewire\Auth\Login;
 use App\Livewire\Home;
 use App\Models\Invoice;
 use App\Models\Shift;
@@ -12,6 +13,7 @@ use App\Services\DashboardService;
 use App\Services\ShiftService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -127,5 +129,21 @@ class HomePageTest extends TestCase
         $this->assertSame('sell', $cashier->landingRoute());
         $this->assertSame('home', $owner->landingRoute());
         $this->assertSame('home', User::factory()->create()->assignRole(DefaultRole::Accountant)->landingRoute());
+    }
+
+    public function test_a_baker_lands_on_the_batch_form_unless_they_also_sell(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $baker = User::factory()->create(['username' => 'baker', 'password' => 'secret123'])->assignRole(DefaultRole::ProductionManager);
+
+        $this->assertSame('production.record', $baker->landingRoute());
+        $this->assertSame('sell', User::factory()->create()->assignRole(DefaultRole::ProductionManager, DefaultRole::Cashier)->landingRoute());
+        $this->assertSame('home', User::factory()->create()->assignRole(DefaultRole::Monitor)->landingRoute());
+
+        Livewire::test(Login::class)
+            ->set('username', 'baker')
+            ->set('password', 'secret123')
+            ->call('login')
+            ->assertRedirect(route('production.record'));
     }
 }

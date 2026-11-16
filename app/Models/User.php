@@ -45,13 +45,20 @@ class User extends Authenticatable
 
     /**
      * Where the user starts after signing in: a cashier straight at the
-     * counter, everyone else on the home page.
+     * counter, a baker straight at the batch form, and whoever sees the
+     * bakery's numbers (or does neither) on the home page.
      */
     public function landingRoute(): string
     {
-        return $this->can(Permission::CreateSales->value) && ! Gate::forUser($this)->allows('viewAll', Invoice::class)
-            ? 'sell'
-            : 'home';
+        if (Gate::forUser($this)->allows('viewAll', Invoice::class)) {
+            return 'home';
+        }
+
+        return match (true) {
+            $this->can(Permission::CreateSales->value) => 'sell',
+            $this->can(Permission::RecordProduction->value) => 'production.record',
+            default => 'home',
+        };
     }
 
     /**
