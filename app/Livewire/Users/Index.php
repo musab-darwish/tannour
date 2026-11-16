@@ -16,15 +16,17 @@ class Index extends Component
 {
     use ShowsToasts;
 
-    public function mount(): void
+    /**
+     * Runs on every request, so a permission removed while the page is
+     * open takes effect at once. UserService checks it again.
+     */
+    public function boot(): void
     {
         Gate::authorize(Permission::ManageUsers->value);
     }
 
     public function setActive(int $userId, bool $active, UserService $users): void
     {
-        Gate::authorize(Permission::ManageUsers->value);
-
         $user = User::findOrFail($userId);
 
         // A rule the service refuses (e.g. deactivating yourself) comes back as an error toast.

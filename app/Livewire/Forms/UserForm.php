@@ -8,6 +8,7 @@ use App\Rules\Username;
 use App\Services\UserService;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Attributes\Locked;
 use Livewire\Form;
 
 /**
@@ -15,6 +16,8 @@ use Livewire\Form;
  */
 class UserForm extends Form
 {
+    /** The account being edited (null for a new one). Only the server sets it. */
+    #[Locked]
     public ?User $user = null;
 
     public string $name = '';

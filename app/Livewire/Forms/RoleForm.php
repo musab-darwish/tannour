@@ -7,6 +7,7 @@ use App\Enums\Permission;
 use App\Models\User;
 use App\Services\RoleService;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Form;
 use Spatie\Permission\Models\Role;
 
@@ -15,6 +16,8 @@ use Spatie\Permission\Models\Role;
  */
 class RoleForm extends Form
 {
+    /** The role being edited (null for a new one). Only the server sets it. */
+    #[Locked]
     public ?Role $role = null;
 
     public string $name = '';

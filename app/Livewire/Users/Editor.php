@@ -22,10 +22,18 @@ class Editor extends Component
 
     public UserForm $form;
 
-    public function mount(?User $user = null): void
+    /**
+     * Runs on every request, the first one and each action, so a permission
+     * removed while the page is open takes effect at once. UserService
+     * checks it again.
+     */
+    public function boot(): void
     {
         Gate::authorize(Permission::ManageUsers->value);
+    }
 
+    public function mount(?User $user = null): void
+    {
         if ($user?->exists) {
             $this->form->setUser($user);
         }
@@ -33,9 +41,6 @@ class Editor extends Component
 
     public function save(UserService $users): void
     {
-        // Checked again here: every Livewire action is a new request from the browser.
-        Gate::authorize(Permission::ManageUsers->value);
-
         $isNew = $this->form->user === null;
 
         $user = $this->form->save($users, auth()->user());

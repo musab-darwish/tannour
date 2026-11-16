@@ -21,10 +21,18 @@ class Editor extends Component
 
     public RoleForm $form;
 
-    public function mount(?Role $role = null): void
+    /**
+     * Runs on every request, the first one and each action, so a permission
+     * removed while the page is open takes effect at once. RoleService
+     * checks it again.
+     */
+    public function boot(): void
     {
         Gate::authorize(Permission::ManageRoles->value);
+    }
 
+    public function mount(?Role $role = null): void
+    {
         if ($role?->exists) {
             // The owner role is fixed, so there is nothing to open for editing.
             abort_if($role->name === DefaultRole::Owner->value, 403);
@@ -35,8 +43,6 @@ class Editor extends Component
 
     public function save(RoleService $roles): void
     {
-        Gate::authorize(Permission::ManageRoles->value);
-
         $role = $this->form->save($roles, auth()->user());
 
         $this->toastAfterRedirect('حُفظ دور '.DefaultRole::labelFor($role->name).'.');
