@@ -30,6 +30,7 @@ enum SettingKey: string
     case MinDepositBalanceKg = 'min_deposit_balance_kg';
     case StaleDepositDays = 'stale_deposit_days';
     case MaxBreadCountDifferenceKg = 'max_bread_count_difference_kg';
+    case MaxBatchLossPercent = 'max_batch_loss_percent';
 
     public const array ROUNDING_STEPS = ['0.01', '0.10', '0.50', '1.00'];
 
@@ -68,6 +69,7 @@ enum SettingKey: string
             self::MinDepositBalanceKg => '5.000',
             self::StaleDepositDays => '30',
             self::MaxBreadCountDifferenceKg => '2.000',
+            self::MaxBatchLossPercent => '10',
         };
     }
 
@@ -90,6 +92,7 @@ enum SettingKey: string
             self::MinDepositBalanceKg => 'أقل رصيد إيداع (كغ)',
             self::StaleDepositDays => 'يُعدّ رصيد الإيداع راكداً بعد (يوماً)',
             self::MaxBreadCountDifferenceKg => 'أقصى فرق في مطابقة الخبز (كغ)',
+            self::MaxBatchLossPercent => 'هدر دفعة الإنتاج الذي يطلب تأكيداً (%)',
         };
     }
 
@@ -125,6 +128,7 @@ enum SettingKey: string
             self::MaxCashierPurchase => ['required', 'string', 'regex:/^\d{1,6}(\.\d{1,2})?$/', 'numeric', 'min:0'],
             self::CurrencyDisplay => ['required', 'string', Rule::in(self::CURRENCY_FORMS)],
             self::StaleDepositDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:365'],
+            self::MaxBatchLossPercent => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:100'],
             self::MinFlourStockKg, self::MinDepositBalanceKg, self::MaxBreadCountDifferenceKg => [
                 'required', 'string', self::DECIMAL_PATTERN, 'numeric', 'min:0',
             ],

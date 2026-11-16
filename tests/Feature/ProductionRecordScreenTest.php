@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\DefaultRole;
+use App\Enums\SettingKey;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
 use App\Livewire\Production\Record;
@@ -12,6 +13,7 @@ use App\Models\ProductionBatch;
 use App\Models\User;
 use App\Services\MaterialService;
 use App\Services\ProductionService;
+use App\Services\SettingsService;
 use App\Services\StockService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,6 +64,77 @@ class ProductionRecordScreenTest extends TestCase
         $this->assertSame('46.000', $batch->bread_kg);
         $this->assertSame(1, $batch->materials()->count());
         $this->assertSame('450.000', app(StockService::class)->balance(Material::flour()));
+    }
+
+    public function test_a_loss_above_the_limit_asks_before_recording(): void
+    {
+        // 800 typed for 80: 800 expected, 78 good, so 722 kg (90.3%) unexplained.
+        $screen = Livewire::test(Record::class)
+            ->set('flourKg', '800')
+            ->set('breadKg', '78')
+            ->call('save')
+            ->assertSet('confirmingLoss', true)
+            ->assertSee(['722', '90.3%', 'هل هي صحيحة؟'])
+            ->call('save');   // Enter again does not skip the question
+
+        $this->assertSame(0, ProductionBatch::count());
+
+        $screen->call('cancelLoss')
+            ->assertSet('confirmingLoss', false)
+            ->set('flourKg', '80')
+            ->call('save')
+            ->assertSet('confirmingLoss', false)
+            ->assertHasNoErrors();
+
+        $this->assertSame('80.000', ProductionBatch::query()->sole()->flour_kg);
+    }
+
+    public function test_a_confirmed_loss_is_recorded_and_a_changed_weight_closes_the_question(): void
+    {
+        Livewire::test(Record::class)
+            ->set('flourKg', '50')
+            ->set('breadKg', '40')   // 10 kg is 20%
+            ->call('save')
+            ->assertSet('confirmingLoss', true)
+            ->set('breadKg', '41')
+            ->assertSet('confirmingLoss', false)
+            ->call('save')
+            ->assertSet('confirmingLoss', true)
+            ->call('confirmLoss')
+            ->assertSet('confirmingLoss', false)
+            ->assertSet('flourKg', '');
+
+        $this->assertSame('41.000', ProductionBatch::query()->sole()->bread_kg);
+    }
+
+    public function test_more_bread_than_the_flour_gives_also_asks_and_the_limit_is_a_setting(): void
+    {
+        Livewire::test(Record::class)
+            ->set('flourKg', '80')
+            ->set('breadKg', '800')
+            ->call('save')
+            ->assertSet('confirmingLoss', true)
+            ->assertSee('الخبز أكثر من المتوقع');
+
+        $this->setting([SettingKey::MaxBatchLossPercent->value => '25']);
+
+        Livewire::test(Record::class)
+            ->set('flourKg', '50')
+            ->set('breadKg', '40')   // 20%, under the new limit
+            ->call('save')
+            ->assertSet('confirmingLoss', false);
+
+        $this->assertSame(1, ProductionBatch::count());
+    }
+
+    /**
+     * @param  array<string, string>  $values
+     */
+    private function setting(array $changes): void
+    {
+        $settings = app(SettingsService::class);
+        $values = collect(SettingKey::editable())->mapWithKeys(fn (SettingKey $key): array => [$key->value => $settings->get($key)])->all();
+        $settings->save([...$values, ...$changes], User::factory()->create()->assignRole(DefaultRole::Owner));
     }
 
     public function test_errors_land_on_their_fields(): void

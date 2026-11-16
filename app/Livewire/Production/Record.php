@@ -56,6 +56,10 @@ class Record extends Component
 
     public string $cancelReason = '';
 
+    /** Set by the server when the bread is far from what the flour should give, and needs a second look. */
+    #[Locked]
+    public bool $confirmingLoss = false;
+
     /**
      * Runs on every request, so a permission removed while the page is
      * open takes effect at once.
@@ -125,8 +129,52 @@ class Record extends Component
             ->all() ?: [self::emptyLine()];
     }
 
-    public function save(ProductionService $production): void
+    /**
+     * A changed weight closes the question about the old ones.
+     */
+    public function updated(string $property): void
     {
+        if (in_array($property, ['flourKg', 'breadKg', 'wasteKg'], true)) {
+            $this->confirmingLoss = false;
+        }
+    }
+
+    public function save(ProductionService $production, SettingsService $settings): void
+    {
+        // The question is open: only its own buttons answer it, so pressing
+        // Enter (or تسجيل) twice cannot skip the second look.
+        if ($this->confirmingLoss) {
+            return;
+        }
+
+        if ($this->lossIsUnusual($settings)) {
+            $this->resetValidation();
+            $this->confirmingLoss = true;
+
+            return;
+        }
+
+        $this->record($production);
+    }
+
+    /**
+     * The baker looked again and the weights are right.
+     */
+    public function confirmLoss(ProductionService $production): void
+    {
+        if ($this->confirmingLoss) {
+            $this->record($production);
+        }
+    }
+
+    public function cancelLoss(): void
+    {
+        $this->confirmingLoss = false;
+    }
+
+    private function record(ProductionService $production): void
+    {
+        $this->confirmingLoss = false;
         $this->resetValidation();
 
         $product = ctype_digit($this->productId) ? Product::query()->find((int) $this->productId) : null;
@@ -196,18 +244,16 @@ class Record extends Component
 
     public function render(SettingsService $settings): View
     {
-        $ratio = $settings->get(SettingKey::FlourToBreadRatio);
-        $flour = $this->validFlour();
-        $expected = $flour !== null ? bcround(bcmul($flour, $ratio, 6), 3) : null;
-        $bread = $this->validWeight($this->breadKg);
-        $waste = $this->validWeight($this->wasteKg === '' ? '0' : $this->wasteKg);
+        ['expected' => $expected, 'loss' => $loss] = $this->figures($settings);
 
         return view('livewire.production.record', [
             'products' => Product::query()->active()->orderBy('id')->get(),
             'materialOptions' => Material::query()->active()->whereNull('code')->orderBy('name')->get()->keyBy('id'),
-            'ratio' => $ratio,
+            'ratio' => $settings->get(SettingKey::FlourToBreadRatio),
             'expected' => $expected,
-            'loss' => $expected !== null && $bread !== null && $waste !== null ? bcsub(bcsub($expected, $bread, 3), $waste, 3) : null,
+            'loss' => $loss,
+            'lossPercent' => $loss !== null ? self::percentOf($loss, $expected) : null,
+            'lossLimit' => $settings->get(SettingKey::MaxBatchLossPercent),
             // This working day's, and any still waiting from before: one left waiting can still be withdrawn.
             'dayStart' => WorkDay::start(WorkDay::today()),
             'mine' => ProductionBatch::query()
@@ -218,6 +264,53 @@ class Record extends Component
                 ->latest('id')
                 ->get(),
         ]);
+    }
+
+    /**
+     * What the flour should give, and the unexplained loss (negative when
+     * there is more good bread than expected). Null while a weight is
+     * missing or not a number.
+     *
+     * @return array{expected: ?string, loss: ?string}
+     */
+    private function figures(SettingsService $settings): array
+    {
+        $flour = $this->validFlour();
+        $expected = $flour !== null ? bcround(bcmul($flour, $settings->get(SettingKey::FlourToBreadRatio), 6), 3) : null;
+        $bread = $this->validWeight($this->breadKg);
+        $waste = $this->validWeight($this->wasteKg === '' ? '0' : $this->wasteKg);
+
+        return [
+            'expected' => $expected,
+            'loss' => $expected !== null && $bread !== null && $waste !== null ? bcsub(bcsub($expected, $bread, 3), $waste, 3) : null,
+        ];
+    }
+
+    /**
+     * The good and spoiled bread are further from the expected than the
+     * setting allows, either way: 800 typed for 80 makes the loss too big,
+     * or the bread more than the flour can give. Compared without dividing
+     * (loss × 100 > expected × limit), so no rounding enters the verdict.
+     */
+    private function lossIsUnusual(SettingsService $settings): bool
+    {
+        ['expected' => $expected, 'loss' => $loss] = $this->figures($settings);
+
+        if ($loss === null) {
+            return false;   // nothing valid to judge yet: the service says what is wrong
+        }
+
+        $distance = ltrim($loss, '-');
+
+        return bccomp(bcmul($distance, '100', 3), bcmul($expected, $settings->get(SettingKey::MaxBatchLossPercent), 3), 3) > 0;
+    }
+
+    /**
+     * The loss as a percentage of the expected bread, one decimal, for display only.
+     */
+    private static function percentOf(string $loss, string $expected): string
+    {
+        return Numbers::trimDecimal(bcround(bcdiv(bcmul(ltrim($loss, '-'), '100', 3), $expected, 3), 1));
     }
 
     private function validFlour(): ?string

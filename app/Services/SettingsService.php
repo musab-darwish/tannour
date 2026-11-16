@@ -144,7 +144,7 @@ class SettingsService
             return bcadd($value, '0', 2);
         }
 
-        if ($key === SettingKey::StaleDepositDays) {
+        if (in_array($key, [SettingKey::StaleDepositDays, SettingKey::MaxBatchLossPercent], true)) {
             return (string) (int) $value;   // "030" is 30
         }
 

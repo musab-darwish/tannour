@@ -87,7 +87,27 @@
         </section>
 
         <x-form.actions>
-            <x-button type="submit" wire:loading.attr="disabled" wire:target="save">تسجيل الدفعة</x-button>
+            @if ($confirmingLoss && $loss !== null)
+                {{-- Inside the bar, so on a phone the question is where the thumb just pressed. --}}
+                <div role="alertdialog" aria-labelledby="unusual-loss" class="flex w-full animate-fade-in flex-col gap-3 rounded-md bg-warning-soft p-3 text-warning-ink md:max-w-xl">
+                    <p id="unusual-loss" class="font-medium">
+                        @if (bccomp($loss, '0', 3) > 0)
+                            الهدر غير المفسَّر <span dir="ltr" class="font-bold tabular-nums">{{ $trim($loss) }}</span> كغ،
+                            أي <span dir="ltr" class="font-bold tabular-nums">{{ $lossPercent }}%</span> من المتوقع
+                        @else
+                            الخبز أكثر من المتوقع بـ <span dir="ltr" class="font-bold tabular-nums">{{ $trim(ltrim($loss, '-')) }}</span> كغ،
+                            أي <span dir="ltr" class="font-bold tabular-nums">{{ $lossPercent }}%</span> من المتوقع
+                        @endif
+                        (الحد <span dir="ltr" class="tabular-nums">{{ $lossLimit }}%</span>). راجع وزن الطحين والخبز. هل هي صحيحة؟
+                    </p>
+                    <div class="flex gap-2 *:flex-1">
+                        <x-button wire:click="confirmLoss" wire:loading.attr="disabled" wire:target="confirmLoss">نعم، سجّل</x-button>
+                        <x-button variant="secondary" wire:click="cancelLoss">تعديل الأوزان</x-button>
+                    </div>
+                </div>
+            @else
+                <x-button type="submit" wire:loading.attr="disabled" wire:target="save">تسجيل الدفعة</x-button>
+            @endif
         </x-form.actions>
     </form>
 

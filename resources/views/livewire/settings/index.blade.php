@@ -179,6 +179,14 @@
                 hint="إيصال فعّال لم يُسحب منه طوال هذه المدة يظهر راكداً. لا ينتهي رصيده."
                 ltr
             />
+            <x-form.input
+                name="values.max_batch_loss_percent"
+                :label="$key::MaxBatchLossPercent->label()"
+                inputmode="numeric"
+                autocomplete="off"
+                hint="دفعة يبتعد خبزها عن المتوقع أكثر من هذه النسبة يُسأل مسجّلها قبل الحفظ، تحسباً لخطأ في الكتابة (800 بدل 80)."
+                ltr
+            />
         </div>
     </section>
 
