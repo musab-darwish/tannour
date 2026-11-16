@@ -196,4 +196,31 @@ document.addEventListener('livewire:init', () => {
             });
         });
     });
+
+    /*
+     * A page left open past its session (419): Livewire's own question is
+     * in English. Ask in Arabic instead, once, however many requests fail.
+     * Nothing was saved, so reloading loses nothing that the server had.
+     */
+    let pageExpired = false;
+
+    window.Livewire.interceptRequest(({ onError }) => {
+        onError(({ response, preventDefault }) => {
+            if (response.status !== 419) {
+                return;
+            }
+
+            preventDefault();
+
+            if (pageExpired) {
+                return;
+            }
+
+            pageExpired = true;
+
+            if (window.confirm('انتهت صلاحية الصفحة لأنها بقيت مفتوحة طويلاً، ولم يُحفظ آخر ما أرسلته.\nهل تريد تحديث الصفحة الآن؟')) {
+                window.location.reload();
+            }
+        });
+    });
 });
