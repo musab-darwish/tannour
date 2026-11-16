@@ -4,14 +4,16 @@ namespace App\Services;
 
 use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
+use App\Enums\Permission;
 use App\Models\User;
 use App\Support\ActivityLog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
 /**
- * Creates and changes roles.
+ * Creates and changes roles, for whoever manages roles (checked here).
  *
  * Fixed rules:
  *  - the owner role is never edited or deleted: it always means "everything";
@@ -31,6 +33,8 @@ class RoleService
      */
     public function create(string $name, array $permissions, User $actor): Role
     {
+        Gate::forUser($actor)->authorize(Permission::ManageRoles->value);
+
         return DB::transaction(function () use ($name, $permissions, $actor): Role {
             $this->ensureActorHolds($permissions, $actor);
 
@@ -39,7 +43,7 @@ class RoleService
 
             ActivityLog::record(ActivityDescription::RoleCreated, $role, [
                 'attributes' => ['name' => $role->name, 'permissions' => $this->permissionNames($role)],
-            ]);
+            ], causer: $actor);
 
             return $role;
         });
@@ -50,6 +54,8 @@ class RoleService
      */
     public function update(Role $role, string $name, array $permissions, User $actor): Role
     {
+        Gate::forUser($actor)->authorize(Permission::ManageRoles->value);
+
         return DB::transaction(function () use ($role, $name, $permissions, $actor): Role {
             $this->ensureNotOwnerRole($role);
             $this->ensureActorDoesNotHold($role, $actor);
@@ -71,16 +77,18 @@ class RoleService
             ]);
 
             if ($changes !== []) {
-                ActivityLog::record(ActivityDescription::RoleUpdated, $role, $changes);
+                ActivityLog::record(ActivityDescription::RoleUpdated, $role, $changes, causer: $actor);
             }
 
             return $role;
         });
     }
 
-    public function delete(Role $role): void
+    public function delete(Role $role, User $actor): void
     {
-        DB::transaction(function () use ($role): void {
+        Gate::forUser($actor)->authorize(Permission::ManageRoles->value);
+
+        DB::transaction(function () use ($role, $actor): void {
             if ($this->isDefault($role)) {
                 throw ValidationException::withMessages([
                     'role' => 'الأدوار الجاهزة لا تُحذف.',
@@ -98,7 +106,7 @@ class RoleService
             $role->delete();
 
             // The role row is gone; the log keeps what it was.
-            ActivityLog::record(ActivityDescription::RoleDeleted, $role, ['old' => $snapshot]);
+            ActivityLog::record(ActivityDescription::RoleDeleted, $role, ['old' => $snapshot], causer: $actor);
         });
     }
 

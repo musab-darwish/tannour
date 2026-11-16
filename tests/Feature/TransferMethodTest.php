@@ -77,11 +77,11 @@ class TransferMethodTest extends TestCase
     public function test_the_service_refuses_duplicates_whatever_the_spacing_or_case(): void
     {
         $service = app(TransferMethodService::class);
-        $service->create('PalPay');
+        $service->create($this->owner, 'PalPay');
 
         foreach (['PalPay', 'palpay', '  PALPAY  ', ''] as $name) {
             try {
-                $service->create($name);
+                $service->create($this->owner, $name);
                 $this->fail("Accepted [{$name}]");
             } catch (ValidationException) {
                 $this->addToAssertionCount(1);
@@ -93,7 +93,7 @@ class TransferMethodTest extends TestCase
 
     public function test_extra_spaces_in_a_name_are_cleaned(): void
     {
-        $method = app(TransferMethodService::class)->create("  بنك   \t فلسطين ");
+        $method = app(TransferMethodService::class)->create($this->owner, "  بنك   \t فلسطين ");
 
         $this->assertSame('بنك فلسطين', $method->name);
     }
@@ -238,7 +238,7 @@ class TransferMethodTest extends TestCase
 
     public function test_account_details_are_optional_and_stored_as_empty(): void
     {
-        $method = app(TransferMethodService::class)->create('PalPay');
+        $method = app(TransferMethodService::class)->create($this->owner, 'PalPay');
 
         $this->assertNull($method->account_holder);
         $this->assertNull($method->account_number);
@@ -350,7 +350,7 @@ class TransferMethodTest extends TestCase
     {
         $method = TransferMethod::factory()->create(['name' => 'PalPay', 'account_number' => '0599111111']);
 
-        app(TransferMethodService::class)->update($method, 'PalPay', '', '0599222222');
+        app(TransferMethodService::class)->update($this->owner, $method, 'PalPay', '', '0599222222');
 
         $activity = Activity::where('description', ActivityDescription::TransferMethodUpdated->value)->latest('id')->firstOrFail();
         $row = collect((new ActivityEntry($activity))->changes())->firstWhere('label', 'رقم الحساب');
@@ -374,14 +374,14 @@ class TransferMethodTest extends TestCase
     public function test_changes_reach_the_activity_log_in_readable_form(): void
     {
         $service = app(TransferMethodService::class);
-        $method = $service->create('بال باى');
+        $method = $service->create($this->owner, 'بال باى');
 
         $created = new ActivityEntry(Activity::where('description', ActivityDescription::TransferMethodCreated->value)->firstOrFail());
         $this->assertSame('أبو خالد', $created->actorName());
         $this->assertSame('بال باى', $created->subjectName());
 
-        $service->update($method, 'بال باي', '', '');
-        $service->setActive($method, false);
+        $service->update($this->owner, $method, 'بال باي', '', '');
+        $service->setActive($this->owner, $method, false);
 
         $updates = Activity::where('description', ActivityDescription::TransferMethodUpdated->value)->orderBy('id')->get();
         $this->assertCount(2, $updates);

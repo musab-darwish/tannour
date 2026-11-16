@@ -72,7 +72,7 @@ class TransferMethods extends Component
             'newNumber' => $rules['account_number'],
         ], attributes: self::ATTRIBUTES);
 
-        $method = $methods->create($this->newName, $this->newHolder, $this->newNumber);
+        $method = $methods->create(auth()->user(), $this->newName, $this->newHolder, $this->newNumber);
 
         $this->reset('newName', 'newHolder', 'newNumber');
         $this->toast("أُضيفت طريقة {$method->name}.");
@@ -137,7 +137,7 @@ class TransferMethods extends Component
     {
         $method = TransferMethod::findOrFail($id);
 
-        $methods->setActive($method, $active);
+        $methods->setActive(auth()->user(), $method, $active);
 
         $this->toast($active ? "فُعّلت طريقة {$method->name}." : "أُوقفت طريقة {$method->name}. لن تظهر للكاشير.");
     }
@@ -167,7 +167,7 @@ class TransferMethods extends Component
 
     private function persist(TransferMethod $method, TransferMethodService $methods): void
     {
-        $methods->update($method, $this->editingName, $this->editingHolder, $this->editingNumber);
+        $methods->update(auth()->user(), $method, $this->editingName, $this->editingHolder, $this->editingNumber);
 
         $this->cancelEditing();
         $this->toast("حُفظت بيانات {$method->name}.");

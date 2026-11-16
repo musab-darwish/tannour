@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\Permission;
 use App\Enums\SettingKey;
 use App\Models\Setting;
 use App\Models\User;
@@ -10,11 +11,14 @@ use App\Support\ActivityLog;
 use App\Support\Numbers;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * Reads and saves the general settings.
+ * Reads and saves the general settings. Reading is open to the code that
+ * needs a value; changing them is for whoever manages the settings
+ * (checked here).
  *
  * All rows are loaded in one query, the first time a setting is needed in a
  * request. A key with no saved row answers with its default.
@@ -69,6 +73,8 @@ class SettingsService
      */
     public function save(array $values, User $actor): void
     {
+        Gate::forUser($actor)->authorize(Permission::ManageSettings->value);
+
         $input = [];
         $rules = [];
 
@@ -103,6 +109,8 @@ class SettingsService
      */
     public function setLogo(UploadedFile $file, User $actor): void
     {
+        Gate::forUser($actor)->authorize(Permission::ManageSettings->value);
+
         $old = $this->get(SettingKey::BakeryLogo);
         $path = $file->store('branding', self::LOGO_DISK);
 
@@ -116,6 +124,8 @@ class SettingsService
 
     public function removeLogo(User $actor): void
     {
+        Gate::forUser($actor)->authorize(Permission::ManageSettings->value);
+
         $old = $this->get(SettingKey::BakeryLogo);
 
         if ($old === '') {

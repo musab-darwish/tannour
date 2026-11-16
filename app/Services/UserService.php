@@ -8,6 +8,7 @@ use App\Enums\Permission;
 use App\Models\User;
 use App\Support\ActivityLog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -16,6 +17,8 @@ use Spatie\Permission\Models\Role;
  *
  * The rules that must hold no matter which screen makes the change live
  * here, not in the form:
+ *  - only whoever manages users changes accounts (a user's own password
+ *    has its own path, changeOwnPassword());
  *  - the bakery is never left without an active owner;
  *  - nobody locks themselves out;
  *  - nobody raises their own privileges or reaches above their own level
@@ -34,6 +37,8 @@ class UserService
      */
     public function create(array $attributes, array $roles, array $permissions, User $actor): User
     {
+        Gate::forUser($actor)->authorize(Permission::ManageUsers->value);
+
         // User, roles and permissions are saved together or not at all.
         return DB::transaction(function () use ($attributes, $roles, $permissions, $actor): User {
             $this->authorizeChange(null, $roles, $permissions, $actor);
@@ -56,6 +61,8 @@ class UserService
      */
     public function update(User $user, array $attributes, array $roles, array $permissions, User $actor): User
     {
+        Gate::forUser($actor)->authorize(Permission::ManageUsers->value);
+
         return DB::transaction(function () use ($user, $attributes, $roles, $permissions, $actor): User {
             $willBeActive = $attributes['is_active'];
             $willBeOwner = in_array(DefaultRole::Owner->value, $roles, true);
@@ -109,6 +116,8 @@ class UserService
 
     public function setActive(User $user, bool $active, User $actor): User
     {
+        Gate::forUser($actor)->authorize(Permission::ManageUsers->value);
+
         return DB::transaction(function () use ($user, $active, $actor): User {
             $this->ensureOwnerAccountsAreOnlyTouchedByOwners($user, $actor);
             $this->ensureAccountIsNotAboveActor($user, $actor);

@@ -60,9 +60,12 @@ class ShiftService
 
     /**
      * Open a shift for $cashier with the cash counted into the drawer.
+     * Only someone who works shifts opens one (checked here).
      */
     public function open(User $cashier, string $openingCash): Shift
     {
+        Gate::forUser($cashier)->authorize(Permission::ManageShifts->value);
+
         $this->ensureValidAmount($openingCash, self::MAX_OPENING_CASH, 'opening_cash');
 
         try {

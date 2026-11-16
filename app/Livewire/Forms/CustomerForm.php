@@ -6,6 +6,7 @@ use App\Enums\CustomerType;
 use App\Models\Customer;
 use App\Services\CustomerService;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Form;
 
 /**
@@ -13,6 +14,8 @@ use Livewire\Form;
  */
 class CustomerForm extends Form
 {
+    /** The customer being edited (null for a new one). Only the server sets it. */
+    #[Locked]
     public ?Customer $customer = null;
 
     public string $type = 'individual';
@@ -57,7 +60,7 @@ class CustomerForm extends Form
         $this->validate(CustomerService::rules());
 
         try {
-            return $customers->save($this->customer, $input);
+            return $customers->save(auth()->user(), $this->customer, $input);
         } catch (ValidationException $exception) {
             // A rule only the service knows (the type locked by an invoice):
             // put its message under this form's fields.

@@ -2,16 +2,20 @@
 
 namespace App\Services;
 
+use App\Enums\Permission;
 use App\Models\TransferMethod;
+use App\Models\User;
 use App\Support\Numbers;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Adds, edits and switches transfer methods. The changes reach the
- * activity log through the model itself.
+ * Adds, edits and switches transfer methods, for whoever manages the
+ * settings (checked here). The changes reach the activity log through the
+ * model itself.
  */
 class TransferMethodService
 {
@@ -46,15 +50,23 @@ class TransferMethodService
         return mb_strtoupper(self::cleanText(Numbers::normalizeDigits($value)));
     }
 
-    public function create(string $name, string $accountHolder = '', string $accountNumber = ''): TransferMethod
+    public function create(User $by, string $name, string $accountHolder = '', string $accountNumber = ''): TransferMethod
     {
+        Gate::forUser($by)->authorize(Permission::ManageSettings->value);
+
         $attributes = $this->validated($name, $accountHolder, $accountNumber);
 
         return $this->guardingDuplicates(fn (): TransferMethod => TransferMethod::create($attributes));
     }
 
-    public function update(TransferMethod $method, string $name, string $accountHolder, string $accountNumber): TransferMethod
+    /**
+     * The account number is printed on institution invoices: whoever may
+     * change it is checked here, not only by the screen.
+     */
+    public function update(User $by, TransferMethod $method, string $name, string $accountHolder, string $accountNumber): TransferMethod
     {
+        Gate::forUser($by)->authorize(Permission::ManageSettings->value);
+
         $attributes = $this->validated($name, $accountHolder, $accountNumber, $method);
 
         return $this->guardingDuplicates(function () use ($method, $attributes): TransferMethod {
@@ -64,8 +76,10 @@ class TransferMethodService
         });
     }
 
-    public function setActive(TransferMethod $method, bool $active): TransferMethod
+    public function setActive(User $by, TransferMethod $method, bool $active): TransferMethod
     {
+        Gate::forUser($by)->authorize(Permission::ManageSettings->value);
+
         $method->update(['is_active' => $active]);
 
         return $method;

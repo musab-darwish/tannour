@@ -162,7 +162,7 @@ class Receive extends Component
             throw ValidationException::withMessages(['customer' => 'لا تملك صلاحية إضافة عملاء. اختر عميلاً مسجلاً.']);
         }
 
-        return $customers->save(null, [
+        return $customers->save(auth()->user(), null, [
             'type' => CustomerType::Individual->value,
             'name' => $this->newName,
             'phone' => $this->newPhone,

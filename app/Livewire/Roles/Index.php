@@ -17,19 +17,21 @@ class Index extends Component
 {
     use ShowsToasts;
 
-    public function mount(): void
+    /**
+     * Runs on every request, so a permission removed while the page is
+     * open takes effect at once. RoleService checks it again.
+     */
+    public function boot(): void
     {
         Gate::authorize(Permission::ManageRoles->value);
     }
 
     public function delete(int $roleId, RoleService $roles): void
     {
-        Gate::authorize(Permission::ManageRoles->value);
-
         $role = Role::findOrFail($roleId);
         $label = DefaultRole::labelFor($role->name);
 
-        if ($this->attempt(fn () => $roles->delete($role))) {
+        if ($this->attempt(fn () => $roles->delete($role, auth()->user()))) {
             $this->toast("حُذف دور {$label}.");
         }
     }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ActivityDescription;
+use App\Enums\DefaultRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
@@ -15,6 +16,7 @@ use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\PaymentService;
 use App\Support\ActivityEntry;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -260,8 +262,9 @@ class PaymentTest extends TestCase
 
     public function test_a_pending_transfer_settles_nothing_until_confirmed(): void
     {
+        $this->seed(RolesAndPermissionsSeeder::class);
         $invoice = $this->institutionInvoice('100.00');
-        $accountant = User::factory()->create();
+        $accountant = User::factory()->create()->assignRole(DefaultRole::Accountant);
 
         $payment = $this->payments->receive($this->cashier, '100.00', PaymentMethod::Transfer, [$invoice->id => '100.00'], $this->bank, 'TX3000', confirmed: false);
 

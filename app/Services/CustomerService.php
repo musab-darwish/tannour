@@ -3,17 +3,20 @@
 namespace App\Services;
 
 use App\Enums\CustomerType;
+use App\Enums\Permission;
 use App\Models\Customer;
+use App\Models\User;
 use App\Support\Numbers;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Creates, edits and archives customers. Changes reach the activity log
- * through the model itself.
+ * Creates, edits and archives customers, for whoever manages customers
+ * (checked here). Changes reach the activity log through the model itself.
  */
 class CustomerService
 {
@@ -65,8 +68,10 @@ class CustomerService
     /**
      * @param  array<string, mixed>  $input
      */
-    public function save(?Customer $customer, array $input): Customer
+    public function save(User $by, ?Customer $customer, array $input): Customer
     {
+        Gate::forUser($by)->authorize(Permission::ManageCustomers->value);
+
         $data = self::clean($input);
 
         Validator::make($data, self::rules())->validate();
@@ -93,8 +98,10 @@ class CustomerService
         return Customer::create($attributes);
     }
 
-    public function setActive(Customer $customer, bool $active): Customer
+    public function setActive(User $by, Customer $customer, bool $active): Customer
     {
+        Gate::forUser($by)->authorize(Permission::ManageCustomers->value);
+
         $customer->update(['is_active' => $active]);
 
         return $customer;

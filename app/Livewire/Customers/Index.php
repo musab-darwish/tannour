@@ -50,7 +50,7 @@ class Index extends Component
     {
         $customer = Customer::findOrFail($id);
 
-        $customers->setActive($customer, $active);
+        $customers->setActive(auth()->user(), $customer, $active);
 
         $this->toast($active ? "أُعيد {$customer->name} إلى القائمة." : "أُرشف {$customer->name}.");
     }

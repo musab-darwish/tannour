@@ -7,6 +7,7 @@ use App\Enums\InvoiceStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\Permission;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -20,6 +21,7 @@ use App\Support\Numbers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -156,10 +158,13 @@ class PaymentService
 
     /**
      * Confirm that a pending transfer arrived; only then does it count
-     * toward the invoices it was spread over.
+     * toward the invoices it was spread over. For whoever may confirm
+     * transfers (checked here).
      */
     public function confirm(Payment $payment, User $confirmer): Payment
     {
+        Gate::forUser($confirmer)->authorize(Permission::ConfirmTransfers->value);
+
         return DB::transaction(function () use ($payment, $confirmer): Payment {
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
 

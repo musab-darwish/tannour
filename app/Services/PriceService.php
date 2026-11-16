@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Models\Price;
 use App\Models\Product;
@@ -13,6 +14,7 @@ use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -81,11 +83,14 @@ class PriceService
     }
 
     /**
-     * Add a price. It never replaces a row: it starts to apply at
-     * $effectiveFrom (now when null), which may not be in the past.
+     * Add a price, for whoever may change prices (checked here). It never
+     * replaces a row: it starts to apply at $effectiveFrom (now when null),
+     * which may not be in the past.
      */
     public function set(PriceType $type, ?Product $product, string $value, ?DateTimeInterface $effectiveFrom, ?string $note, User $actor): Price
     {
+        Gate::forUser($actor)->authorize(Permission::ManagePrices->value);
+
         $this->ensureProductFits($type, $product);
 
         $effectiveFrom = $effectiveFrom ? Carbon::instance($effectiveFrom) : now();
