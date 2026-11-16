@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
+use App\Enums\SettingKey;
 use App\Models\Activity;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\BackupService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -132,6 +134,33 @@ class BackupTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         app(BackupService::class)->create();
+    }
+
+    public function test_the_logo_travels_with_the_backup(): void
+    {
+        Storage::disk('local')->put('branding/logo-test.png', 'png bytes');
+        Setting::query()->updateOrCreate(['key' => SettingKey::BakeryLogo->value], ['value' => 'branding/logo-test.png']);
+
+        $name = app(BackupService::class)->create();
+
+        $zip = new ZipArchive;
+        $zip->open(Storage::disk('local')->path('backups/'.$name));
+        $this->assertSame('png bytes', $zip->getFromName('branding/logo-test.png'));
+        $this->assertSame('branding/logo-test.png', json_decode($zip->getFromName('manifest.json'), true)['logo']);
+        $zip->close();
+    }
+
+    public function test_without_a_second_place_the_backup_is_kept_once_and_old_ones_still_go(): void
+    {
+        config(['backup.copy_to' => null]);
+        Storage::disk('local')->put('backups/tannour-2020-01-01-000000.zip', 'old');
+        touch(Storage::disk('local')->path('backups/tannour-2020-01-01-000000.zip'), now()->subDays(40)->getTimestamp());
+
+        $name = app(BackupService::class)->create();
+
+        Storage::disk('local')->assertExists('backups/'.$name);
+        Storage::disk('local')->assertMissing('backups/tannour-2020-01-01-000000.zip');
+        $this->assertNull(Activity::where('description', ActivityDescription::BackupCreated->value)->sole()->attribute_changes->get('attributes')['copy']);
     }
 
     public function test_the_command_reports_the_file_it_made(): void
