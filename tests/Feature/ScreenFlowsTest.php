@@ -317,6 +317,12 @@ class ScreenFlowsTest extends TestCase
 
         $page->call('save')->assertHasErrors()->assertSet('reviewing', false);
         $this->assertSame(0, Purchase::count());
+
+        // Reviewed again, and the material archived again before saving: the page itself drops the review.
+        $yeast->update(['is_active' => true]);
+        $page->call('review')->assertSet('reviewing', true);
+        $yeast->update(['is_active' => false]);
+        $page->call('$refresh')->assertSet('reviewing', false);
     }
 
     // ---- Stock ------------------------------------------------------------

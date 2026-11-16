@@ -247,6 +247,9 @@ class OrderServiceTest extends TestCase
 
         $this->assertThrows(fn () => $order->update(['customer_id' => Customer::factory()->institution()->create()->id]), LogicException::class);
         $this->assertThrows(fn () => $order->delete(), LogicException::class);
+
+        $this->orders->cancel($this->cashier, $order, 'المؤسسة ألغت الطلب');
+        $this->assertThrows(fn () => $order->fresh()->update(['notes' => 'بعد الإلغاء']), LogicException::class);
     }
 
     public function test_the_database_guards_orders_even_from_outside_the_application(): void
