@@ -107,7 +107,7 @@ class Day extends Component
 
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $this->date, config('app.timezone'));
 
-        return $day !== false && $day->toDateString() === $this->date && $day->lte($today) ? $day : $today;
+        return $day !== null && $day->toDateString() === $this->date && $day->lte($today) ? $day : $today;
     }
 
     /**

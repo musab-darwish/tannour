@@ -46,7 +46,7 @@ class ProductionService
     ) {}
 
     /**
-     * @param  list<array{material_id: int|string, quantity: string}>  $materials  the other materials (not flour)
+     * @param  array<mixed>  $materials  the other materials (not flour), each ['material_id', 'quantity']; checked here, whatever their shape
      */
     public function record(
         User $by,
@@ -230,7 +230,7 @@ class ProductionService
      * Check a batch without recording it, and tidy it. The screen shows this
      * as a review; record() runs the same checks again.
      *
-     * @param  list<array{material_id: int|string, quantity: string}>  $materials
+     * @param  array<mixed>  $materials  each ['material_id', 'quantity']; checked here, whatever their shape
      * @return array{flour: string, bread: string, waste: string, materials: list<array{material: Material, quantity: string}>}
      */
     public function prepare(Product $product, string $flourKg, string $breadKg, string $wasteKg, array $materials): array
@@ -267,7 +267,7 @@ class ProductionService
      * Each other material once, active, not flour (flour has its own field),
      * with a quantity in its unit. Lines left empty are skipped.
      *
-     * @param  list<array{material_id: int|string, quantity: string}>  $materials
+     * @param  array<mixed>  $materials  each ['material_id', 'quantity']; checked here, whatever their shape
      * @return list<array{material: Material, quantity: string}>
      */
     private function validMaterials(array $materials): array

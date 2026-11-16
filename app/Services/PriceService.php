@@ -76,10 +76,15 @@ class PriceService
     public function slots(): Collection
     {
         $products = Product::query()->active()->orderBy('id')->get();
+        $slots = collect();
 
-        return collect(PriceType::cases())->flatMap(fn (PriceType $type): Collection => $type->belongsToProduct()
-            ? $products->map(fn (Product $product): array => ['type' => $type, 'product' => $product])
-            : collect([['type' => $type, 'product' => null]]));
+        foreach (PriceType::cases() as $type) {
+            foreach ($type->belongsToProduct() ? $products : [null] as $product) {
+                $slots->push(['type' => $type, 'product' => $product]);
+            }
+        }
+
+        return $slots;
     }
 
     /**

@@ -49,7 +49,7 @@ class InvoiceFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'type' => InvoiceType::Institution,
             'status' => InvoiceStatus::Unpaid,
-            'customer_id' => $customer?->id ?? Customer::factory()->institution(),
+            'customer_id' => $customer->id ?? Customer::factory()->institution(),
             'paid' => '0.00',
             'due_date' => today()->addDays(30),
         ]);

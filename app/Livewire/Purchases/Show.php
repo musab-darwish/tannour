@@ -79,7 +79,7 @@ class Show extends Component
         // Back the way it was paid, by default: into one's own drawer if one has a shift open.
         $ownShift = $this->openShifts()->firstWhere('user_id', auth()->id());
         $this->refundMethod = $ownShift !== null ? SupplierPaymentMethod::DrawerCash->value : SupplierPaymentMethod::OtherCash->value;
-        $this->refundShiftId = (string) ($ownShift?->id ?? $this->openShifts()->first()?->id ?? '');
+        $this->refundShiftId = (string) ($ownShift->id ?? $this->openShifts()->first()->id ?? '');
     }
 
     public function stopCancelling(): void

@@ -21,6 +21,10 @@ use LogicException;
  * @property Carbon $opened_at
  * @property string $opening_cash decimal as a string — never a float
  * @property ?Carbon $closed_at
+ * @property ?string $counted_cash set when closed, like the three below
+ * @property ?string $expected_cash
+ * @property ?string $difference counted − expected: negative is a shortage
+ * @property ?string $cash_left what stays in the drawer for the next shift
  */
 #[Fillable(['user_id', 'opened_at', 'opening_cash', 'closed_at', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'closed_by', 'close_note'])]
 class Shift extends Model
@@ -104,6 +108,16 @@ class Shift extends Model
     public function isOpen(): bool
     {
         return $this->closed_at === null;
+    }
+
+    /**
+     * Counted − expected, for a closed shift: negative is a shortage. The
+     * database sets it together with the close (CHECK), so an open shift
+     * asking for it is a programming mistake.
+     */
+    public function closingDifference(): string
+    {
+        return $this->difference ?? throw new LogicException('الوردية لم تُغلق بعد، فلا فرق لها.');
     }
 
     /**

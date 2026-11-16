@@ -25,7 +25,12 @@ class Index extends Component
 
     public const int PER_PAGE = 20;
 
-    /** @var list<string> the material ids ticked for a new count */
+    /**
+     * The material ids ticked for a new count, as the browser sends them:
+     * start() keeps only the ones written as digits.
+     *
+     * @var array<mixed>
+     */
     public array $materialIds = [];
 
     /**

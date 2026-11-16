@@ -31,7 +31,9 @@ use App\Models\StockCount;
 use App\Models\Supplier;
 use App\Models\TransferMethod;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use LogicException;
 use Spatie\Permission\Models\Role;
 
 /**
@@ -120,9 +122,10 @@ class ActivityEntry
         return $this->activity->id;
     }
 
-    public function time(): Carbon
+    /** Every entry is stamped when written (the log only ever adds rows). */
+    public function time(): CarbonInterface
     {
-        return $this->activity->created_at;
+        return $this->activity->created_at ?? throw new LogicException('سطر في سجل النشاطات بلا وقت.');
     }
 
     /**

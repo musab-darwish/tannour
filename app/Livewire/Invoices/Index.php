@@ -7,8 +7,8 @@ use App\Enums\InvoiceType;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Services\PaymentService;
-use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Title;
@@ -145,7 +145,7 @@ class Index extends Component
 
         $day = Carbon::createFromFormat('!Y-m-d', $this->day);
 
-        return $day !== false && $day->format('Y-m-d') === $this->day ? $day : null;
+        return $day !== null && $day->format('Y-m-d') === $this->day ? $day : null;
     }
 
     private function isFiltering(): bool

@@ -138,7 +138,7 @@ class Index extends Component
             'overLimit' => $difference !== null && self::overLimit($difference, $limit),
             'limit' => $limit,
             'history' => ProductCount::query()
-                ->where('product_id', $product?->id ?? 0)
+                ->where('product_id', $product->id ?? 0)
                 ->with('countedBy')
                 ->latest('counted_at')
                 ->latest('id')

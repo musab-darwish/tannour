@@ -76,7 +76,7 @@ class SupplierPayment extends Model
     public function methodLabel(): string
     {
         return match ($this->method) {
-            SupplierPaymentMethod::DrawerCash => $this->method->label().' '.($this->shift?->user?->name ?? ''),
+            SupplierPaymentMethod::DrawerCash => $this->method->label().' '.($this->shift->user->name ?? ''),
             SupplierPaymentMethod::Transfer => $this->method->label().' '.$this->reference,
             default => $this->method->label(),
         };

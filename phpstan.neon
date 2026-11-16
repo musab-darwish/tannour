@@ -1,0 +1,12 @@
+# Static analysis (Larastan): reads the code without running it and
+# reports type mistakes, calls to methods that do not exist, wrong
+# arguments, and the like. Run: vendor/bin/phpstan analyse
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 5
+    paths:
+        - app
+        - database
+        - routes

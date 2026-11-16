@@ -107,12 +107,13 @@ class Close extends Component
 
         $this->reviewing = false;
 
-        $comparison = bccomp($shift->difference, '0', 2);
+        $difference = $shift->closingDifference();
+        $comparison = bccomp($difference, '0', 2);
 
         $this->toast(match (true) {
             $comparison === 0 => 'أُغلقت الوردية، والنقد مطابق.',
-            $comparison < 0 => 'أُغلقت الوردية، وفيها عجز '.Money::display(ltrim($shift->difference, '-')).'.',
-            default => 'أُغلقت الوردية، وفيها زيادة '.Money::display($shift->difference).'.',
+            $comparison < 0 => 'أُغلقت الوردية، وفيها عجز '.Money::display(ltrim($difference, '-')).'.',
+            default => 'أُغلقت الوردية، وفيها زيادة '.Money::display($difference).'.',
         }, $comparison === 0 ? ToastType::Success : ToastType::Warning);
     }
 

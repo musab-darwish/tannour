@@ -71,7 +71,7 @@ trait PaysSuppliers
         // Cash from one's own drawer when one has a shift open; otherwise from outside it.
         $ownShift = $this->openShifts()->firstWhere('user_id', auth()->id());
         $this->payMethod = $ownShift !== null ? SupplierPaymentMethod::DrawerCash->value : SupplierPaymentMethod::OtherCash->value;
-        $this->payShiftId = (string) ($ownShift?->id ?? $this->openShifts()->first()?->id ?? '');
+        $this->payShiftId = (string) ($ownShift->id ?? $this->openShifts()->first()->id ?? '');
     }
 
     public function stopPaying(): void
@@ -202,11 +202,12 @@ trait PaysSuppliers
     {
         $purchase = $this->paymentPurchase();
 
-        if ($purchase !== null) {
-            return $purchase->isCancelled() ? '0.00' : $purchase->due();
-        }
-
-        return $payments->due($this->paymentSupplier());
+        // A purchase's page always has one; a supplier's statement never does.
+        return match (true) {
+            $purchase === null => $payments->due($this->paymentSupplier()),
+            $purchase->isCancelled() => '0.00',
+            default => $purchase->due(),
+        };
     }
 
     /**

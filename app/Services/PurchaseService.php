@@ -61,7 +61,7 @@ class PurchaseService
     }
 
     /**
-     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @param  array<mixed>  $lines  as the screen sends them, each ['material_id', 'quantity', 'total']; checked here, whatever their shape
      */
     public function record(
         User $by,
@@ -103,7 +103,7 @@ class PurchaseService
      * Never more than the "أقصى مبلغ لشراء الكاشير" setting: a bigger buy
      * goes through whoever manages purchases.
      *
-     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @param  array<mixed>  $lines  as the screen sends them, each ['material_id', 'quantity', 'total']; checked here, whatever their shape
      */
     public function recordDaily(User $cashier, Supplier $supplier, array $lines, string $requestToken, ?string $supplierReference = null): Purchase
     {
@@ -146,7 +146,7 @@ class PurchaseService
      * purchase (dated today), its total within the cashier's limit and above
      * zero, and the cashier's own drawer, open today, holding enough.
      *
-     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @param  array<mixed>  $lines  as the screen sends them, each ['material_id', 'quantity', 'total']; checked here, whatever their shape
      * @return array{date: Carbon, reference: ?string, lines: list<array{material: Material, quantity: string, total: string, unit_price: string}>, total: string, shift: Shift}
      */
     public function prepareDaily(User $cashier, Supplier $supplier, array $lines, ?string $supplierReference = null): array
@@ -363,7 +363,7 @@ class PurchaseService
      * the total. The screen shows this as a review; record() runs the same
      * checks again.
      *
-     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @param  array<mixed>  $lines  as the screen sends them, each ['material_id', 'quantity', 'total']; checked here, whatever their shape
      * @return array{date: Carbon, reference: ?string, lines: list<array{material: Material, quantity: string, total: string, unit_price: string}>, total: string}
      */
     public function prepare(Supplier $supplier, string $purchasedOn, array $lines, ?string $supplierReference = null): array
@@ -435,7 +435,7 @@ class PurchaseService
      * Each line: an active material (once per purchase), a quantity in its
      * unit, and the line's total as on the bill.
      *
-     * @param  list<array{material_id: int|string, quantity: string, total: string}>  $lines
+     * @param  array<mixed>  $lines  as the screen sends them, each ['material_id', 'quantity', 'total']; checked here, whatever their shape
      * @return list<array{material: Material, quantity: string, total: string, unit_price: string}>
      */
     private function validLines(array $lines): array

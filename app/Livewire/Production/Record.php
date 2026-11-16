@@ -43,7 +43,12 @@ class Record extends Component
 
     public string $wasteKg = '';
 
-    /** @var list<array{material_id: string, quantity: string}> */
+    /**
+     * Each line ['material_id', 'quantity'], as the browser sends them: it
+     * can send anything, so cleanMaterials() reads them as text first.
+     *
+     * @var array<mixed>
+     */
     public array $materials = [];
 
     /** One per batch: a double click records it once. */

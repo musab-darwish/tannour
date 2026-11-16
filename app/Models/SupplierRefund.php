@@ -68,7 +68,7 @@ class SupplierRefund extends Model
     public function methodLabel(): string
     {
         return match ($this->method) {
-            SupplierPaymentMethod::DrawerCash => 'نقداً إلى درج وردية '.($this->shift?->user?->name ?? ''),
+            SupplierPaymentMethod::DrawerCash => 'نقداً إلى درج وردية '.($this->shift->user->name ?? ''),
             SupplierPaymentMethod::OtherCash => 'نقداً خارج الدرج',
             SupplierPaymentMethod::Transfer => 'تحويل '.$this->reference,
         };

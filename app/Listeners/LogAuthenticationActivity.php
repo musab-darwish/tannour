@@ -20,7 +20,9 @@ class LogAuthenticationActivity
 {
     public function handleLogin(Login $event): void
     {
-        ActivityLog::record(ActivityDescription::SignedIn, $event->user, causer: $event->user);
+        if ($event->user instanceof User) {
+            ActivityLog::record(ActivityDescription::SignedIn, $event->user, causer: $event->user);
+        }
     }
 
     public function handleLogout(Logout $event): void

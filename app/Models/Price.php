@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use LogicException;
 
 /**
@@ -16,6 +17,8 @@ use LogicException;
  *
  * @property PriceType $type
  * @property string $value decimal as a string, e.g. "6.50" — never a float
+ * @property Carbon $effective_from when it starts to apply
+ * @property ?string $note
  */
 #[Fillable(['type', 'product_id', 'value', 'effective_from', 'note', 'created_by'])]
 class Price extends Model

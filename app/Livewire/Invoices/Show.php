@@ -77,7 +77,7 @@ class Show extends Component
         // Give the money back the way it came, by default, and cash from the
         // canceller's own drawer when they have an open shift.
         $this->refundMethod = $invoice->payments()->where('kind', PaymentKind::Payment)->first()?->method->value ?? PaymentMethod::Cash->value;
-        $this->refundShiftId = (string) ($this->openShifts()->firstWhere('user_id', auth()->id())?->id ?? $this->openShifts()->first()?->id ?? '');
+        $this->refundShiftId = (string) ($this->openShifts()->firstWhere('user_id', auth()->id())->id ?? $this->openShifts()->first()->id ?? '');
     }
 
     public function stopCancelling(): void

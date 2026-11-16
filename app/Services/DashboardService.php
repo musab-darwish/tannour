@@ -10,7 +10,6 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Shift;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
@@ -57,9 +56,9 @@ class DashboardService
     }
 
     /**
-     * @param  Builder<Model>  $query
+     * @param  Builder<Invoice>|Builder<Payment>  $query
      */
-    private function sum($query, string $column = 'amount'): string
+    private function sum(Builder $query, string $column = 'amount'): string
     {
         return bcadd((string) $query->sum($column), '0', 2);
     }

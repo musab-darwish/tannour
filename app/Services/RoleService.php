@@ -10,6 +10,7 @@ use App\Support\ActivityLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Spatie\Permission\Models\Role;
 
 /**
@@ -38,7 +39,13 @@ class RoleService
         return DB::transaction(function () use ($name, $permissions, $actor): Role {
             $this->ensureActorHolds($permissions, $actor);
 
+            // Spatie declares create() as returning its Role interface; this project uses its model.
             $role = Role::create(['name' => $name]);
+
+            if (! $role instanceof Role) {
+                throw new LogicException('Spatie created a role of an unexpected class.');
+            }
+
             $role->syncPermissions($permissions);
 
             ActivityLog::record(ActivityDescription::RoleCreated, $role, [

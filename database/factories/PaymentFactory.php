@@ -44,7 +44,7 @@ class PaymentFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'method' => PaymentMethod::Transfer,
             'shift_id' => null,
-            'transfer_method_id' => $method?->id ?? TransferMethod::factory(),
+            'transfer_method_id' => $method->id ?? TransferMethod::factory(),
             'reference' => $reference ?? strtoupper(fake()->unique()->bothify('TX######')),
         ]);
     }

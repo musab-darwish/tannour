@@ -17,7 +17,13 @@ use Illuminate\Database\Eloquent\Collection;
  */
 trait EditsPurchaseLines
 {
-    /** @var list<array{material_id: string, quantity: string, total: string, bags: string}> */
+    /**
+     * Each line ['material_id', 'quantity', 'total', 'bags'], as the browser
+     * sends them: it can send anything, so cleanLines() reads them as text
+     * before anything else does.
+     *
+     * @var array<mixed>
+     */
     public array $lines = [];
 
     public function addLine(): void
