@@ -15,7 +15,6 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Throwable;
 
 /**
  * The activity log, read-only: newest first, grouped by day, filterable.
@@ -126,13 +125,9 @@ class Index extends Component
             return null;
         }
 
-        try {
-            $date = Carbon::createFromFormat('!Y-m-d', $value);
-        } catch (Throwable) {
-            return null;
-        }
+        $date = Carbon::createFromFormat('!Y-m-d', $value);
 
         // Reject dates PHP would silently roll over, like 2026-02-31.
-        return $date && $date->format('Y-m-d') === $value ? $date : null;
+        return $date !== null && $date->format('Y-m-d') === $value ? $date : null;
     }
 }
