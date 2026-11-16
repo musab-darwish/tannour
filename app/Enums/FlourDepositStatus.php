@@ -40,13 +40,4 @@ enum FlourDepositStatus: string
             self::Closed => 'neutral',
         };
     }
-
-    /**
-     * No more bread moves: rejected and cancelled for good; closed until a
-     * wrong last withdrawal is corrected.
-     */
-    public function isFinal(): bool
-    {
-        return in_array($this, [self::Rejected, self::Closed, self::Cancelled], true);
-    }
 }

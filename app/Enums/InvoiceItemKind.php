@@ -10,12 +10,4 @@ enum InvoiceItemKind: string
 {
     case Product = 'product';
     case ServiceFee = 'service_fee';
-
-    public function label(): string
-    {
-        return match ($this) {
-            self::Product => 'منتج',
-            self::ServiceFee => 'أجرة خدمة',
-        };
-    }
 }

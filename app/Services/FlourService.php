@@ -297,6 +297,15 @@ class FlourService
             return DB::transaction(function () use ($deposit, $cashier, $requestToken, $method, $transferMethod, $reference): FlourDeposit {
                 $deposit = FlourDeposit::query()->with('customer')->lockForUpdate()->findOrFail($deposit->id);
 
+                // The same request sent twice at once waited here for the
+                // first: once it has the lock, the first has paid. Answer
+                // with that payment, not with "already paid".
+                $paidMeanwhile = Invoice::query()->where('request_token', $requestToken)->first();
+
+                if ($paidMeanwhile !== null) {
+                    return $this->depositPaidBy($paidMeanwhile, $deposit, $cashier);
+                }
+
                 if ($deposit->status !== FlourDepositStatus::Accepted) {
                     throw ValidationException::withMessages([
                         'deposit' => "الإيصال {$deposit->receipt_number} {$deposit->status->label()}، ولا يُدفع الآن.",

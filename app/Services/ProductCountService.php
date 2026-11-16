@@ -96,6 +96,15 @@ class ProductCountService
         try {
             return DB::transaction(function () use ($by, $product, $actual, $waste, $reason, $requestToken): ProductCount {
                 $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+
+                // The same count sent twice at once waited here for the
+                // first: answer with it, not with "already counted today".
+                $countedMeanwhile = ProductCount::query()->where('request_token', $requestToken)->first();
+
+                if ($countedMeanwhile !== null) {
+                    return $this->sameCount($countedMeanwhile, $by);
+                }
+
                 $now = CarbonImmutable::now();
                 $day = WorkDay::of($now);
 

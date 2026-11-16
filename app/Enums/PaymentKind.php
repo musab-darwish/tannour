@@ -9,12 +9,4 @@ enum PaymentKind: string
 {
     case Payment = 'payment';
     case Refund = 'refund';
-
-    public function label(): string
-    {
-        return match ($this) {
-            self::Payment => 'دفعة',
-            self::Refund => 'مردود',
-        };
-    }
 }
