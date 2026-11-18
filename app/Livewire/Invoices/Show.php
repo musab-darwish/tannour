@@ -6,6 +6,7 @@ use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Invoice;
+use App\Models\Order;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Services\CancellationService;
@@ -156,13 +157,14 @@ class Show extends Component
         $this->toast("أُلغيت الفاتورة {$invoice->number}"
             .($refunded !== null ? '، ورُدّ '.Money::display($refunded->amount).' '.($refunded->method === PaymentMethod::Cash ? 'نقداً' : 'بالتحويل') : '')
             .($deposit !== null ? "، وأُلغي إيصال الطحين {$deposit->receipt_number}. يُعاد ".Numbers::trimDecimal($deposit->flour_kg).' كغ طحين للزبون' : '')
+            .($invoice->order_id !== null ? "، وعاد الطلب #{$invoice->order_id} جاهزاً للتسليم" : '')
             .'.');
     }
 
     public function render(): View
     {
         $invoice = $this->invoice()->load([
-            'items', 'issuedBy', 'cancelledBy', 'customer', 'shift', 'flourDeposit',
+            'items', 'issuedBy', 'cancelledBy', 'customer', 'shift', 'flourDeposit', 'order',
             'payments' => fn ($query) => $query->with(['transferMethod', 'receivedBy'])->orderBy('id'),
         ]);
 
@@ -178,6 +180,9 @@ class Show extends Component
             // policy check before it runs, a cancelled invoice included.
             'canCancel' => $mayCancel && ($deposit === null || $deposit->isUntouched()),
             'depositBlocksCancel' => $mayCancel && $deposit !== null && ! $deposit->isUntouched(),
+            // An institution's delivery: cancelling it sends its order back to ready.
+            'reopensOrder' => $mayCancel && $invoice->order?->invoice_id === $invoice->id,
+            'canSeeOrder' => Gate::allows('manage', Order::class),
             'openShifts' => $this->cancelling ? $this->openShifts() : collect(),
             'transferMethods' => $this->cancelling ? TransferMethod::query()->active()->orderBy('name')->get() : collect(),
             'refundShift' => $this->reviewing && ctype_digit($this->refundShiftId) ? Shift::query()->with('user')->find((int) $this->refundShiftId) : null,

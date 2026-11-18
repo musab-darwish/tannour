@@ -28,6 +28,27 @@
                     <dd class="font-medium">{{ $order->createdBy->name }}</dd>
                 </div>
             </dl>
+            @if ($order->invoice)
+                {{-- What was handed over, and the invoice it issued. --}}
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md bg-success-soft px-3 py-3">
+                    <div>
+                        <dt class="text-sm text-success-ink">المُسلَّم</dt>
+                        <dd class="font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($order->invoice->items->first()?->quantity) }}</span> كغ</dd>
+                    </div>
+                    <div>
+                        <dt class="text-sm text-success-ink">الفاتورة</dt>
+                        <dd class="font-bold">
+                            <a href="{{ route('invoices.show', $order->invoice) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">
+                                <span class="tabular-nums">{{ $order->invoice->number }}</span>، <x-money :amount="$order->invoice->total" />
+                            </a>
+                        </dd>
+                    </div>
+                    <div class="col-span-2">
+                        <dt class="text-sm text-success-ink">سلّمه</dt>
+                        <dd class="font-medium">{{ $order->deliveredBy?->name }}، <span class="tabular-nums">{{ $order->delivered_at?->translatedFormat('j F Y، H:i') }}</span></dd>
+                    </div>
+                </dl>
+            @endif
             @if ($order->cancelled_reason)
                 <p class="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
                     ألغاه {{ $order->cancelledBy?->name }}، <span class="tabular-nums">{{ $order->cancelled_at?->translatedFormat('j F Y، H:i') }}</span>: {{ $order->cancelled_reason }}
@@ -36,10 +57,45 @@
             <p class="text-sm text-ink-muted">الطلب {{ $order->status->label() }}، فلا يتغير.</p>
         </section>
 
+        @include('livewire.partials.order-cancelled-invoices', ['invoices' => $order->invoices])
+
         <div>
             <x-button-link :href="route('orders.index')" variant="secondary">رجوع إلى الطلبات</x-button-link>
         </div>
+    @elseif ($now)
+        {{-- Instant delivery: what the invoice will say, before it is issued. --}}
+        <section class="flex animate-fade-in flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="now-title" aria-live="polite">
+            <h2 id="now-title" class="text-lg font-bold">تسليم فوري إلى {{ $institution->name }}</h2>
+            <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                    <dt class="text-sm text-ink-muted">الوزن المُسلَّم</dt>
+                    <dd class="text-lg font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($now['weight']) }}</span> كغ</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-ink-muted">سعر الكيلو</dt>
+                    <dd class="font-medium"><x-money :amount="$unitPrice" /></dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-ink-muted">الفاتورة</dt>
+                    <dd class="text-lg font-bold"><x-money :amount="$now['total']" /></dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-ink-muted">تستحق في</dt>
+                    <dd class="font-medium tabular-nums">{{ $dueDate->translatedFormat('j F Y') }}</dd>
+                </div>
+            </dl>
+            <p class="text-sm text-ink-muted">يُسجَّل الطلب مُسلَّماً الآن، وتصدر فاتورة غير مدفوعة على المؤسسة.</p>
+
+            <x-form.actions>
+                <x-button wire:click="deliverNow" wire:loading.attr="disabled" wire:target="deliverNow">تأكيد التسليم</x-button>
+                <x-button variant="secondary" wire:click="backToForm">تعديل</x-button>
+            </x-form.actions>
+        </section>
     @else
+        @if ($order !== null)
+            @include('livewire.partials.order-cancelled-invoices', ['invoices' => $order->invoices])
+        @endif
+
         <form wire:submit="save" class="flex flex-col gap-6" novalidate>
             {{-- The institution --}}
             <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="institution-title">
@@ -134,6 +190,10 @@
 
             <x-form.actions>
                 <x-button type="submit" wire:loading.attr="disabled" wire:target="save">{{ $order === null ? 'تسجيل الطلب' : 'حفظ التعديل' }}</x-button>
+                @if ($order === null)
+                    {{-- The institution takes its bread now: order and invoice at once. --}}
+                    <x-button variant="secondary" wire:click="reviewNow" wire:loading.attr="disabled" wire:target="reviewNow">تسليم فوري</x-button>
+                @endif
                 <x-button-link :href="route('orders.index')" variant="secondary">رجوع</x-button-link>
             </x-form.actions>
         </form>

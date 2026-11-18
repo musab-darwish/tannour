@@ -236,6 +236,44 @@ class OrderDeliveryTest extends TestCase
         $this->assertSame(OrderStatus::Ready, $order->fresh()->status);
     }
 
+    public function test_an_institution_taking_its_bread_now_gets_its_order_and_invoice_at_once(): void
+    {
+        $token = (string) Str::uuid();
+
+        $invoice = $this->orders->deliverNow($this->cashier, $this->school, $this->bread, '٢٠', '5.55', 'أخذها المدير بنفسه', $token);
+        $again = $this->orders->deliverNow($this->cashier, $this->school, $this->bread, '20', '5.55', '', $token);   // a double tap
+
+        $this->assertTrue($invoice->is($again));
+        $order = Order::query()->sole();
+        $this->assertSame(OrderStatus::Delivered, $order->status);
+        $this->assertSame($invoice->id, $order->invoice_id);
+        $this->assertSame(['20.000', '5.55', 'أخذها المدير بنفسه'], [$order->weight_kg, $order->unit_price, $order->notes]);
+        $this->assertSame('2026-11-18 10:00', $order->deliver_at->format('Y-m-d H:i'));
+        $this->assertSame('111.00', $invoice->total);
+
+        $colleague = User::factory()->create()->assignRole(DefaultRole::Cashier);
+        $this->assertThrows(fn () => $this->orders->deliverNow($colleague, $this->school, $this->bread, '20', '5.55', '', $token), ValidationException::class);
+    }
+
+    public function test_an_instant_delivery_refused_leaves_no_order_behind(): void
+    {
+        $this->assertThrows(fn () => $this->orders->deliverNow($this->cashier, $this->school, $this->bread, '0.001', '5', '', (string) Str::uuid()), ValidationException::class);
+        $this->assertThrows(fn () => $this->orders->deliverNow($this->cashier, $this->school, $this->bread, '20', '0', '', (string) Str::uuid()), ValidationException::class);
+
+        $baker = User::factory()->create()->assignRole(DefaultRole::ProductionManager);
+        $this->assertThrows(fn () => $this->orders->deliverNow($baker, $this->school, $this->bread, '20', '5', '', (string) Str::uuid()), AuthorizationException::class);
+
+        $this->assertSame([0, 0], [Order::count(), Invoice::count()]);
+    }
+
+    public function test_the_review_shows_what_the_invoice_will_say(): void
+    {
+        $this->assertSame(['weight' => '47.300', 'subtotal' => '262.52', 'total' => '262.50'], $this->orders->deliveryFigures('47.3', '5.55'));
+
+        $this->assertThrows(fn () => $this->orders->deliveryFigures('0.001', '5'), ValidationException::class);
+        $this->assertThrows(fn () => $this->orders->deliveryFigures('5', 'abc'), ValidationException::class);
+    }
+
     public function test_the_daily_count_takes_institution_bread_off_as_delivered_not_sold(): void
     {
         $monitor = User::factory()->create()->assignRole(DefaultRole::Monitor);

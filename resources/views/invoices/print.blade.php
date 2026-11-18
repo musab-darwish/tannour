@@ -24,6 +24,11 @@
     @if ($invoice->customer)
         <div class="row"><span>الزبون</span><span>{{ $invoice->customer->name }}</span></div>
     @endif
+    @if ($invoice->order_id)
+        {{-- An institution's delivery: its order, and when it is to be paid. --}}
+        <div class="row"><span>الطلب</span><span class="ltr">#{{ $invoice->order_id }}</span></div>
+        <div class="row"><span>تستحق في</span><span class="ltr">{{ $invoice->due_date?->format('Y-m-d') }}</span></div>
+    @endif
 
     <hr>
 

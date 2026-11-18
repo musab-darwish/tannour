@@ -1,6 +1,6 @@
 @php
     $trim = fn (?string $value): string => \App\Support\Numbers::trimDecimal((string) $value);
-    // One step forward through the bakery, and one back to undo a mistaken tap. Delivery comes with its invoice (6.3).
+    // One step forward through the bakery, and one back to undo a mistaken tap. Delivery has its own panel, with its invoice.
     $forward = [
         \App\Enums\OrderStatus::New->value => [\App\Enums\OrderStatus::Preparing, 'بدء التجهيز'],
         \App\Enums\OrderStatus::Preparing->value => [\App\Enums\OrderStatus::Ready, 'جاهز'],
@@ -11,7 +11,8 @@
     ];
 @endphp
 
-<div class="mx-auto flex max-w-4xl flex-col gap-5" @unless ($closed) wire:poll.30s @endunless>
+{{-- Refreshes every 30 seconds, except while a delivery is being typed. --}}
+<div class="mx-auto flex max-w-4xl flex-col gap-5" @unless ($closed || $deliveringId) wire:poll.30s @endunless>
     <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-ink-muted">ما تطلبه المؤسسات من خبز، ومتى. الطلب ينتقل من جديد إلى قيد التجهيز إلى جاهز، ثم يُسلَّم بفاتورة.</p>
 
@@ -92,10 +93,63 @@
                                 <p class="rounded-md bg-dough px-3 py-2 text-sm">{{ $order->notes }}</p>
                             @endif
 
-                            @if ($canMove || $canManage)
+                            @if ($canManage && $deliveringId === $order->id)
+                                {{-- Delivering: the weight handed over, then what the invoice will say. --}}
+                                <div class="flex animate-fade-in flex-col gap-3 rounded-md border border-line bg-dough p-3 sm:p-4" aria-live="polite">
+                                    @if (! $reviewingDelivery)
+                                        <form wire:submit="reviewDelivery" class="flex flex-col gap-3" novalidate>
+                                            <x-form.input name="deliveredKg" label="الوزن المُسلَّم (كغ)" inputmode="decimal" autocomplete="off" :hint="'المطلوب '.$trim($order->weight_kg).' كغ. اكتب ما وُزن وسُلّم فعلاً.'" autofocus ltr />
+                                            <div class="flex flex-wrap gap-2 max-sm:*:flex-1">
+                                                <x-button type="submit" size="sm" wire:loading.attr="disabled" wire:target="reviewDelivery">مراجعة</x-button>
+                                                <x-button variant="ghost" size="sm" wire:click="stopDelivering">تراجع</x-button>
+                                            </div>
+                                        </form>
+                                    @elseif ($review)
+                                        @php
+                                            $differs = bccomp($review['difference'], '0', 3) !== 0;
+                                        @endphp
+                                        <p class="font-bold">تسليم الطلب #<span class="tabular-nums">{{ $order->id }}</span> إلى {{ $order->customer->name }}</p>
+                                        <dl class="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+                                            <div>
+                                                <dt class="text-sm text-ink-muted">المطلوب</dt>
+                                                <dd class="font-medium"><span dir="ltr" class="tabular-nums">{{ $trim($order->weight_kg) }}</span> كغ</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-sm text-ink-muted">المُسلَّم</dt>
+                                                <dd class="text-lg font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($review['weight']) }}</span> كغ</dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-sm text-ink-muted">الفرق</dt>
+                                                <dd @class(['font-bold', 'text-warning-ink' => $differs])>
+                                                    @if ($differs)
+                                                        <span dir="ltr" class="tabular-nums">{{ (bccomp($review['difference'], '0', 3) > 0 ? '+' : '').$trim($review['difference']) }}</span> كغ
+                                                    @else
+                                                        لا فرق
+                                                    @endif
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt class="text-sm text-ink-muted">الفاتورة</dt>
+                                                <dd class="text-lg font-bold"><x-money :amount="$review['total']" /></dd>
+                                            </div>
+                                        </dl>
+                                        <p class="text-sm text-ink-muted">
+                                            تصدر فاتورة غير مدفوعة على المؤسسة، تستحق في
+                                            <span class="tabular-nums">{{ $review['due_date']->translatedFormat('j F Y') }}</span>.
+                                        </p>
+                                        <div class="flex flex-wrap gap-2 max-sm:*:flex-1">
+                                            <x-button size="sm" wire:click="deliver" wire:loading.attr="disabled" wire:target="deliver">تأكيد التسليم</x-button>
+                                            <x-button variant="secondary" size="sm" wire:click="backToWeight">تعديل الوزن</x-button>
+                                        </div>
+                                    @endif
+                                </div>
+                            @elseif ($canMove || $canManage)
                                 <div class="flex flex-wrap gap-2 max-sm:*:flex-1">
+                                    @if ($canManage)
+                                        <x-button size="sm" wire:click="startDelivering({{ $order->id }})" wire:loading.attr="disabled" wire:target="startDelivering">تسليم</x-button>
+                                    @endif
                                     @if ($canMove && isset($forward[$order->status->value]))
-                                        <x-button size="sm" wire:click="move({{ $order->id }}, '{{ $forward[$order->status->value][0]->value }}')" wire:loading.attr="disabled" wire:target="move">
+                                        <x-button :variant="$canManage ? 'secondary' : 'primary'" size="sm" wire:click="move({{ $order->id }}, '{{ $forward[$order->status->value][0]->value }}')" wire:loading.attr="disabled" wire:target="move">
                                             {{ $forward[$order->status->value][1] }}
                                         </x-button>
                                     @endif
@@ -132,6 +186,11 @@
                             </span>
                         </p>
                         <span class="flex items-center gap-2">
+                            @if ($canManage && $order->invoice)
+                                <a href="{{ route('invoices.show', $order->invoice) }}" wire:navigate class="text-sm font-medium text-crust underline-offset-4 hover:underline">
+                                    الفاتورة <span class="tabular-nums">{{ $order->invoice->number }}</span>
+                                </a>
+                            @endif
                             <x-badge :tone="$order->status->tone()">{{ $order->status->label() }}</x-badge>
                             @if ($canManage)
                                 <x-button-link :href="route('orders.edit', $order)" variant="secondary" size="sm">عرض</x-button-link>

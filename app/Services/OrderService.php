@@ -248,10 +248,10 @@ class OrderService
             return $this->sameDelivery($done, $order, $by);
         }
 
-        $weight = $this->weight($deliveredKg);
+        $figures = $this->deliveryFigures($deliveredKg, $order->unit_price);
 
         try {
-            return DB::transaction(function () use ($by, $order, $weight, $requestToken): Invoice {
+            return DB::transaction(function () use ($by, $order, $figures, $requestToken): Invoice {
                 $order = $this->lockedOpen($order);
 
                 // The same delivery sent twice at once waited here for the first.
@@ -262,12 +262,7 @@ class OrderService
                 }
 
                 $order->load(['customer', 'product']);
-                $subtotal = InvoiceItem::lineTotal($weight, $order->unit_price);
-                $total = Money::roundToStep($subtotal, $this->settings->get(SettingKey::RoundingStep));
-
-                if (bccomp($total, '0', 2) <= 0) {
-                    throw ValidationException::withMessages(['weight_kg' => 'الوزن صغير جداً: الفاتورة بعد التقريب صفر.']);
-                }
+                ['weight' => $weight, 'subtotal' => $subtotal, 'total' => $total] = $this->deliveryFigures($figures['weight'], $order->unit_price);
 
                 $invoice = $this->sequences->issue(SequenceName::Invoices, fn (int $number): Invoice => Invoice::create([
                     'number' => $number,
@@ -321,6 +316,60 @@ class OrderService
 
             return $done !== null ? $this->sameDelivery($done, $order, $by) : throw $exception;
         }
+    }
+
+    /**
+     * An institution takes its bread now, with no order before: the order is
+     * taken and delivered at once, so its invoice is issued on the spot. All
+     * or nothing: a delivery refused (a weight that rounds to nothing) leaves
+     * no order behind. The order and its invoice share the request token, so
+     * the same request twice delivers once.
+     */
+    public function deliverNow(
+        User $by,
+        Customer $institution,
+        Product $product,
+        string $weightKg,
+        string $unitPrice,
+        string $notes,
+        string $requestToken,
+    ): Invoice {
+        Gate::forUser($by)->authorize(Permission::ManageInstitutionInvoices->value);
+
+        $this->ensureValidToken($requestToken);
+
+        $done = Invoice::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $done->issued_by === $by->id && $done->order_id !== null
+                ? $done
+                : throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return DB::transaction(function () use ($by, $institution, $product, $weightKg, $unitPrice, $notes, $requestToken): Invoice {
+            $order = $this->create($by, $institution, $product, now()->format('Y-m-d H:i'), $weightKg, $unitPrice, $notes, $requestToken);
+
+            return $this->deliver($by, $order, $weightKg, $requestToken);
+        });
+    }
+
+    /**
+     * What delivering this weight at this price comes to, without saving:
+     * the screens show it for review, and deliver() issues the same.
+     *
+     * @return array{weight: string, subtotal: string, total: string}
+     */
+    public function deliveryFigures(string $deliveredKg, string $unitPrice): array
+    {
+        $weight = $this->weight($deliveredKg);
+        $subtotal = InvoiceItem::lineTotal($weight, $this->price($unitPrice));
+        $total = Money::roundToStep($subtotal, $this->settings->get(SettingKey::RoundingStep));
+
+        if (bccomp($total, '0', 2) <= 0) {
+            throw ValidationException::withMessages(['weight_kg' => 'الوزن صغير جداً: الفاتورة بعد التقريب صفر.']);
+        }
+
+        return ['weight' => $weight, 'subtotal' => $subtotal, 'total' => $total];
     }
 
     /**

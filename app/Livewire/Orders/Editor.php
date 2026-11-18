@@ -3,6 +3,7 @@
 namespace App\Livewire\Orders;
 
 use App\Enums\CustomerType;
+use App\Enums\InvoiceStatus;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Customer;
@@ -57,6 +58,10 @@ class Editor extends Component
     public string $notes = '';
 
     public string $cancelReason = '';
+
+    /** Reviewing an instant delivery: the form is set aside until confirmed or taken back. */
+    #[Locked]
+    public bool $reviewingNow = false;
 
     /**
      * Runs on every request, so a permission removed while the page is
@@ -123,23 +128,60 @@ class Editor extends Component
                 return;
             }
 
-            $institution = $this->customerId !== null ? Customer::query()->find($this->customerId) : null;
-
-            if ($institution === null) {
-                throw ValidationException::withMessages(['customer' => 'اختر المؤسسة.']);
-            }
-
-            $product = ctype_digit($this->productId) ? Product::query()->find((int) $this->productId) : null;
-
-            if ($product === null) {
-                throw ValidationException::withMessages(['product' => 'اختر الخبز.']);
-            }
-
-            $order = $orders->create(auth()->user(), $institution, $product, $this->deliverAt, $this->weightKg, $this->unitPrice, $this->notes, $this->requestToken);
+            $institution = $this->chosenInstitution();
+            $order = $orders->create(auth()->user(), $institution, $this->chosenProduct(), $this->deliverAt, $this->weightKg, $this->unitPrice, $this->notes, $this->requestToken);
             $this->toastAfterRedirect("سُجّل الطلب #{$order->id} لـ{$institution->name}.");
         });
 
         $this->redirectRoute('orders.index', navigate: true);
+    }
+
+    /**
+     * The institution takes its bread now: check what was typed, then show
+     * what the invoice will say before issuing it. Only for a new order.
+     */
+    public function reviewNow(OrderService $orders): void
+    {
+        if ($this->orderId !== null) {
+            return;
+        }
+
+        $this->resetValidation();
+
+        $this->showingErrors(function () use ($orders): void {
+            $this->chosenInstitution();
+            $this->chosenProduct();
+            $orders->deliveryFigures($this->weightKg, $this->unitPrice);
+        });
+
+        $this->reviewingNow = true;
+    }
+
+    public function backToForm(): void
+    {
+        $this->reviewingNow = false;
+    }
+
+    /** The order and its invoice at once, then the invoice, to be printed. */
+    public function deliverNow(OrderService $orders): void
+    {
+        if ($this->orderId !== null || ! $this->reviewingNow) {
+            return;
+        }
+
+        try {
+            $this->showingErrors(function () use ($orders): void {
+                $institution = $this->chosenInstitution();
+                $invoice = $orders->deliverNow(auth()->user(), $institution, $this->chosenProduct(), $this->weightKg, $this->unitPrice, $this->notes, $this->requestToken);
+
+                $this->toastAfterRedirect("سُلِّم الخبز لـ{$institution->name}، وصدرت الفاتورة {$invoice->number}.");
+                $this->redirectRoute('invoices.show', $invoice, navigate: true);
+            });
+        } catch (ValidationException $exception) {
+            $this->reviewingNow = false;
+
+            throw $exception;
+        }
     }
 
     /**
@@ -165,7 +207,9 @@ class Editor extends Component
 
     public function render(OrderService $orders): View
     {
-        $order = $this->orderId !== null ? Order::query()->with(['customer', 'product', 'createdBy', 'cancelledBy'])->find($this->orderId) : null;
+        $order = $this->orderId !== null
+            ? Order::query()->with(['customer', 'product', 'createdBy', 'cancelledBy', 'deliveredBy', 'invoice.items', 'invoices' => fn ($invoices) => $invoices->where('status', InvoiceStatus::Cancelled)->with('cancelledBy')->orderBy('id')])->find($this->orderId)
+            : null;
         $institution = $this->customerId !== null ? Customer::query()->find($this->customerId) : null;
 
         return view('livewire.orders.editor', [
@@ -176,12 +220,44 @@ class Editor extends Component
             'matches' => $this->matches(),
             'products' => Product::query()->active()->orderBy('id')->get(),
             'estimate' => $this->estimate(),
+            'now' => $this->instantReview($orders, $institution),
+            'dueDate' => $institution !== null ? today()->addDays($institution->paymentTermsDays()) : null,
         ])->title($order !== null ? "الطلب #{$order->id}" : 'طلب مؤسسة جديد');
     }
 
     private function order(): Order
     {
         return Order::query()->findOrFail($this->orderId);
+    }
+
+    private function chosenInstitution(): Customer
+    {
+        return ($this->customerId !== null ? Customer::query()->find($this->customerId) : null)
+            ?? throw ValidationException::withMessages(['customer' => 'اختر المؤسسة.']);
+    }
+
+    private function chosenProduct(): Product
+    {
+        return (ctype_digit($this->productId) ? Product::query()->find((int) $this->productId) : null)
+            ?? throw ValidationException::withMessages(['product' => 'اختر الخبز.']);
+    }
+
+    /**
+     * What the invoice of an instant delivery will say, while reviewing it.
+     *
+     * @return array{weight: string, total: string}|null
+     */
+    private function instantReview(OrderService $orders, ?Customer $institution): ?array
+    {
+        if (! $this->reviewingNow || $institution === null) {
+            return null;
+        }
+
+        try {
+            return $orders->deliveryFigures($this->weightKg, $this->unitPrice);
+        } catch (ValidationException) {
+            return null;
+        }
     }
 
     /**

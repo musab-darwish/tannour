@@ -45,6 +45,22 @@
                 <dt class="text-sm text-ink-muted">العميل</dt>
                 <dd class="font-medium">{{ $invoice->customer?->name ?? 'زبون عابر' }}</dd>
             </div>
+            @if ($invoice->order)
+                <div>
+                    <dt class="text-sm text-ink-muted">الطلب</dt>
+                    <dd class="font-medium">
+                        @if ($canSeeOrder)
+                            <a href="{{ route('orders.edit', $invoice->order) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">#<span class="tabular-nums">{{ $invoice->order_id }}</span></a>
+                        @else
+                            #<span class="tabular-nums">{{ $invoice->order_id }}</span>
+                        @endif
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-ink-muted">تستحق في</dt>
+                    <dd class="font-medium tabular-nums">{{ $invoice->due_date?->translatedFormat('j F Y') }}</dd>
+                </div>
+            @endif
             <div>
                 <dt class="text-sm text-ink-muted">طُبعت</dt>
                 <dd class="font-medium">{{ $invoice->printed_count === 0 ? 'لم تُطبع' : $invoice->printed_count.' مرة' }}</dd>
@@ -163,6 +179,9 @@
                     @if ($deposit)
                         وهي أجرة إيصال الطحين {{ $deposit->receipt_number }}: يُلغى معها ويُعاد الطحين للزبون.
                     @endif
+                    @if ($reopensOrder)
+                        وهي فاتورة تسليم الطلب #{{ $invoice->order_id }}: يعود الطلب جاهزاً لتسليمه من جديد بالوزن الصحيح.
+                    @endif
                 </p>
             </div>
 
@@ -187,6 +206,11 @@
                             ويُلغى معها إيصال الطحين {{ $deposit->receipt_number }}، ويخرج من المخزن
                             <span class="font-bold"><span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($deposit->flour_kg) }}</span> كغ طحين</span>
                             يُعاد إلى {{ $deposit->customer?->name ?? $invoice->customer?->name }}.
+                        </p>
+                    @endif
+                    @if ($reopensOrder)
+                        <p class="leading-relaxed">
+                            ويعود الطلب #{{ $invoice->order_id }} لـ{{ $invoice->customer?->name }} «جاهزاً» في قائمة الطلبات، ليُسلَّم بفاتورة جديدة.
                         </p>
                     @endif
                     <p class="text-sm font-medium">لا يمكن التراجع عن الإلغاء.</p>
