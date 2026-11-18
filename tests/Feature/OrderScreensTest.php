@@ -85,6 +85,19 @@ class OrderScreensTest extends TestCase
             ->assertSee('تأخر');
     }
 
+    public function test_each_day_shows_how_many_kilos_to_bake_for_institutions(): void
+    {
+        $this->order('2026-11-16 08:00', '20.5');
+        $this->order('2026-11-16 12:00', '30.25');
+        $this->order('2026-11-17 07:00', '40');
+        foreach (range(1, 11) as $i) {
+            $this->order('2026-11-20 07:00', '1');
+        }
+
+        Livewire::actingAs($this->baker)->test(Index::class)
+            ->assertSeeInOrder(['اليوم', 'المجموع', '50.75', 'كغ', 'طلبين', 'غداً', 'المجموع', '40', 'طلب واحد', 'لاحقاً', 'المجموع', '11', '11 طلباً']);
+    }
+
     public function test_the_production_manager_sees_what_to_bake_but_no_prices(): void
     {
         $this->order();

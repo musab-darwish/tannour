@@ -28,9 +28,26 @@
     @if (! $closed)
         @forelse ($groups as $key => $group)
             <section class="flex flex-col gap-3" aria-labelledby="group-{{ $key }}" wire:key="group-{{ $key }}">
-                <h2 id="group-{{ $key }}" @class(['text-lg font-bold', 'text-danger-ink' => $key === 'late'])>
-                    {{ $group['title'] }} <span class="text-ink-muted tabular-nums">({{ $group['orders']->count() }})</span>
-                </h2>
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h2 id="group-{{ $key }}" @class(['text-lg font-bold', 'text-danger-ink' => $key === 'late'])>
+                        {{ $group['title'] }} <span class="text-ink-muted tabular-nums">({{ $group['orders']->count() }})</span>
+                    </h2>
+                    {{-- What to bake for institutions that day, to plan the ovens. --}}
+                    @php
+                        $count = $group['orders']->count();
+                        // Arabic counting: طلب واحد، طلبين، 3 طلبات، 11 طلباً.
+                        $orders = match (true) {
+                            $count === 1 => 'طلب واحد',
+                            $count === 2 => 'طلبين',
+                            $count <= 10 => $count.' طلبات',
+                            default => $count.' طلباً',
+                        };
+                    @endphp
+                    <p class="text-sm text-ink-muted">
+                        المجموع <span dir="ltr" class="font-bold text-ink tabular-nums">{{ $trim($group['kilos']) }}</span> كغ
+                        في <span class="tabular-nums">{{ $orders }}</span>
+                    </p>
+                </div>
 
                 <ul class="flex flex-col gap-3">
                     @foreach ($group['orders'] as $order)

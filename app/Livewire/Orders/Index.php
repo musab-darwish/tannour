@@ -95,7 +95,7 @@ class Index extends Component
      * The open orders, soonest first, under the working day they are due.
      * Empty groups are left out.
      *
-     * @return Collection<string, array{title: string, orders: EloquentCollection<int, Order>}>
+     * @return Collection<string, array{title: string, orders: EloquentCollection<int, Order>, kilos: string}>
      */
     private function openGroups(): Collection
     {
@@ -116,6 +116,12 @@ class Index extends Component
             'today' => ['title' => 'اليوم', 'orders' => $orders->filter(fn (Order $order): bool => $order->deliver_at->gte($todayStarts) && $order->deliver_at->lt($tomorrowStarts))],
             'tomorrow' => ['title' => 'غداً', 'orders' => $orders->filter(fn (Order $order): bool => $order->deliver_at->gte($tomorrowStarts) && $order->deliver_at->lt($laterStarts))],
             'later' => ['title' => 'لاحقاً', 'orders' => $orders->filter(fn (Order $order): bool => $order->deliver_at->gte($laterStarts))],
-        ])->filter(fn (array $group): bool => $group['orders']->isNotEmpty());
+        ])
+            ->filter(fn (array $group): bool => $group['orders']->isNotEmpty())
+            // What the bakery bakes for institutions that day, to plan the ovens.
+            ->map(fn (array $group): array => [
+                ...$group,
+                'kilos' => $group['orders']->reduce(fn (string $sum, Order $order): string => bcadd($sum, $order->weight_kg, 3), '0'),
+            ]);
     }
 }
