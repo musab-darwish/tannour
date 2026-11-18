@@ -17,8 +17,8 @@ use LogicException;
 
 /**
  * Money received, recorded only through App\Services\PaymentService.
- * Never deleted; the only change it allows is confirming a pending
- * transfer (also enforced by database triggers).
+ * Never deleted; the only change it allows is confirming or rejecting a
+ * pending transfer (also enforced by database triggers).
  *
  * @property PaymentKind $kind
  * @property PaymentMethod $method
@@ -26,26 +26,30 @@ use LogicException;
  * @property ?string $reference the transfer number, normalized (see PaymentService::normalizeReference)
  * @property PaymentStatus $status
  * @property Carbon $received_at
+ * @property ?Carbon $rejected_at
+ * @property ?string $rejected_reason
  */
 #[Fillable([
     'kind', 'method', 'amount', 'customer_id', 'shift_id', 'transfer_method_id', 'reference',
     'status', 'received_at', 'received_by', 'confirmed_at', 'confirmed_by',
+    'rejected_at', 'rejected_by', 'rejected_reason',
 ])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
     use HasFactory;
 
-    private const array CONFIRMATION = ['status', 'confirmed_at', 'confirmed_by', 'updated_at'];
+    /** What deciding on a pending transfer changes: confirming it, or rejecting it. */
+    private const array DECISION = ['status', 'confirmed_at', 'confirmed_by', 'rejected_at', 'rejected_by', 'rejected_reason', 'updated_at'];
 
     protected static function booted(): void
     {
         static::updating(function (self $payment): void {
-            $onlyConfirming = $payment->getOriginal('status') === PaymentStatus::Pending
-                && array_diff(array_keys($payment->getDirty()), self::CONFIRMATION) === [];
+            $onlyDeciding = $payment->getOriginal('status') === PaymentStatus::Pending
+                && array_diff(array_keys($payment->getDirty()), self::DECISION) === [];
 
-            if (! $onlyConfirming) {
-                throw new LogicException('الدفعة المسجلة لا تُعدَّل؛ يُؤكَّد التحويل المعلّق فقط.');
+            if (! $onlyDeciding) {
+                throw new LogicException('الدفعة المسجلة لا تُعدَّل؛ يُؤكَّد التحويل المعلّق أو يُرفض فقط.');
             }
         });
 
@@ -64,7 +68,16 @@ class Payment extends Model
             'status' => PaymentStatus::class,
             'received_at' => 'datetime',
             'confirmed_at' => 'datetime',
+            'rejected_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
     }
 
     /**

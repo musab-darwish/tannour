@@ -165,7 +165,7 @@ class Show extends Component
     {
         $invoice = $this->invoice()->load([
             'items', 'issuedBy', 'cancelledBy', 'customer', 'shift', 'flourDeposit', 'order',
-            'payments' => fn ($query) => $query->with(['transferMethod', 'receivedBy'])->orderBy('id'),
+            'payments' => fn ($query) => $query->with(['transferMethod', 'receivedBy', 'rejectedBy'])->orderBy('id'),
         ]);
 
         // A flour-service invoice opened a deposit: it goes with it, or, once

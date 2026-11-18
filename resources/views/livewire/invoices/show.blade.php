@@ -149,7 +149,13 @@
                             <td data-label="رقم الحوالة"><span dir="ltr">{{ $payment->reference ?? '—' }}</span></td>
                             <td data-label="المبلغ"><x-money :amount="$payment->pivot->amount" /></td>
                             <td data-label="استلمها">{{ $payment->receivedBy->name }}، <span class="tabular-nums">{{ $payment->received_at->format('H:i') }}</span></td>
-                            <td data-label="الحالة"><x-badge :tone="$payment->status->tone()">{{ $payment->status->label() }}</x-badge></td>
+                            <td data-label="الحالة">
+                                <x-badge :tone="$payment->status->tone()">{{ $payment->status->label() }}</x-badge>
+                                @if ($payment->rejected_reason)
+                                    {{-- A transfer that never arrived: it settles nothing, and here is why. --}}
+                                    <p class="mt-1 text-sm text-danger-ink">رفضها {{ $payment->rejectedBy?->name }}: {{ $payment->rejected_reason }}</p>
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>

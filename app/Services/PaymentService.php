@@ -37,7 +37,8 @@ use Illuminate\Validation\ValidationException;
  *    still owes, none cancelled.
  *
  * An invoice's `paid` counts confirmed payments only: a pending transfer
- * settles nothing until someone confirms it arrived.
+ * settles nothing until someone confirms it arrived, and a rejected one
+ * never does.
  */
 class PaymentService
 {
@@ -168,9 +169,7 @@ class PaymentService
         return DB::transaction(function () use ($payment, $confirmer): Payment {
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
 
-            if ($payment->status !== PaymentStatus::Pending) {
-                throw ValidationException::withMessages(['payment' => 'هذه الدفعة مؤكدة من قبل.']);
-            }
+            $this->ensurePending($payment);
 
             $invoices = $this->lockedInvoices($payment->allocations()->pluck('invoice_id')->all());
 
@@ -183,6 +182,52 @@ class PaymentService
             $invoices->each(fn (Invoice $invoice) => $this->refreshPaid($invoice));
 
             ActivityLog::record(ActivityDescription::PaymentConfirmed, $payment, causer: $confirmer);
+
+            return $payment;
+        });
+    }
+
+    /**
+     * A pending transfer that never arrived: a wrong number, or a transfer
+     * that does not exist. It stays, with who rejected it and why, and its
+     * number stays taken; it no longer holds anything of its invoices, so
+     * they can be paid another way. Final: for a transfer known not to be
+     * coming, not one that is only late. For whoever may confirm transfers.
+     */
+    public function reject(Payment $payment, User $rejecter, string $reason): Payment
+    {
+        Gate::forUser($rejecter)->authorize(Permission::ConfirmTransfers->value);
+
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب الرفض (من 5 أحرف حتى 500).']);
+        }
+
+        return DB::transaction(function () use ($payment, $rejecter, $reason): Payment {
+            $payment = Payment::query()->with('transferMethod')->lockForUpdate()->findOrFail($payment->id);
+
+            $this->ensurePending($payment);
+
+            // Locked like confirming does, so a payment being spread over them waits for this.
+            $invoices = $this->lockedInvoices($payment->allocations()->pluck('invoice_id')->all());
+
+            $payment->update([
+                'status' => PaymentStatus::Rejected,
+                'rejected_at' => now(),
+                'rejected_by' => $rejecter->id,
+                'rejected_reason' => $reason,
+            ]);
+
+            ActivityLog::record(ActivityDescription::PaymentRejected, $payment, [
+                'attributes' => [
+                    'amount' => $payment->amount,
+                    'transfer_method' => $payment->transferMethod?->name,
+                    'reference' => $payment->reference,
+                    'invoices' => $invoices->pluck('number')->map(fn (int $number): string => (string) $number)->values()->all(),
+                    'note' => $reason,
+                ],
+            ], causer: $rejecter);
 
             return $payment;
         });
@@ -329,6 +374,16 @@ class PaymentService
         return $invoices;
     }
 
+    /** Only a transfer still waiting is confirmed or rejected: either is final. */
+    private function ensurePending(Payment $payment): void
+    {
+        if ($payment->status !== PaymentStatus::Pending) {
+            throw ValidationException::withMessages([
+                'payment' => $payment->status === PaymentStatus::Rejected ? 'هذه الحوالة مرفوضة من قبل.' : 'هذه الدفعة مؤكدة من قبل.',
+            ]);
+        }
+    }
+
     private function ensureInvoiceCanTake(Invoice $invoice, string $share): void
     {
         if ($invoice->isCancelled()) {
@@ -337,8 +392,9 @@ class PaymentService
 
         // What it still owes, counting pending payments too: the same debt
         // must not be claimed by two transfers while one awaits confirmation.
+        // A rejected transfer claims nothing.
         $claimed = PaymentAllocation::query()->where('invoice_id', $invoice->id)
-            ->whereHas('payment', fn ($query) => $query->where('kind', PaymentKind::Payment))
+            ->whereHas('payment', fn ($query) => $query->where('kind', PaymentKind::Payment)->where('status', '!=', PaymentStatus::Rejected))
             ->sum('amount');
         $open = bcsub($invoice->total, bcadd((string) $claimed, '0', 2), 2);
 
