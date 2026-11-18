@@ -72,7 +72,7 @@ class PaymentCreditTest extends TestCase
         $this->transfer('1000.00', [$invoice->id => '660.00'], 'TX1000');
 
         $this->assertSame(InvoiceStatus::Paid, $invoice->fresh()->status);
-        $this->assertSame(['available' => '340.00', 'pending' => '0.00'], $this->payments->credit($this->shelter));
+        $this->assertSame(['available' => '340.00', 'reserved' => '0.00', 'free' => '340.00', 'pending' => '0.00'], $this->payments->credit($this->shelter));
 
         $entry = new ActivityEntry(Activity::query()->where('description', ActivityDescription::PaymentReceived->value)->sole());
         $this->assertContains('340.00 ₪', array_column($entry->changes(), 'new'));
@@ -151,14 +151,14 @@ class PaymentCreditTest extends TestCase
         $invoice = $this->invoice('300.00');
 
         $waiting = $this->transfer('500.00', [$invoice->id => '300.00'], 'TX4000', confirmed: false);
-        $this->assertSame(['available' => '0.00', 'pending' => '200.00'], $this->payments->credit($this->shelter));
+        $this->assertSame(['available' => '0.00', 'reserved' => '0.00', 'free' => '0.00', 'pending' => '200.00'], $this->payments->credit($this->shelter));
 
         $this->payments->confirm($waiting, $accountant);
-        $this->assertSame(['available' => '200.00', 'pending' => '0.00'], $this->payments->credit($this->shelter));
+        $this->assertSame(['available' => '200.00', 'reserved' => '0.00', 'free' => '200.00', 'pending' => '0.00'], $this->payments->credit($this->shelter));
 
         $never = $this->transfer('80.00', [], 'TX4001', confirmed: false);
         $this->payments->reject($never, $accountant, 'لا يوجد تحويل بهذا الرقم');
-        $this->assertSame(['available' => '200.00', 'pending' => '0.00'], $this->payments->credit($this->shelter));
+        $this->assertSame(['available' => '200.00', 'reserved' => '0.00', 'free' => '200.00', 'pending' => '0.00'], $this->payments->credit($this->shelter));
     }
 
     public function test_the_database_keeps_a_payments_order_with_its_customer_and_unchanged(): void

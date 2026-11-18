@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -136,6 +137,10 @@ class Payment extends Component
             ? $this->redirectRoute('invoices.show', $this->firstInvoiceId(), navigate: true)
             : $this->redirectRoute('customers.index', navigate: true);
     }
+
+    /** Credit was refunded below: render again, so the figures above show it. */
+    #[On('credit-refunded')]
+    public function refreshCredit(): void {}
 
     public function render(InstitutionPaymentService $institutionPayments, PaymentService $payments): View
     {

@@ -9,6 +9,7 @@ use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\Permission;
+use App\Models\CreditRefund;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Order;
@@ -197,30 +198,61 @@ class PaymentService
      * known to have arrived is credit; what pending transfers would add is
      * shown apart, and a rejected transfer adds nothing.
      *
-     * @return array{available: string, pending: string}
+     * - available: all of it, confirmed;
+     * - reserved: the part paid ahead for orders still to be delivered,
+     *   taken only off those orders' invoices;
+     * - free: the rest, taken off any invoice, or refunded;
+     * - pending: what pending transfers would add once confirmed.
+     *
+     * @return array{available: string, reserved: string, free: string, pending: string}
      */
     public function credit(Customer $customer): array
     {
-        $unspread = function (PaymentStatus $status) use ($customer): string {
-            $payments = Payment::query()
-                ->where('customer_id', $customer->id)
-                ->where('kind', PaymentKind::Payment)
-                ->where('status', $status);
+        $total = fn (iterable $credits): string => collect($credits)->reduce(fn (string $sum, array $credit): string => bcadd($sum, $credit['left'], 2), '0.00');
 
-            $holding = PaymentAllocation::query()->whereIn('payment_id', (clone $payments)->select('id'));
-            self::holdingMoney($holding);
-
-            return bcsub(
-                bcadd((string) (clone $payments)->sum('amount'), '0', 2),
-                bcadd((string) $holding->sum('amount'), '0', 2),
-                2,
-            );
-        };
+        $confirmed = $this->creditsOf($customer, PaymentStatus::Confirmed);
+        $reserved = $total($confirmed->filter(fn (array $credit): bool => $credit['reserved']));
+        $available = $total($confirmed);
 
         return [
-            'available' => $unspread(PaymentStatus::Confirmed),
-            'pending' => $unspread(PaymentStatus::Pending),
+            'available' => $available,
+            'reserved' => $reserved,
+            'free' => bcsub($available, $reserved, 2),
+            'pending' => $total($this->creditsOf($customer, PaymentStatus::Pending)),
         ];
+    }
+
+    /**
+     * Each of the institution's payments with money left on it: its amount,
+     * less what still holds money on invoices, less what was refunded from
+     * it. Oldest first. Reserved while it was paid ahead for an order still
+     * to be delivered.
+     *
+     * @return Collection<int, array{payment: Payment, left: string, reserved: bool}>
+     */
+    private function creditsOf(Customer $customer, PaymentStatus $status, bool $lock = false): Collection
+    {
+        return Payment::query()
+            ->where('customer_id', $customer->id)
+            ->where('kind', PaymentKind::Payment)
+            ->where('status', $status)
+            ->with('order')
+            ->withSum(['allocations as holding_sum' => fn (Builder $allocations) => self::holdingMoney($allocations)], 'amount')
+            ->withSum('creditRefunds as refunded_sum', 'amount')
+            ->orderBy('id')
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())
+            ->get()
+            ->map(fn (Payment $payment): array => [
+                'payment' => $payment,
+                'left' => bcsub(
+                    $payment->amount,
+                    bcadd(bcadd((string) ($payment->getAttribute('holding_sum') ?? '0'), '0', 2), bcadd((string) ($payment->getAttribute('refunded_sum') ?? '0'), '0', 2), 2),
+                    2,
+                ),
+                'reserved' => $payment->order !== null && $payment->order->status->isOpen(),
+            ])
+            ->filter(fn (array $credit): bool => bccomp($credit['left'], '0', 2) > 0)
+            ->values();
     }
 
     /**
@@ -254,21 +286,9 @@ class PaymentService
 
         Customer::query()->lockForUpdate()->findOrFail($customer->id);
 
-        $credits = Payment::query()
-            ->where('customer_id', $customer->id)
-            ->where('kind', PaymentKind::Payment)
-            ->where('status', PaymentStatus::Confirmed)
-            ->with('order')
-            ->withSum(['allocations as holding_sum' => fn (Builder $allocations) => self::holdingMoney($allocations)], 'amount')
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get()
-            ->map(fn (Payment $payment): array => [
-                'payment' => $payment,
-                'left' => bcsub($payment->amount, bcadd((string) ($payment->getAttribute('holding_sum') ?? '0'), '0', 2), 2),
-            ])
-            // Credit left, and not kept for an order still to be delivered.
-            ->filter(fn (array $credit): bool => bccomp($credit['left'], '0', 2) > 0 && ($credit['payment']->order === null || ! $credit['payment']->order->status->isOpen()));
+        // Credit left, and not kept for an order still to be delivered.
+        $credits = $this->creditsOf($customer, PaymentStatus::Confirmed, lock: true)
+            ->reject(fn (array $credit): bool => $credit['reserved']);
 
         if ($credits->isEmpty()) {
             return [];
@@ -321,6 +341,130 @@ class PaymentService
         ], causer: $by);
 
         return $applied;
+    }
+
+    /**
+     * Give an institution its credit back (one that stopped ordering): cash
+     * out of an open shift's drawer, or a transfer. Only free credit: money
+     * paid ahead for an order still to be delivered is the order's (cancel
+     * the order first). The money is taken from its oldest payments first,
+     * and recorded against them (credit_refunds), so it is never spread
+     * over an invoice again. A sensitive permission; the reason is kept.
+     *
+     * Lock order: the institution, its payments, then the shift.
+     */
+    public function refundCredit(
+        User $by,
+        Customer $institution,
+        string $amount,
+        PaymentMethod $method,
+        ?Shift $shift,
+        ?TransferMethod $transferMethod,
+        ?string $reference,
+        string $reason,
+        string $requestToken,
+    ): Payment {
+        Gate::forUser($by)->authorize(Permission::RefundCredit->value);
+
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        $done = Payment::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $this->sameRefund($done, $institution, $by);
+        }
+
+        if (! $institution->isInstitution()) {
+            throw ValidationException::withMessages(['amount' => 'يُرد الرصيد الدائن للمؤسسات فقط.']);
+        }
+
+        $amount = Numbers::normalizeDigits(trim($amount));
+        $this->ensureValidAmount($amount);
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب الرد (من 5 أحرف حتى 500).']);
+        }
+
+        $reference = $method === PaymentMethod::Transfer ? self::normalizeReference((string) $reference) : null;
+
+        if ($method === PaymentMethod::Transfer) {
+            $this->ensureValidTransfer($transferMethod, $reference);
+        }
+
+        try {
+            return DB::transaction(function () use ($by, $institution, $amount, $method, $shift, $transferMethod, $reference, $reason, $requestToken): Payment {
+                Customer::query()->lockForUpdate()->findOrFail($institution->id);
+
+                // The same refund sent twice at once waited here for the first.
+                $refundedMeanwhile = Payment::query()->where('request_token', $requestToken)->first();
+
+                if ($refundedMeanwhile !== null) {
+                    return $this->sameRefund($refundedMeanwhile, $institution, $by);
+                }
+
+                $free = $this->creditsOf($institution, PaymentStatus::Confirmed, lock: true)->reject(fn (array $credit): bool => $credit['reserved']);
+                $freeTotal = $free->reduce(fn (string $sum, array $credit): string => bcadd($sum, $credit['left'], 2), '0.00');
+
+                if (bccomp($amount, $freeTotal, 2) > 0) {
+                    throw ValidationException::withMessages(['amount' => "الرصيد الحر لـ{$institution->name} ".Money::display($freeTotal).' فقط.']);
+                }
+
+                $refund = Payment::create([
+                    'kind' => PaymentKind::Refund,
+                    'method' => $method,
+                    'amount' => $amount,
+                    'customer_id' => $institution->id,
+                    'shift_id' => $method === PaymentMethod::Cash ? $this->refundShift($shift)->id : null,
+                    'transfer_method_id' => $method === PaymentMethod::Transfer ? $transferMethod?->id : null,
+                    'reference' => $reference,
+                    'note' => $reason,
+                    'request_token' => $requestToken,
+                    'status' => PaymentStatus::Confirmed,
+                    'received_at' => now(),
+                    'received_by' => $by->id,
+                    'confirmed_at' => now(),
+                    'confirmed_by' => $by->id,
+                ]);
+
+                // From the oldest payments first.
+                $left = $amount;
+
+                foreach ($free as ['payment' => $payment, 'left' => $available]) {
+                    $share = bccomp($left, $available, 2) < 0 ? $left : $available;
+                    CreditRefund::create(['refund_id' => $refund->id, 'payment_id' => $payment->id, 'amount' => $share]);
+                    $left = bcsub($left, $share, 2);
+
+                    if (bccomp($left, '0', 2) === 0) {
+                        break;
+                    }
+                }
+
+                ActivityLog::record(ActivityDescription::CreditRefunded, $institution, [
+                    'attributes' => [
+                        'amount' => $amount,
+                        'method' => $method->value,
+                        'transfer_method' => $transferMethod?->name,
+                        'reference' => $reference,
+                        'note' => $reason,
+                    ],
+                ], causer: $by);
+
+                return $refund;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $done = Payment::query()->where('request_token', $requestToken)->first();
+
+            if ($done !== null) {
+                return $this->sameRefund($done, $institution, $by);
+            }
+
+            $this->ensureReferenceIsFree($transferMethod, (string) $reference);
+
+            throw $exception;
+        }
     }
 
     /**
@@ -545,6 +689,16 @@ class PaymentService
         }
 
         return $invoices;
+    }
+
+    /** A refund's token belongs to whoever sent it, for that institution. */
+    private function sameRefund(Payment $done, Customer $institution, User $by): Payment
+    {
+        if ($done->kind !== PaymentKind::Refund || $done->customer_id !== $institution->id || $done->received_by !== $by->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return $done;
     }
 
     /** Only a transfer still waiting is confirmed or rejected: either is final. */

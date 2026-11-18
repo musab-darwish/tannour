@@ -24,13 +24,14 @@ use LogicException;
  * @property PaymentMethod $method
  * @property string $amount decimal string, never a float
  * @property ?string $reference the transfer number, normalized (see PaymentService::normalizeReference)
+ * @property ?string $note why a credit was refunded
  * @property PaymentStatus $status
  * @property Carbon $received_at
  * @property ?Carbon $rejected_at
  * @property ?string $rejected_reason
  */
 #[Fillable([
-    'kind', 'method', 'amount', 'customer_id', 'order_id', 'shift_id', 'transfer_method_id', 'reference', 'request_token',
+    'kind', 'method', 'amount', 'customer_id', 'order_id', 'shift_id', 'transfer_method_id', 'reference', 'note', 'request_token',
     'status', 'received_at', 'received_by', 'confirmed_at', 'confirmed_by',
     'rejected_at', 'rejected_by', 'rejected_reason',
 ])]
@@ -86,6 +87,16 @@ class Payment extends Model
     public function allocations(): HasMany
     {
         return $this->hasMany(PaymentAllocation::class);
+    }
+
+    /**
+     * What was given back from this payment's credit.
+     *
+     * @return HasMany<CreditRefund, $this>
+     */
+    public function creditRefunds(): HasMany
+    {
+        return $this->hasMany(CreditRefund::class);
     }
 
     /**

@@ -19,6 +19,9 @@
                 <dt class="text-sm text-ink-muted">لها رصيد دائن</dt>
                 <dd class="text-lg font-bold text-success-ink">
                     <x-money :amount="$credit['available']" />
+                    @if (bccomp($credit['reserved'], '0', 2) > 0)
+                        <span class="block text-sm font-medium text-ink-muted">منها <x-money :amount="$credit['reserved']" /> محجوز لطلبات لم تُسلَّم</span>
+                    @endif
                     @if (bccomp($credit['pending'], '0', 2) > 0)
                         <span class="block text-sm font-medium text-warning-ink">و<x-money :amount="$credit['pending']" /> بانتظار التأكيد</span>
                     @endif
@@ -143,5 +146,9 @@
                 <x-button-link :href="ctype_digit($firstInvoice) ? route('invoices.show', (int) $firstInvoice) : route('customers.index')" variant="secondary">رجوع</x-button-link>
             </x-form.actions>
         </form>
+
+        @can(\App\Enums\Permission::RefundCredit->value)
+            <livewire:institutions.credit-refund :customer="$institution" :key="'refund-'.$institution->id" />
+        @endcan
     @endif
 </div>
