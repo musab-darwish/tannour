@@ -41,6 +41,7 @@ enum ActivityDescription: string
     case PaymentReceived = 'payment.received';
     case PaymentConfirmed = 'payment.confirmed';
     case PaymentRejected = 'payment.rejected';
+    case CreditApplied = 'payment.credit_applied';
 
     case CustomerCreated = 'customer.created';
     case CustomerUpdated = 'customer.updated';
@@ -112,6 +113,7 @@ enum ActivityDescription: string
             self::PaymentReceived => 'استلم دفعة',
             self::PaymentConfirmed => 'أكّد وصول حوالة',
             self::PaymentRejected => 'رفض حوالة لم تصل',
+            self::CreditApplied => 'خصم من الرصيد الدائن لمؤسسة',
             self::CustomerCreated => 'أضاف عميلاً',
             self::CustomerUpdated => 'عدّل بيانات عميل',
             self::FlourRejected => 'رفض طحين زبون',
@@ -163,7 +165,7 @@ enum ActivityDescription: string
             self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
             self::ShiftOpened, self::ShiftClosed, self::DrawerCashMoved => ActivityLogName::Shifts,
             self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::InvoiceCancelled,
-            self::PaymentReceived, self::PaymentConfirmed, self::PaymentRejected => ActivityLogName::Sales,
+            self::PaymentReceived, self::PaymentConfirmed, self::PaymentRejected, self::CreditApplied => ActivityLogName::Sales,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
             self::BackupCreated, self::BackupFailed => ActivityLogName::System,
             self::FlourRejected, self::FlourWithdrawalCorrected, self::FlourDepositCancelled => ActivityLogName::Flour,

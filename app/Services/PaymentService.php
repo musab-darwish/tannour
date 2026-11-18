@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\Numbers;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -211,6 +212,106 @@ class PaymentService
     }
 
     /**
+     * Take an institution's credit off what it owes, and return what was
+     * applied. Run whenever credit or debt appears: an invoice issued on
+     * delivery, a transfer confirmed.
+     *
+     * - Only confirmed money is applied.
+     * - A payment made ahead for an order waits for that order: while the
+     *   order is open it is kept for it, once delivered it goes to that
+     *   order's invoice first, and if the order was cancelled it is plain
+     *   credit.
+     * - Plain credit goes to the oldest unpaid invoices first.
+     *
+     * Part of a larger operation: the caller holds the transaction. The
+     * customer's row is locked first, so two operations on the same
+     * institution's credit run one after the other; then its payments,
+     * then its invoices (payment before invoice, as everywhere).
+     *
+     * @return list<array{invoice: int, amount: string}>
+     */
+    public function applyCredit(Customer $customer, User $by): array
+    {
+        if (Gate::forUser($by)->none([Permission::ManageInstitutionInvoices->value, Permission::ConfirmTransfers->value])) {
+            throw new AuthorizationException('لا تملك صلاحية تخصيص الرصيد الدائن.');
+        }
+
+        if (! $customer->isInstitution()) {
+            return [];
+        }
+
+        Customer::query()->lockForUpdate()->findOrFail($customer->id);
+
+        $credits = Payment::query()
+            ->where('customer_id', $customer->id)
+            ->where('kind', PaymentKind::Payment)
+            ->where('status', PaymentStatus::Confirmed)
+            ->with('order')
+            ->withSum('allocations', 'amount')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->map(fn (Payment $payment): array => [
+                'payment' => $payment,
+                'left' => bcsub($payment->amount, bcadd((string) ($payment->allocations_sum_amount ?? '0'), '0', 2), 2),
+            ])
+            // Credit left, and not kept for an order still to be delivered.
+            ->filter(fn (array $credit): bool => bccomp($credit['left'], '0', 2) > 0 && ($credit['payment']->order === null || ! $credit['payment']->order->status->isOpen()));
+
+        if ($credits->isEmpty()) {
+            return [];
+        }
+
+        $invoices = Invoice::query()
+            ->where('customer_id', $customer->id)
+            ->whereIn('status', [InvoiceStatus::Unpaid, InvoiceStatus::PartiallyPaid])
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $open = $invoices->mapWithKeys(fn (Invoice $invoice): array => [$invoice->id => $this->openAmount($invoice)]);
+        $applied = [];
+
+        foreach ($credits as ['payment' => $payment, 'left' => $left]) {
+            // Its own order's invoice first, then the oldest.
+            $targets = $invoices->sortBy(fn (Invoice $invoice): array => [$invoice->id === $payment->order?->invoice_id ? 0 : 1, $invoice->issued_at->getTimestamp(), $invoice->id]);
+
+            foreach ($targets as $invoice) {
+                $share = bccomp($left, $open[$invoice->id], 2) < 0 ? $left : $open[$invoice->id];
+
+                if (bccomp($share, '0', 2) <= 0) {
+                    continue;
+                }
+
+                PaymentAllocation::create(['payment_id' => $payment->id, 'invoice_id' => $invoice->id, 'amount' => $share]);
+                $open[$invoice->id] = bcsub($open[$invoice->id], $share, 2);
+                $left = bcsub($left, $share, 2);
+                $applied[] = ['invoice' => $invoice->id, 'amount' => $share];
+
+                if (bccomp($left, '0', 2) === 0) {
+                    break;
+                }
+            }
+        }
+
+        if ($applied === []) {
+            return [];
+        }
+
+        $touched = $invoices->whereIn('id', array_unique(array_column($applied, 'invoice')));
+        $touched->each(fn (Invoice $invoice) => $this->refreshPaid($invoice));
+
+        ActivityLog::record(ActivityDescription::CreditApplied, $customer, [
+            'attributes' => [
+                'amount' => array_reduce($applied, fn (string $sum, array $part): string => bcadd($sum, $part['amount'], 2), '0.00'),
+                'invoices' => $touched->pluck('number')->map(fn (int $number): string => (string) $number)->values()->all(),
+            ],
+        ], causer: $by);
+
+        return $applied;
+    }
+
+    /**
      * Confirm that a pending transfer arrived; only then does it count
      * toward the invoices it was spread over. For whoever may confirm
      * transfers (checked here).
@@ -220,6 +321,8 @@ class PaymentService
         Gate::forUser($confirmer)->authorize(Permission::ConfirmTransfers->value);
 
         return DB::transaction(function () use ($payment, $confirmer): Payment {
+            // The customer before the payment, as applyCredit() and delivery lock them.
+            $customer = $payment->customer_id !== null ? Customer::query()->lockForUpdate()->find($payment->customer_id) : null;
             $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
 
             $this->ensurePending($payment);
@@ -235,6 +338,11 @@ class PaymentService
             $invoices->each(fn (Invoice $invoice) => $this->refreshPaid($invoice));
 
             ActivityLog::record(ActivityDescription::PaymentConfirmed, $payment, causer: $confirmer);
+
+            // What it brought beyond its invoices is credit now: take it off what the institution owes.
+            if ($customer !== null) {
+                $this->applyCredit($customer, $confirmer);
+            }
 
             return $payment;
         });
@@ -437,19 +545,27 @@ class PaymentService
         }
     }
 
+    /**
+     * What an invoice still owes, counting pending payments too: the same
+     * debt must not be claimed by two transfers while one awaits
+     * confirmation. A rejected transfer claims nothing.
+     */
+    private function openAmount(Invoice $invoice): string
+    {
+        $claimed = PaymentAllocation::query()->where('invoice_id', $invoice->id)
+            ->whereHas('payment', fn ($query) => $query->where('kind', PaymentKind::Payment)->where('status', '!=', PaymentStatus::Rejected))
+            ->sum('amount');
+
+        return bcsub($invoice->total, bcadd((string) $claimed, '0', 2), 2);
+    }
+
     private function ensureInvoiceCanTake(Invoice $invoice, string $share): void
     {
         if ($invoice->isCancelled()) {
             throw ValidationException::withMessages(['allocations' => "الفاتورة {$invoice->number} ملغاة ولا تُدفع."]);
         }
 
-        // What it still owes, counting pending payments too: the same debt
-        // must not be claimed by two transfers while one awaits confirmation.
-        // A rejected transfer claims nothing.
-        $claimed = PaymentAllocation::query()->where('invoice_id', $invoice->id)
-            ->whereHas('payment', fn ($query) => $query->where('kind', PaymentKind::Payment)->where('status', '!=', PaymentStatus::Rejected))
-            ->sum('amount');
-        $open = bcsub($invoice->total, bcadd((string) $claimed, '0', 2), 2);
+        $open = $this->openAmount($invoice);
 
         if (bccomp($share, $open, 2) > 0) {
             throw ValidationException::withMessages([

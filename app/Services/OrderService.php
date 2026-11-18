@@ -38,7 +38,8 @@ use Spatie\Activitylog\Support\CauserResolver;
  * whoever updates order statuses (the production manager) moves them
  * between new, preparing and ready.
  *
- * Lock order, as everywhere: the order before its invoice.
+ * Lock order, as everywhere: the order before its invoice; on delivery,
+ * then the institution, its payments and its invoices (applyCredit()).
  *
  * The request token works as in a sale: the same request twice takes the
  * order once.
@@ -54,6 +55,7 @@ class OrderService
         private readonly CauserResolver $causer,
         private readonly SequenceService $sequences,
         private readonly SettingsService $settings,
+        private readonly PaymentService $payments,
     ) {}
 
     /**
@@ -308,6 +310,9 @@ class OrderService
                         'due_date' => $invoice->due_date?->toDateString(),
                     ],
                 ], causer: $by);
+
+                // A payment ahead for this order, or other credit: taken off at once.
+                $this->payments->applyCredit($order->customer, $by);
 
                 return $invoice->refresh();
             });
