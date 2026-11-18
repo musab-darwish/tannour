@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Services\OrderService;
+use App\Services\SettingsService;
 use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -220,7 +221,8 @@ class Editor extends Component
             'matches' => $this->matches(),
             'products' => Product::query()->active()->orderBy('id')->get(),
             'estimate' => $this->estimate(),
-            'now' => $this->instantReview($orders, $institution),
+            'now' => $now = $this->instantReview($orders, $institution),
+            'noTransferAccounts' => $now !== null && app(SettingsService::class)->institutionIssuerSnapshot()['transfer_accounts'] === [],
             'dueDate' => $institution !== null ? today()->addDays($institution->paymentTermsDays()) : null,
         ])->title($order !== null ? "الطلب #{$order->id}" : 'طلب مؤسسة جديد');
     }

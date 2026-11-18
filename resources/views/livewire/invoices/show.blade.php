@@ -157,6 +157,27 @@
         @endif
     </section>
 
+    {{-- An institution's invoice: where to pay, as the accounts were when it was issued. --}}
+    @if (! empty($invoice->issuer['transfer_accounts']))
+        <section class="flex flex-col gap-3" aria-labelledby="transfer-accounts-title">
+            <h2 id="transfer-accounts-title" class="text-lg font-bold">للدفع بالتحويل</h2>
+            <ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-4">
+                @foreach ($invoice->issuer['transfer_accounts'] as $account)
+                    <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                        <span>
+                            <span class="font-bold">{{ $account['name'] }}</span>
+                            @if ($account['holder'])
+                                <span class="text-sm text-ink-muted">باسم {{ $account['holder'] }}</span>
+                            @endif
+                        </span>
+                        <span dir="ltr" class="font-bold tabular-nums">{{ $account['number'] }}</span>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="text-sm text-ink-muted">كما كانت عند إصدار الفاتورة، وهي ما طُبع للمؤسسة.</p>
+        </section>
+    @endif
+
     {{-- Cancelling: for whoever may, folded away until asked for. --}}
     @if ($depositBlocksCancel)
         <p role="note" class="rounded-md border border-line bg-surface px-4 py-3 text-ink-muted">

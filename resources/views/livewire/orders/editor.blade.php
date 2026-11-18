@@ -85,6 +85,9 @@
                 </div>
             </dl>
             <p class="text-sm text-ink-muted">يُسجَّل الطلب مُسلَّماً الآن، وتصدر فاتورة غير مدفوعة على المؤسسة.</p>
+            @if ($noTransferAccounts)
+                @include('livewire.partials.no-transfer-accounts')
+            @endif
 
             <x-form.actions>
                 <x-button wire:click="deliverNow" wire:loading.attr="disabled" wire:target="deliverNow">تأكيد التسليم</x-button>

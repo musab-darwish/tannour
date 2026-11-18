@@ -278,7 +278,7 @@ class OrderService
                     'total' => $total,
                     'paid' => '0.00',
                     'due_date' => today()->addDays($order->customer->paymentTermsDays()),
-                    'issuer' => $this->settings->issuerSnapshot(),
+                    'issuer' => $this->settings->institutionIssuerSnapshot(),
                     'request_token' => $requestToken,
                 ]));
 

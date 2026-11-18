@@ -6,6 +6,7 @@ use App\Enums\ActivityDescription;
 use App\Enums\Permission;
 use App\Enums\SettingKey;
 use App\Models\Setting;
+use App\Models\TransferMethod;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Numbers;
@@ -52,6 +53,34 @@ class SettingsService
             'bakery_name' => $this->get(SettingKey::BakeryName),
             'bakery_address' => $optional(SettingKey::BakeryAddress),
             'bakery_phone' => $optional(SettingKey::BakeryPhone),
+        ];
+    }
+
+    /**
+     * The bakery as an institution's invoice shows it: also where to pay by
+     * transfer, the active methods that have an account number. Kept with
+     * the invoice, so a number changed later never changes what an
+     * institution was given.
+     *
+     * @return array{bakery_name: string, bakery_address: ?string, bakery_phone: ?string, transfer_accounts: list<array{name: string, holder: ?string, number: string}>}
+     */
+    public function institutionIssuerSnapshot(): array
+    {
+        return [
+            ...$this->issuerSnapshot(),
+            'transfer_accounts' => TransferMethod::query()
+                ->active()
+                ->whereNotNull('account_number')
+                ->where('account_number', '!=', '')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (TransferMethod $method): array => [
+                    'name' => $method->name,
+                    'holder' => $method->account_holder,
+                    'number' => $method->account_number,
+                ])
+                ->values()
+                ->all(),
         ];
     }
 

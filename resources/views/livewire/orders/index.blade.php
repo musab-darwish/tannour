@@ -137,6 +137,9 @@
                                             تصدر فاتورة غير مدفوعة على المؤسسة، تستحق في
                                             <span class="tabular-nums">{{ $review['due_date']->translatedFormat('j F Y') }}</span>.
                                         </p>
+                                        @if ($review['transfer_accounts'] === 0)
+                                            @include('livewire.partials.no-transfer-accounts')
+                                        @endif
                                         <div class="flex flex-wrap gap-2 max-sm:*:flex-1">
                                             <x-button size="sm" wire:click="deliver" wire:loading.attr="disabled" wire:target="deliver">تأكيد التسليم</x-button>
                                             <x-button variant="secondary" size="sm" wire:click="backToWeight">تعديل الوزن</x-button>

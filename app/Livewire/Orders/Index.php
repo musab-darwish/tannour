@@ -7,6 +7,7 @@ use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Order;
 use App\Services\OrderService;
+use App\Services\SettingsService;
 use App\Support\Numbers;
 use App\Support\WorkDay;
 use Illuminate\Contracts\View\View;
@@ -216,7 +217,7 @@ class Index extends Component
     /**
      * What the invoice will say, while reviewing a delivery.
      *
-     * @return array{weight: string, total: string, difference: string, due_date: Carbon}|null
+     * @return array{weight: string, total: string, difference: string, due_date: Carbon, transfer_accounts: int}|null
      */
     private function deliveryReview(): ?array
     {
@@ -237,6 +238,7 @@ class Index extends Component
             'total' => $figures['total'],
             'difference' => bcsub($figures['weight'], $order->weight_kg, 3),
             'due_date' => today()->addDays($order->customer->paymentTermsDays()),
+            'transfer_accounts' => count(app(SettingsService::class)->institutionIssuerSnapshot()['transfer_accounts']),
         ];
     }
 

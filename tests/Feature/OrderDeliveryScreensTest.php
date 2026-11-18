@@ -14,6 +14,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Price;
 use App\Models\Product;
+use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\OrderService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -90,6 +91,27 @@ class OrderDeliveryScreensTest extends TestCase
         $this->assertSame(OrderStatus::Delivered, $order->fresh()->status);
     }
 
+    public function test_the_review_warns_when_the_invoice_will_say_nowhere_to_transfer(): void
+    {
+        $order = $this->order();
+        $warning = 'لا حساب تحويل مسجّل';
+
+        $page = Livewire::actingAs($this->cashier)->test(Index::class)
+            ->call('startDelivering', $order->id)
+            ->call('reviewDelivery')
+            ->assertSee($warning);
+
+        TransferMethod::factory()->create(['account_number' => '1234567']);
+        $page->call('backToWeight')->call('reviewDelivery')->assertDontSee($warning);
+
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->shelter->id)
+            ->set('weightKg', '20')
+            ->set('unitPrice', '5.50')
+            ->call('reviewNow')
+            ->assertDontSee($warning);
+    }
+
     public function test_a_wrong_weight_stays_on_the_weighing_with_its_reason(): void
     {
         $order = $this->order();
@@ -163,6 +185,7 @@ class OrderDeliveryScreensTest extends TestCase
             ->set('weightKg', '20')
             ->call('reviewNow')
             ->assertHasNoErrors()
+            ->assertSee('لا حساب تحويل مسجّل')
             ->assertSee('110.00')
             ->assertSee('3 ديسمبر 2026');
 

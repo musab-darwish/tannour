@@ -67,6 +67,21 @@
         @endif
     @endif
 
+    {{-- An institution's invoice: where to pay, as the accounts were when it was issued. --}}
+    @if (! empty($invoice->issuer['transfer_accounts']))
+        <hr>
+        <p style="font-weight: 700">للدفع بالتحويل</p>
+        @foreach ($invoice->issuer['transfer_accounts'] as $account)
+            <div>
+                <div class="row"><span>{{ $account['name'] }}</span><span class="ltr" style="font-weight: 700">{{ $account['number'] }}</span></div>
+                @if ($account['holder'])
+                    <p>باسم {{ $account['holder'] }}</p>
+                @endif
+            </div>
+        @endforeach
+        <p>اكتب رقم الفاتورة {{ $invoice->number }} في ملاحظة التحويل.</p>
+    @endif
+
     {{-- The flour service: the receipt the customer comes back with, and the bread owed. --}}
     @if ($deposit)
         <hr>

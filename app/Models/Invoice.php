@@ -31,7 +31,7 @@ use LogicException;
  * @property string $rounding
  * @property string $total
  * @property string $paid
- * @property array{bakery_name: string, bakery_address: ?string, bakery_phone: ?string} $issuer
+ * @property array{bakery_name: string, bakery_address: ?string, bakery_phone: ?string, transfer_accounts?: list<array{name: string, holder: ?string, number: string}>} $issuer the bakery when issued; an institution's invoice also keeps where to pay by transfer
  * @property int $printed_count
  * @property ?Carbon $due_date an institution invoice's: delivery day + the institution's payment terms
  * @property ?Carbon $cancelled_at

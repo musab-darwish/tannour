@@ -16,6 +16,7 @@ use App\Models\Order;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\Shift;
+use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\CancellationService;
 use App\Services\OrderService;
@@ -102,6 +103,44 @@ class OrderDeliveryTest extends TestCase
         $this->assertSame('سامي', $entry->actorName());
         $this->assertContains('47.3 كغ', array_column($entry->changes(), 'new'));
         $this->assertContains('3 ديسمبر 2026', array_column($entry->changes(), 'new'));
+    }
+
+    public function test_the_invoice_keeps_where_to_pay_by_transfer_as_it_was_when_issued(): void
+    {
+        $bank = TransferMethod::factory()->create(['name' => 'بنك فلسطين', 'account_holder' => 'مخبز تنّور', 'account_number' => '1234567']);
+        TransferMethod::factory()->create(['name' => 'PalPay', 'account_number' => '0599000111']);
+        TransferMethod::factory()->create(['name' => 'جوال باي']);                                          // no number: nowhere to send
+        TransferMethod::factory()->inactive()->create(['name' => 'بنك قديم', 'account_number' => '999']);   // stopped
+
+        $invoice = $this->deliver($this->order(), '50');
+        $bank->update(['account_number' => '7654321']);   // changed after the invoice was given
+
+        $this->assertSame([
+            ['name' => 'PalPay', 'holder' => null, 'number' => '0599000111'],
+            ['name' => 'بنك فلسطين', 'holder' => 'مخبز تنّور', 'number' => '1234567'],
+        ], $invoice->fresh()->issuer['transfer_accounts']);
+
+        $this->actingAs($this->cashier)->get(route('invoices.print', $invoice))
+            ->assertOk()
+            ->assertSee('للدفع بالتحويل')
+            ->assertSee('1234567')
+            ->assertDontSee('7654321')
+            ->assertSee('باسم مخبز تنّور')
+            ->assertDontSee('999');
+
+        $this->get(route('invoices.show', $invoice))->assertSee('0599000111');
+    }
+
+    public function test_an_invoice_paid_at_the_counter_lists_no_accounts(): void
+    {
+        TransferMethod::factory()->create(['account_number' => '1234567']);
+        Price::factory()->ofType(PriceType::BreadPerKg, '6.00')->forProduct($this->bread)->startingAt(now()->subDay())->create(['created_by' => $this->owner->id]);
+        Shift::factory()->for($this->cashier)->create();
+
+        $sale = app(SaleService::class)->sellDirect($this->cashier, (string) Str::uuid(), '2', PaymentMethod::Cash);
+
+        $this->assertArrayNotHasKey('transfer_accounts', $sale->issuer);
+        $this->actingAs($this->cashier)->get(route('invoices.print', $sale))->assertDontSee('للدفع بالتحويل');
     }
 
     public function test_the_invoice_takes_the_next_number_of_the_one_series(): void
