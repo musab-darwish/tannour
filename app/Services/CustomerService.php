@@ -34,12 +34,15 @@ class CustomerService
             'contact_person' => ['nullable', 'string', 'max:100'],
             'address' => ['nullable', 'string', 'max:200'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            // Days to pay a delivery; empty means the bakery's default, zero means on the day.
+            'payment_terms_days' => ['nullable', 'regex:/^\d{1,3}$/', 'integer', 'min:0', 'max:365'],
         ];
     }
 
     /**
-     * The same input, tidied: single spaces, the phone as digits, and the
-     * institution-only fields emptied for an individual.
+     * The same input, tidied: single spaces, the phone and the payment
+     * terms as Western digits, and the institution-only fields emptied for
+     * an individual.
      *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
@@ -55,11 +58,13 @@ class CustomerService
             'contact_person' => $text($input['contact_person'] ?? ''),
             'address' => $text($input['address'] ?? ''),
             'notes' => is_string($input['notes'] ?? null) ? trim($input['notes']) : ($input['notes'] ?? null),
+            'payment_terms_days' => is_string($input['payment_terms_days'] ?? null) ? Numbers::normalizeDigits($input['payment_terms_days']) : ($input['payment_terms_days'] ?? ''),
         ];
 
         if (($clean['type'] ?? null) !== CustomerType::Institution->value) {
             $clean['contact_person'] = '';
             $clean['address'] = '';
+            $clean['payment_terms_days'] = '';
         }
 
         return $clean;

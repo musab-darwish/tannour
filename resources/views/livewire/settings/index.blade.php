@@ -136,6 +136,15 @@
             ltr
         />
 
+        <x-form.input
+            name="values.default_payment_terms_days"
+            :label="$key::DefaultPaymentTermsDays->label()"
+            inputmode="numeric"
+            autocomplete="off"
+            hint="تُستحق فاتورة المؤسسة بعد هذه الأيام من التسليم، إلا مؤسسة لها مهلتها في شاشة العملاء. صفر: يوم التسليم."
+            ltr
+        />
+
         <div class="grid gap-5 sm:grid-cols-2">
             <x-form.select
                 name="values.rounding_step"

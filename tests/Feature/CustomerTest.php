@@ -5,15 +5,19 @@ namespace Tests\Feature;
 use App\Enums\ActivityDescription;
 use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
+use App\Enums\SettingKey;
 use App\Livewire\Customers\Editor;
 use App\Livewire\Customers\Index;
 use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\User;
+use App\Services\SettingsService;
 use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use LogicException;
 use Tests\TestCase;
@@ -95,6 +99,72 @@ class CustomerTest extends TestCase
 
         $this->assertNull($customer->contact_person);
         $this->assertNull($customer->address);
+    }
+
+    // ---- Payment terms --------------------------------------------------------
+
+    public function test_an_institution_has_its_own_payment_terms_or_the_default(): void
+    {
+        Livewire::test(Editor::class)
+            ->set('form.type', 'institution')
+            ->set('form.name', 'مدرسة الشهداء')
+            ->set('form.phone', '0599333444')
+            ->assertSee('الافتراضية (30 يوماً)')
+            ->set('form.payment_terms_days', '١٥')   // an Arabic keyboard
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $school = Customer::query()->sole();
+        $this->assertSame(15, $school->payment_terms_days);
+        $this->assertSame(15, $school->paymentTermsDays());
+
+        $shelter = Customer::factory()->institution()->create();
+        $this->assertNull($shelter->payment_terms_days);
+        $this->assertSame(30, $shelter->paymentTermsDays());
+
+        $values = collect(SettingKey::editable())->mapWithKeys(fn (SettingKey $key): array => [$key->value => app(SettingsService::class)->get($key)])->all();
+        app(SettingsService::class)->save([...$values, SettingKey::DefaultPaymentTermsDays->value => '45'], $this->owner);
+        app()->forgetScopedInstances();
+
+        $this->assertSame(45, $shelter->fresh()->paymentTermsDays());
+        $this->assertSame(15, $school->fresh()->paymentTermsDays());
+
+        $this->assertSame(0, Customer::factory()->create()->paymentTermsDays());   // an individual pays on the spot
+    }
+
+    public function test_payment_terms_are_whole_days_up_to_a_year_and_never_kept_for_an_individual(): void
+    {
+        foreach (['366', '-1', '7.5', 'abc'] as $bad) {
+            Livewire::test(Editor::class)
+                ->set('form.type', 'institution')
+                ->set('form.name', 'جمعية')
+                ->set('form.phone', '0599000111')
+                ->set('form.payment_terms_days', $bad)
+                ->call('save')
+                ->assertHasErrors('form.payment_terms_days');
+        }
+
+        Livewire::test(Editor::class)
+            ->set('form.type', 'individual')
+            ->set('form.name', 'محمد')
+            ->set('form.phone', '0599111222')
+            ->set('form.payment_terms_days', '20')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertNull(Customer::query()->sole()->payment_terms_days);
+    }
+
+    public function test_the_database_keeps_payment_terms_for_institutions_only(): void
+    {
+        $person = Customer::factory()->create();
+        $institution = Customer::factory()->institution()->create();
+
+        $this->assertThrows(fn () => DB::table('customers')->where('id', $person->id)->update(['payment_terms_days' => 10]), QueryException::class);
+        $this->assertThrows(fn () => DB::table('customers')->where('id', $institution->id)->update(['payment_terms_days' => 400]), QueryException::class);
+
+        DB::table('customers')->where('id', $institution->id)->update(['payment_terms_days' => 0]);
+        $this->assertSame(0, $institution->fresh()->paymentTermsDays());
     }
 
     public function test_a_phone_typed_with_arabic_digits_is_stored_correctly(): void

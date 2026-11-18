@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
 use App\Enums\CustomerType;
+use App\Enums\SettingKey;
+use App\Services\SettingsService;
 use App\Support\Numbers;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -22,8 +24,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * An individual or an institution. Archived, never deleted.
  *
  * @property CustomerType $type
+ * @property ?int $payment_terms_days an institution's own days to pay; null: the bakery's default
  */
-#[Fillable(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'is_active'])]
+#[Fillable(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'payment_terms_days', 'is_active'])]
 class Customer extends Model
 {
     /** @use HasFactory<CustomerFactory> */
@@ -50,6 +53,7 @@ class Customer extends Model
     {
         return [
             'type' => CustomerType::class,
+            'payment_terms_days' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -58,7 +62,7 @@ class Customer extends Model
     {
         return LogOptions::defaults()
             ->useLogName(ActivityLogName::Customers)
-            ->logOnly(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'is_active'])
+            ->logOnly(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'payment_terms_days', 'is_active'])
             ->logOnlyDirty()
             ->dontLogIfAttributesChangedOnly(['updated_at'])
             ->dontLogEmptyChanges()
@@ -89,6 +93,19 @@ class Customer extends Model
     public function isInstitution(): bool
     {
         return $this->type === CustomerType::Institution;
+    }
+
+    /**
+     * The days an institution has to pay a delivery: its own, or the
+     * bakery's default when it has none. An individual pays on the spot.
+     */
+    public function paymentTermsDays(): int
+    {
+        if (! $this->isInstitution()) {
+            return 0;
+        }
+
+        return $this->payment_terms_days ?? (int) app(SettingsService::class)->get(SettingKey::DefaultPaymentTermsDays);
     }
 
     /**

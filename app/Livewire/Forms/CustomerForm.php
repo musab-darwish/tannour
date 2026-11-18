@@ -30,6 +30,9 @@ class CustomerForm extends Form
 
     public string $notes = '';
 
+    /** Empty: the bakery's default. */
+    public string $payment_terms_days = '';
+
     public function setCustomer(Customer $customer): void
     {
         $this->customer = $customer;
@@ -39,6 +42,7 @@ class CustomerForm extends Form
         $this->contact_person = (string) $customer->contact_person;
         $this->address = (string) $customer->address;
         $this->notes = (string) $customer->notes;
+        $this->payment_terms_days = (string) $customer->payment_terms_days;
     }
 
     public function isInstitution(): bool

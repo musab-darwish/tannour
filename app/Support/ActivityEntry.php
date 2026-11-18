@@ -113,6 +113,7 @@ class ActivityEntry
         'weight_kg' => 'الوزن المطلوب',
         'unit_price' => 'سعر الكيلو',
         'status' => 'الحالة',
+        'payment_terms_days' => 'مهلة الدفع (يوماً)',
     ];
 
     public function __construct(public readonly Activity $activity) {}

@@ -25,6 +25,7 @@ enum SettingKey: string
     case UnusualWeightKg = 'unusual_weight_kg';
     case MaxCashierPurchase = 'max_cashier_purchase';
     case CurrencyDisplay = 'currency_display';
+    case DefaultPaymentTermsDays = 'default_payment_terms_days';
 
     case MinFlourStockKg = 'min_flour_stock_kg';
     case MinDepositBalanceKg = 'min_deposit_balance_kg';
@@ -65,6 +66,7 @@ enum SettingKey: string
             self::UnusualWeightKg => '10.000',
             self::MaxCashierPurchase => '200.00',
             self::CurrencyDisplay => '₪',
+            self::DefaultPaymentTermsDays => '30',
             self::MinFlourStockKg => '100.000',
             self::MinDepositBalanceKg => '5.000',
             self::StaleDepositDays => '30',
@@ -88,6 +90,7 @@ enum SettingKey: string
             self::UnusualWeightKg => 'وزن يطلب تأكيداً عند البيع (كغ)',
             self::MaxCashierPurchase => 'أقصى مبلغ لشراء الكاشير اليومي (شيكل)',
             self::CurrencyDisplay => 'شكل العملة',
+            self::DefaultPaymentTermsDays => 'مهلة دفع المؤسسات الافتراضية (يوماً)',
             self::MinFlourStockKg => 'أقل كمية طحين (كغ)',
             self::MinDepositBalanceKg => 'أقل رصيد إيداع (كغ)',
             self::StaleDepositDays => 'يُعدّ رصيد الإيداع راكداً بعد (يوماً)',
@@ -129,6 +132,7 @@ enum SettingKey: string
             self::CurrencyDisplay => ['required', 'string', Rule::in(self::CURRENCY_FORMS)],
             self::StaleDepositDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:365'],
             self::MaxBatchLossPercent => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:100'],
+            self::DefaultPaymentTermsDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:0', 'max:365'],
             self::MinFlourStockKg, self::MinDepositBalanceKg, self::MaxBreadCountDifferenceKg => [
                 'required', 'string', self::DECIMAL_PATTERN, 'numeric', 'min:0',
             ],

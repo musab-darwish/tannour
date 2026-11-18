@@ -60,6 +60,15 @@
             <div class="grid animate-fade-in gap-5 sm:grid-cols-2">
                 <x-form.input name="form.contact_person" label="الشخص المسؤول (اختياري)" autocomplete="off" />
                 <x-form.input name="form.address" label="عنوان التسليم (اختياري)" autocomplete="off" />
+                <x-form.input
+                    name="form.payment_terms_days"
+                    label="مهلة الدفع بالأيام (اختياري)"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    :placeholder="$defaultTerms"
+                    :hint="'تُستحق فاتورة كل تسليم بعد هذه الأيام. فارغة: الافتراضية ('.$defaultTerms.' يوماً). صفر: يوم التسليم.'"
+                    ltr
+                />
             </div>
         @endif
 

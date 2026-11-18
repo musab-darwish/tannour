@@ -4,10 +4,12 @@ namespace App\Livewire\Customers;
 
 use App\Enums\CustomerType;
 use App\Enums\Permission;
+use App\Enums\SettingKey;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Livewire\Forms\CustomerForm;
 use App\Models\Customer;
 use App\Services\CustomerService;
+use App\Services\SettingsService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
@@ -52,9 +54,10 @@ class Editor extends Component
         $this->redirectRoute('customers.index', navigate: true);
     }
 
-    public function render(CustomerService $customers): View
+    public function render(CustomerService $customers, SettingsService $settings): View
     {
         return view('livewire.customers.editor', [
+            'defaultTerms' => $settings->get(SettingKey::DefaultPaymentTermsDays),
             'types' => CustomerType::cases(),
             'samePhone' => $customers->samePhone($this->form->phone, $this->form->customer),
             'typeLocked' => $this->form->customer?->hasLockedType() ?? false,
