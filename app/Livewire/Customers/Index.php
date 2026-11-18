@@ -67,6 +67,7 @@ class Index extends Component
                 ->latest('id')
                 ->paginate(self::PER_PAGE),
             'types' => CustomerType::cases(),
+            'canTakePayments' => Gate::allows(Permission::RecordPayments->value),
             'filtering' => trim($this->search) !== '' || $type !== null,
         ]);
     }

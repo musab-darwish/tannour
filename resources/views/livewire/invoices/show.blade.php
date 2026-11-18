@@ -303,6 +303,10 @@
     @endif
 
     <x-form.actions>
+        @if ($canPay)
+            {{-- An institution's invoice still owing: its payment, this invoice first. --}}
+            <x-button-link :href="route('institutions.payments.create', ['customer' => $invoice->customer_id, 'invoice' => $invoice->id])">تسجيل دفعة</x-button-link>
+        @endif
         <x-button
             variant="secondary"
             x-on:click="$dispatch('print-invoice', { url: '{{ route('invoices.print', $invoice) }}' })"

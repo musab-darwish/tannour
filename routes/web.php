@@ -13,6 +13,7 @@ use App\Livewire\Auth\Login;
 use App\Livewire\Customers;
 use App\Livewire\Flour;
 use App\Livewire\Home;
+use App\Livewire\Institutions;
 use App\Livewire\Invoices;
 use App\Livewire\Materials;
 use App\Livewire\Orders;
@@ -181,6 +182,11 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->can('manage', Order::class)
             ->whereNumber('order')
             ->name('orders.edit');
+
+        Route::livewire('/institutions/{customer}/payments/create', Institutions\Payment::class)
+            ->middleware('can:'.Permission::RecordPayments->value)
+            ->whereNumber('customer')
+            ->name('institutions.payments.create');
 
         Route::livewire('/activity', Activity\Index::class)
             ->middleware('can:'.Permission::ViewActivityLog->value)

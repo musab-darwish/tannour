@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Invoices;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
+use App\Enums\Permission;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Invoice;
 use App\Models\Order;
@@ -195,6 +197,9 @@ class Show extends Component
             // An institution's delivery: cancelling it sends its order back to ready.
             'reopensOrder' => $mayCancel && $invoice->order?->invoice_id === $invoice->id,
             'canSeeOrder' => Gate::allows('manage', Order::class),
+            'canPay' => $invoice->type === InvoiceType::Institution
+                && in_array($invoice->status, [InvoiceStatus::Unpaid, InvoiceStatus::PartiallyPaid], true)
+                && Gate::allows(Permission::RecordPayments->value),
             'openShifts' => $this->cancelling ? $this->openShifts() : collect(),
             'transferMethods' => $this->cancelling ? TransferMethod::query()->active()->orderBy('name')->get() : collect(),
             'refundShift' => $this->reviewing && ctype_digit($this->refundShiftId) ? Shift::query()->with('user')->find((int) $this->refundShiftId) : null,

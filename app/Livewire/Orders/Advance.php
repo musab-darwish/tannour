@@ -77,20 +77,7 @@ class Advance extends Component
 
         $this->asFields(function () use ($payments): void {
             $payments->ensureValidAmount($this->amount);
-
-            if ($this->method === PaymentMethod::Transfer->value) {
-                $transferMethod = $this->transferMethod() ?? throw ValidationException::withMessages(['transfer_method' => 'اختر تطبيق التحويل.']);
-
-                if (trim($this->reference) === '') {
-                    throw ValidationException::withMessages(['reference' => 'اكتب رقم الحوالة.']);
-                }
-
-                if ($payments->paymentWithReference($transferMethod, $this->reference) !== null) {
-                    throw ValidationException::withMessages(['reference' => 'رقم الحوالة مستخدم.']);
-                }
-            } elseif ($this->method !== PaymentMethod::Cash->value) {
-                throw ValidationException::withMessages(['method' => 'اختر نقداً أو تحويلاً.']);
-            }
+            $payments->checkMethod($this->method, $this->transferMethod(), $this->reference);
         });
 
         $this->reviewing = true;

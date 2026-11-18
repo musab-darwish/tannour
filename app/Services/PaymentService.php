@@ -244,7 +244,7 @@ class PaymentService
      */
     public function applyCredit(Customer $customer, User $by): array
     {
-        if (Gate::forUser($by)->none([Permission::ManageInstitutionInvoices->value, Permission::ConfirmTransfers->value])) {
+        if (Gate::forUser($by)->none([Permission::ManageInstitutionInvoices->value, Permission::ConfirmTransfers->value, Permission::RecordPayments->value])) {
             throw new AuthorizationException('لا تملك صلاحية تخصيص الرصيد الدائن.');
         }
 
@@ -580,7 +580,7 @@ class PaymentService
      * debt must not be claimed by two transfers while one awaits
      * confirmation. A rejected transfer claims nothing.
      */
-    private function openAmount(Invoice $invoice): string
+    public function openAmount(Invoice $invoice): string
     {
         $claimed = PaymentAllocation::query()->where('invoice_id', $invoice->id)
             ->whereHas('payment', fn ($query) => $query->where('kind', PaymentKind::Payment)->where('status', '!=', PaymentStatus::Rejected))
@@ -635,6 +635,22 @@ class PaymentService
     private function sumOf(array $allocations): string
     {
         return array_reduce($allocations, fn (string $sum, string $share): string => bcadd($sum, $share, 2), '0.00');
+    }
+
+    /**
+     * The way money is paid, as a screen sends it ("cash" or "transfer"),
+     * checked before its review step: a transfer needs an active method and
+     * a reference never used before. receive() checks it all again.
+     */
+    public function checkMethod(string $method, ?TransferMethod $transferMethod, ?string $reference): PaymentMethod
+    {
+        $chosen = PaymentMethod::tryFrom($method) ?? throw ValidationException::withMessages(['method' => 'اختر نقداً أو تحويلاً.']);
+
+        if ($chosen === PaymentMethod::Transfer) {
+            $this->ensureValidTransfer($transferMethod, self::normalizeReference((string) $reference));
+        }
+
+        return $chosen;
     }
 
     private function ensureValidTransfer(?TransferMethod $transferMethod, ?string $reference): void

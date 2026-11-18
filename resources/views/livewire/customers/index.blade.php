@@ -74,7 +74,10 @@
                             {{-- Institutions only: on a phone card, an individual has no such row. --}}
                             <td data-label="الشخص المسؤول" @class(['max-md:hidden' => ! $customer->isInstitution()])>{{ $customer->contact_person ?? '—' }}</td>
                             <td class="cell-actions">
-                                <div class="flex gap-2 md:justify-end">
+                                <div class="flex flex-wrap gap-2 md:justify-end">
+                                    @if ($canTakePayments && $customer->isInstitution())
+                                        <x-button-link :href="route('institutions.payments.create', $customer)" size="sm">دفعة</x-button-link>
+                                    @endif
                                     <x-button-link :href="route('customers.edit', $customer)" variant="secondary" size="sm">تعديل</x-button-link>
 
                                     @if ($customer->is_active)
