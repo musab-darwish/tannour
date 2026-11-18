@@ -15,6 +15,7 @@ use App\Livewire\Flour;
 use App\Livewire\Home;
 use App\Livewire\Invoices;
 use App\Livewire\Materials;
+use App\Livewire\Orders;
 use App\Livewire\Prices;
 use App\Livewire\ProductCounts;
 use App\Livewire\Production;
@@ -29,6 +30,7 @@ use App\Livewire\Users;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Material;
+use App\Models\Order;
 use App\Models\ProductionBatch;
 use App\Models\StockCount;
 use Illuminate\Support\Facades\Route;
@@ -166,6 +168,19 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
 
         // Authorized by InvoicePolicy::print inside the controller.
         Route::get('/invoices/{invoice}/print', InvoicePrintController::class)->name('invoices.print');
+
+        Route::livewire('/orders', Orders\Index::class)
+            ->can('viewAny', Order::class)
+            ->name('orders.index');
+
+        Route::livewire('/orders/create', Orders\Editor::class)
+            ->can('manage', Order::class)
+            ->name('orders.create');
+
+        Route::livewire('/orders/{order}/edit', Orders\Editor::class)
+            ->can('manage', Order::class)
+            ->whereNumber('order')
+            ->name('orders.edit');
 
         Route::livewire('/activity', Activity\Index::class)
             ->middleware('can:'.Permission::ViewActivityLog->value)

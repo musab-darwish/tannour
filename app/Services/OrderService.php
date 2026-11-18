@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -51,6 +53,33 @@ class OrderService
     public function suggestedPrice(Product $product): ?string
     {
         return $this->prices->current(PriceType::BreadPerKg, $product)?->value;
+    }
+
+    /**
+     * What an institution owes now, and how much of it is past its due date:
+     * shown while taking its order, in place of a debt limit (decided for
+     * phase 6). Only confirmed payments count, as on the invoice itself.
+     *
+     * @return array{owed: string, overdue: string, overdue_invoices: int}
+     */
+    public function institutionDebt(Customer $institution): array
+    {
+        $open = Invoice::query()
+            ->where('customer_id', $institution->id)
+            ->whereIn('status', [InvoiceStatus::Unpaid, InvoiceStatus::PartiallyPaid]);
+
+        $remaining = fn ($query): string => bcsub(
+            bcadd((string) (clone $query)->sum('total'), '0', 2),
+            bcadd((string) (clone $query)->sum('paid'), '0', 2),
+            2,
+        );
+        $overdue = (clone $open)->whereDate('due_date', '<', today());
+
+        return [
+            'owed' => $remaining($open),
+            'overdue' => $remaining($overdue),
+            'overdue_invoices' => (clone $overdue)->count(),
+        ];
     }
 
     /**

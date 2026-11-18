@@ -104,6 +104,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can('viewAny', \App\Models\Order::class)
+            <x-layout.nav-link :href="route('orders.index')" :active="request()->routeIs('orders.*')">
+                طلبات المؤسسات
+            </x-layout.nav-link>
+        @endcan
+
         @can('viewAny', \App\Models\Invoice::class)
             <x-layout.nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
                 الفواتير
