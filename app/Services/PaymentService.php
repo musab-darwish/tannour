@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Enums\ActivityDescription;
 use App\Enums\InvoiceStatus;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\Permission;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use App\Models\Shift;
@@ -72,9 +74,15 @@ class PaymentService
     /**
      * Record money received and spread it over invoices.
      *
-     * @param  array<int, string>  $allocations  invoice id => amount; together exactly $amount
+     * An institution may pay more than its invoices take, or ahead of any
+     * invoice: what is not spread stays its credit (see credit()). Anyone
+     * else's payment is spread whole. A customer's payment settles only
+     * that customer's invoices.
+     *
+     * @param  array<int, string>  $allocations  invoice id => amount; together exactly $amount, or up to it for an institution
      * @param  bool  $confirmed  false for a transfer nobody has checked yet
      * @param  bool  $logged  false when the caller logs the whole operation itself (a sale is one entry, not two)
+     * @param  ?Order  $order  the institution's order it was paid for, ahead of delivery
      */
     public function receive(
         User $receiver,
@@ -86,9 +94,18 @@ class PaymentService
         ?Customer $customer = null,
         bool $confirmed = true,
         bool $logged = true,
+        ?Order $order = null,
     ): Payment {
         $this->ensureValidAmount($amount);
-        $this->ensureAllocationsAddUp($amount, $allocations);
+        $this->ensureAllocationsAddUp($amount, $allocations, $customer?->isInstitution() === true);
+
+        if ($order !== null && ($customer === null || $order->customer_id !== $customer->id)) {
+            throw ValidationException::withMessages(['order' => 'الطلب ليس لهذه المؤسسة.']);
+        }
+
+        if ($order?->status === OrderStatus::Cancelled) {
+            throw ValidationException::withMessages(['order' => "الطلب #{$order->id} ملغى."]);
+        }
 
         $reference = $reference !== null ? self::normalizeReference($reference) : null;
 
@@ -103,11 +120,15 @@ class PaymentService
         }
 
         try {
-            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged): Payment {
+            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged, $order): Payment {
                 $shift = $this->receiverShift($receiver, $method);
                 $invoices = $this->lockedInvoices(array_keys($allocations));
 
                 foreach ($allocations as $invoiceId => $share) {
+                    if ($customer !== null && $invoices[$invoiceId]->customer_id !== $customer->id) {
+                        throw ValidationException::withMessages(['allocations' => "الفاتورة {$invoices[$invoiceId]->number} ليست لـ{$customer->name}."]);
+                    }
+
                     $this->ensureInvoiceCanTake($invoices[$invoiceId], $share);
                 }
 
@@ -116,6 +137,7 @@ class PaymentService
                     'method' => $method,
                     'amount' => $amount,
                     'customer_id' => $customer?->id,
+                    'order_id' => $order?->id,
                     'shift_id' => $shift?->id,
                     'transfer_method_id' => $transferMethod?->id,
                     'reference' => $reference,
@@ -143,6 +165,8 @@ class PaymentService
                         'transfer_method' => $transferMethod?->name,
                         'reference' => $reference,
                         'invoices' => $invoices->pluck('number')->map(fn (int $number): string => (string) $number)->values()->all(),
+                        'order' => $order !== null ? "#{$order->id}" : null,
+                        'credit' => bccomp($credit = bcsub($amount, $this->sumOf($allocations), 2), '0', 2) > 0 ? $credit : null,
                     ],
                 ], causer: $receiver);
 
@@ -155,6 +179,35 @@ class PaymentService
 
             throw ValidationException::withMessages(['reference' => 'رقم الحوالة مستخدم.']);
         }
+    }
+
+    /**
+     * An institution's credit: what its payments brought in beyond the
+     * invoices they settle, to be taken off its next invoices. Only money
+     * known to have arrived is credit; what pending transfers would add is
+     * shown apart, and a rejected transfer adds nothing.
+     *
+     * @return array{available: string, pending: string}
+     */
+    public function credit(Customer $customer): array
+    {
+        $unspread = function (PaymentStatus $status) use ($customer): string {
+            $payments = Payment::query()
+                ->where('customer_id', $customer->id)
+                ->where('kind', PaymentKind::Payment)
+                ->where('status', $status);
+
+            return bcsub(
+                bcadd((string) (clone $payments)->sum('amount'), '0', 2),
+                bcadd((string) PaymentAllocation::query()->whereIn('payment_id', (clone $payments)->select('id'))->sum('amount'), '0', 2),
+                2,
+            );
+        };
+
+        return [
+            'available' => $unspread(PaymentStatus::Confirmed),
+            'pending' => $unspread(PaymentStatus::Pending),
+        ];
     }
 
     /**
@@ -406,24 +459,36 @@ class PaymentService
     }
 
     /**
+     * The whole amount spread over invoices; for an institution, up to it
+     * (the rest is its credit), and possibly none of it yet.
+     *
      * @param  array<int, string>  $allocations
      */
-    private function ensureAllocationsAddUp(string $amount, array $allocations): void
+    private function ensureAllocationsAddUp(string $amount, array $allocations, bool $mayLeaveCredit): void
     {
-        if ($allocations === []) {
+        if ($allocations === [] && ! $mayLeaveCredit) {
             throw ValidationException::withMessages(['allocations' => 'الدفعة تُخصَّص لفاتورة واحدة على الأقل.']);
         }
 
-        $sum = '0.00';
-
         foreach ($allocations as $share) {
             $this->ensureValidAmount((string) $share, 'allocations');
-            $sum = bcadd($sum, (string) $share, 2);
         }
 
-        if (bccomp($sum, $amount, 2) !== 0) {
-            throw ValidationException::withMessages(['allocations' => 'مجموع ما خُصّص للفواتير لا يساوي مبلغ الدفعة.']);
+        $comparison = bccomp($this->sumOf($allocations), $amount, 2);
+
+        if ($comparison > 0 || ($comparison < 0 && ! $mayLeaveCredit)) {
+            throw ValidationException::withMessages([
+                'allocations' => $mayLeaveCredit ? 'ما خُصّص للفواتير أكثر من مبلغ الدفعة.' : 'مجموع ما خُصّص للفواتير لا يساوي مبلغ الدفعة.',
+            ]);
         }
+    }
+
+    /**
+     * @param  array<int, string>  $allocations
+     */
+    private function sumOf(array $allocations): string
+    {
+        return array_reduce($allocations, fn (string $sum, string $share): string => bcadd($sum, $share, 2), '0.00');
     }
 
     private function ensureValidTransfer(?TransferMethod $transferMethod, ?string $reference): void

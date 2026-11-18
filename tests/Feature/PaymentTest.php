@@ -58,9 +58,9 @@ class PaymentTest extends TestCase
         ]);
     }
 
-    private function institutionInvoice(string $total): Invoice
+    private function institutionInvoice(string $total, ?Customer $customer = null): Invoice
     {
-        return Invoice::factory()->forInstitution()->create(['subtotal' => $total, 'total' => $total]);
+        return Invoice::factory()->forInstitution($customer)->create(['subtotal' => $total, 'total' => $total]);
     }
 
     /**
@@ -219,8 +219,8 @@ class PaymentTest extends TestCase
     public function test_one_payment_can_settle_several_invoices_and_an_invoice_several_payments(): void
     {
         $customer = Customer::factory()->institution()->create();
-        $january = $this->institutionInvoice('100.00');
-        $february = $this->institutionInvoice('80.00');
+        $january = $this->institutionInvoice('100.00', $customer);
+        $february = $this->institutionInvoice('80.00', $customer);
 
         $this->payments->receive($this->cashier, '130.00', PaymentMethod::Cash, [$january->id => '100.00', $february->id => '30.00'], customer: $customer);
 

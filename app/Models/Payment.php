@@ -30,7 +30,7 @@ use LogicException;
  * @property ?string $rejected_reason
  */
 #[Fillable([
-    'kind', 'method', 'amount', 'customer_id', 'shift_id', 'transfer_method_id', 'reference',
+    'kind', 'method', 'amount', 'customer_id', 'order_id', 'shift_id', 'transfer_method_id', 'reference',
     'status', 'received_at', 'received_by', 'confirmed_at', 'confirmed_by',
     'rejected_at', 'rejected_by', 'rejected_reason',
 ])]
@@ -118,6 +118,16 @@ class Payment extends Model
     public function receivedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    /**
+     * The institution's order it was paid for, ahead of delivery.
+     *
+     * @return BelongsTo<Order, $this>
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     /**
