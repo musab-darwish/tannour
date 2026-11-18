@@ -3,16 +3,22 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\InvoiceItemKind;
 use App\Enums\InvoiceStatus;
+use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
 use App\Enums\Permission;
 use App\Enums\PriceType;
+use App\Enums\SequenceName;
+use App\Enums\SettingKey;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\Money;
 use App\Support\Numbers;
 use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
@@ -27,10 +33,12 @@ use Spatie\Activitylog\Support\CauserResolver;
  * An institution's orders, before delivery: taking one, changing what was
  * agreed, moving it through the bakery, and cancelling it.
  *
- * Whoever handles institution invoices (the cashier) takes, changes and
- * cancels orders; whoever updates order statuses (the production manager)
- * moves them between new, preparing and ready. Delivering, which issues
- * the invoice, comes in 6.3.
+ * Whoever handles institution invoices (the cashier) takes, changes,
+ * cancels and delivers orders, delivering being what issues the invoice;
+ * whoever updates order statuses (the production manager) moves them
+ * between new, preparing and ready.
+ *
+ * Lock order, as everywhere: the order before its invoice.
  *
  * The request token works as in a sale: the same request twice takes the
  * order once.
@@ -44,6 +52,8 @@ class OrderService
     public function __construct(
         private readonly PriceService $prices,
         private readonly CauserResolver $causer,
+        private readonly SequenceService $sequences,
+        private readonly SettingsService $settings,
     ) {}
 
     /**
@@ -97,9 +107,7 @@ class OrderService
     ): Order {
         Gate::forUser($by)->authorize(Permission::ManageInstitutionInvoices->value);
 
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
-            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
-        }
+        $this->ensureValidToken($requestToken);
 
         $done = Order::query()->where('request_token', $requestToken)->first();
 
@@ -219,6 +227,129 @@ class OrderService
     }
 
     /**
+     * The bread is handed over: the order is delivered and its invoice is
+     * issued, in one operation. The invoice is made from the weight actually
+     * delivered (more or less than asked, as it happens) at the agreed price,
+     * rounded like any invoice, unpaid, and due after the institution's
+     * payment terms. Its number comes from the same series as every invoice.
+     *
+     * Delivered from any open status: a "ready" never pressed must not keep
+     * the van at the door. The same request twice delivers once.
+     */
+    public function deliver(User $by, Order $order, string $deliveredKg, string $requestToken): Invoice
+    {
+        Gate::forUser($by)->authorize(Permission::ManageInstitutionInvoices->value);
+
+        $this->ensureValidToken($requestToken);
+
+        $done = Invoice::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $this->sameDelivery($done, $order, $by);
+        }
+
+        $weight = $this->weight($deliveredKg);
+
+        try {
+            return DB::transaction(function () use ($by, $order, $weight, $requestToken): Invoice {
+                $order = $this->lockedOpen($order);
+
+                // The same delivery sent twice at once waited here for the first.
+                $deliveredMeanwhile = Invoice::query()->where('request_token', $requestToken)->first();
+
+                if ($deliveredMeanwhile !== null) {
+                    return $this->sameDelivery($deliveredMeanwhile, $order, $by);
+                }
+
+                $order->load(['customer', 'product']);
+                $subtotal = InvoiceItem::lineTotal($weight, $order->unit_price);
+                $total = Money::roundToStep($subtotal, $this->settings->get(SettingKey::RoundingStep));
+
+                if (bccomp($total, '0', 2) <= 0) {
+                    throw ValidationException::withMessages(['weight_kg' => 'الوزن صغير جداً: الفاتورة بعد التقريب صفر.']);
+                }
+
+                $invoice = $this->sequences->issue(SequenceName::Invoices, fn (int $number): Invoice => Invoice::create([
+                    'number' => $number,
+                    'type' => InvoiceType::Institution,
+                    'status' => InvoiceStatus::Unpaid,
+                    'customer_id' => $order->customer_id,
+                    'order_id' => $order->id,
+                    'issued_at' => now(),
+                    'issued_by' => $by->id,
+                    'subtotal' => $subtotal,
+                    'discount' => '0.00',
+                    'rounding' => bcsub($total, $subtotal, 2),
+                    'total' => $total,
+                    'paid' => '0.00',
+                    'due_date' => today()->addDays($order->customer->paymentTermsDays()),
+                    'issuer' => $this->settings->issuerSnapshot(),
+                    'request_token' => $requestToken,
+                ]));
+
+                $invoice->items()->create([
+                    'product_id' => $order->product_id,
+                    'kind' => InvoiceItemKind::Product,
+                    'description' => $order->product->name,
+                    'quantity' => $weight,
+                    'unit' => $order->product->unit,
+                    'unit_price' => $order->unit_price,
+                    'total' => $subtotal,
+                ]);
+
+                $order->update([
+                    'status' => OrderStatus::Delivered,
+                    'invoice_id' => $invoice->id,
+                    'delivered_at' => now(),
+                    'delivered_by' => $by->id,
+                ]);
+
+                ActivityLog::record(ActivityDescription::OrderDelivered, $order, [
+                    'attributes' => [
+                        'weight_kg' => $order->weight_kg,
+                        'delivered_kg' => $weight,
+                        'number' => (string) $invoice->number,
+                        'total' => $total,
+                        'due_date' => $invoice->due_date?->toDateString(),
+                    ],
+                ], causer: $by);
+
+                return $invoice->refresh();
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $done = Invoice::query()->where('request_token', $requestToken)->first();
+
+            return $done !== null ? $this->sameDelivery($done, $order, $by) : throw $exception;
+        }
+    }
+
+    /**
+     * The order's invoice was cancelled (a weight typed wrong, usually): the
+     * order goes back to ready, to be delivered again with the right weight.
+     * The cancelled invoice keeps its link to the order, as history.
+     *
+     * Part of the cancellation: the caller holds the transaction and the
+     * order's lock, and has cancelled the invoice just before.
+     */
+    public function reopenAfterCancelledInvoice(User $by, Order $order, string $reason): Order
+    {
+        Gate::forUser($by)->authorize(Permission::CancelInvoices->value);
+
+        $order->update([
+            'status' => OrderStatus::Ready,
+            'invoice_id' => null,
+            'delivered_at' => null,
+            'delivered_by' => null,
+        ]);
+
+        ActivityLog::record(ActivityDescription::OrderReopened, $order, [
+            'attributes' => ['weight_kg' => $order->weight_kg, 'note' => $reason],
+        ], causer: $by);
+
+        return $order;
+    }
+
+    /**
      * Check and tidy what was agreed, without saving. The screen can show
      * errors under each field; create() and update() run it again.
      *
@@ -302,6 +433,23 @@ class OrderService
         }
 
         return $order;
+    }
+
+    private function ensureValidToken(string $requestToken): void
+    {
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestToken) !== 1) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+    }
+
+    /** A delivery's token belongs to whoever sent it, for that order. */
+    private function sameDelivery(Invoice $done, Order $order, User $by): Invoice
+    {
+        if ($done->order_id !== $order->id || $done->issued_by !== $by->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return $done;
     }
 
     /** A token belongs to whoever sent it. */

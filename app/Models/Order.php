@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\Enums\ActivityDescription;
 use App\Enums\ActivityLogName;
+use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use LogicException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -31,6 +33,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $unit_price agreed per kilo
  * @property ?string $notes
  * @property OrderStatus $status
+ * @property ?int $invoice_id the current invoice, once delivered
  * @property ?Carbon $delivered_at
  * @property ?Carbon $cancelled_at
  * @property ?string $cancelled_reason
@@ -54,7 +57,7 @@ class Order extends Model
     protected static function booted(): void
     {
         static::updating(function (self $order): void {
-            if (! OrderStatus::from($order->getRawOriginal('status'))->isOpen()) {
+            if (! OrderStatus::from($order->getRawOriginal('status'))->isOpen() && ! $order->isReopeningAfterCancelledInvoice()) {
                 throw new LogicException('الطلب بعد تسليمه أو إلغائه لا يتغير.');
             }
 
@@ -138,6 +141,29 @@ class Order extends Model
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /**
+     * Invoices issued for it, the current one and any cancelled before it.
+     *
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /**
+     * The one way back from delivered: to ready, its invoice cancelled and
+     * dropped, nothing else touched (the database holds to the same rule).
+     */
+    private function isReopeningAfterCancelledInvoice(): bool
+    {
+        return $this->getRawOriginal('status') === OrderStatus::Delivered->value
+            && $this->status === OrderStatus::Ready
+            && $this->invoice_id === null
+            && array_diff(array_keys($this->getDirty()), ['status', 'invoice_id', 'delivered_at', 'delivered_by', 'updated_at']) === []
+            && Invoice::query()->whereKey($this->getRawOriginal('invoice_id'))->where('status', InvoiceStatus::Cancelled)->exists();
     }
 
     /**

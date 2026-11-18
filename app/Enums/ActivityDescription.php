@@ -74,6 +74,8 @@ enum ActivityDescription: string
     case OrderUpdated = 'order.updated';
     case OrderStatusChanged = 'order.status_changed';
     case OrderCancelled = 'order.cancelled';
+    case OrderDelivered = 'order.delivered';
+    case OrderReopened = 'order.reopened';
 
     case BackupCreated = 'backup.created';
     case BackupFailed = 'backup.failed';
@@ -136,6 +138,8 @@ enum ActivityDescription: string
             self::OrderUpdated => 'عدّل طلب مؤسسة',
             self::OrderStatusChanged => 'غيّر حالة طلب مؤسسة',
             self::OrderCancelled => 'ألغى طلب مؤسسة',
+            self::OrderDelivered => 'سلّم طلب مؤسسة',
+            self::OrderReopened => 'أعاد طلب مؤسسة جاهزاً بعد إلغاء فاتورته',
             self::BackupCreated => 'أخذ نسخة احتياطية',
             self::BackupFailed => 'فشلت النسخة الاحتياطية',
             self::SignedIn => 'سجّل الدخول',
@@ -167,7 +171,8 @@ enum ActivityDescription: string
             self::ProductionRecorded, self::ProductionVerified, self::ProductionRejected, self::ProductionCancelled,
             self::ProductOpeningCounted, self::ProductCounted => ActivityLogName::Production,
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
-            self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled => ActivityLogName::Institutions,
+            self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
+            self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,
         };
     }
 }

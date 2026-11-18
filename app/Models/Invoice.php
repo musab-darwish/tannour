@@ -33,10 +33,11 @@ use LogicException;
  * @property string $paid
  * @property array{bakery_name: string, bakery_address: ?string, bakery_phone: ?string} $issuer
  * @property int $printed_count
+ * @property ?Carbon $due_date an institution invoice's: delivery day + the institution's payment terms
  * @property ?Carbon $cancelled_at
  */
 #[Fillable([
-    'number', 'type', 'status', 'customer_id', 'shift_id', 'issued_at', 'issued_by',
+    'number', 'type', 'status', 'customer_id', 'order_id', 'shift_id', 'issued_at', 'issued_by',
     'subtotal', 'discount', 'discount_reason', 'rounding', 'total', 'paid', 'due_date',
     'issuer', 'request_token', 'printed_count', 'cancelled_at', 'cancelled_by', 'cancelled_reason',
 ])]
@@ -85,6 +86,16 @@ class Invoice extends Model
             'printed_count' => 'integer',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The institution's order this invoice was issued for, on delivery.
+     *
+     * @return BelongsTo<Order, $this>
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 
     /**

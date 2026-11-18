@@ -13,6 +13,7 @@ use App\Enums\StockMovementType;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Material;
+use App\Models\Order;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
@@ -34,13 +35,15 @@ use Illuminate\Validation\ValidationException;
  * Cancelling undoes what the invoice did. A flour-service invoice opened a
  * customer's deposit: it is cancelled only while no bread was taken from
  * it, and then the deposit is cancelled too and the flour goes back to the
- * customer, out of the store.
+ * customer, out of the store. An institution's invoice closed its order:
+ * the order is ready again, to be delivered with the right weight.
  */
 class CancellationService
 {
     public function __construct(
         private readonly PaymentService $payments,
         private readonly StockService $stock,
+        private readonly OrderService $orders,
     ) {}
 
     public function cancel(
@@ -61,8 +64,9 @@ class CancellationService
         }
 
         return DB::transaction(function () use ($invoice, $canceller, $reason, $refundMethod, $refundShift, $transferMethod, $reference): Invoice {
-            // The deposit before the invoice, the order paying locks them in.
+            // The deposit or the order before the invoice: the order paying and delivering lock them in.
             $deposit = FlourDeposit::query()->where('invoice_id', $invoice->id)->lockForUpdate()->first();
+            $order = Order::query()->where('invoice_id', $invoice->id)->lockForUpdate()->first();
             $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
 
             if ($invoice->isCancelled()) {
@@ -99,6 +103,11 @@ class CancellationService
 
             if ($deposit !== null) {
                 $this->returnFlour($deposit, $canceller, $reason);
+            }
+
+            // An institution's delivery: its order is ready again, to be delivered with the right weight.
+            if ($order !== null) {
+                $this->orders->reopenAfterCancelledInvoice($canceller, $order, $reason);
             }
 
             ActivityLog::record(ActivityDescription::InvoiceCancelled, $invoice, [

@@ -114,6 +114,8 @@ class ActivityEntry
         'unit_price' => 'سعر الكيلو',
         'status' => 'الحالة',
         'payment_terms_days' => 'مهلة الدفع (يوماً)',
+        'delivered_kg' => 'الوزن المُسلَّم',
+        'due_date' => 'تاريخ الاستحقاق',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -234,7 +236,7 @@ class ActivityEntry
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
             ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff, ActivityDescription::PurchaseCancelled, ActivityDescription::StockCountCancelled, ActivityDescription::StockCountRejected,
-            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled, ActivityDescription::OrderCancelled => 'warning',
+            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled, ActivityDescription::OrderCancelled, ActivityDescription::OrderReopened => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',
@@ -353,7 +355,8 @@ class ActivityEntry
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'unit_price' => Money::display((string) $value),
-            'weight_kg' => Numbers::trimDecimal((string) $value).' كغ',
+            'weight_kg', 'delivered_kg' => Numbers::trimDecimal((string) $value).' كغ',
+            'due_date' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'status' => OrderStatus::tryFrom((string) $value)?->label() ?? (string) $value,
             // Stored by the model in UTC (ISO 8601); shown in the bakery's time.
             'deliver_at' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y، H:i'),

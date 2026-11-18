@@ -1,0 +1,258 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\ActivityDescription;
+use App\Enums\DefaultRole;
+use App\Enums\InvoiceStatus;
+use App\Enums\InvoiceType;
+use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\PriceType;
+use App\Models\Activity;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Order;
+use App\Models\Price;
+use App\Models\Product;
+use App\Models\Shift;
+use App\Models\User;
+use App\Services\CancellationService;
+use App\Services\OrderService;
+use App\Services\ProductCountService;
+use App\Services\SaleService;
+use App\Support\ActivityEntry;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+/**
+ * Delivering an institution's order: the invoice it issues, what happens
+ * if that invoice is cancelled, and the bread it takes off the daily count.
+ */
+class OrderDeliveryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private OrderService $orders;
+
+    private User $owner;
+
+    private User $cashier;
+
+    private Customer $school;
+
+    private Product $bread;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->travelTo(Carbon::parse('2026-11-18 10:00', 'Asia/Gaza'));
+
+        $this->orders = app(OrderService::class);
+        $this->owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+        $this->cashier = User::factory()->create(['name' => 'سامي'])->assignRole(DefaultRole::Cashier);
+        $this->school = Customer::factory()->institution()->create(['name' => 'مدرسة الشهداء', 'payment_terms_days' => 15]);
+        $this->bread = Product::query()->sole();
+    }
+
+    private function order(string $weight = '50', string $price = '5.55'): Order
+    {
+        return $this->orders->create($this->cashier, $this->school, $this->bread, '2026-11-19 07:00', $weight, $price, '', (string) Str::uuid());
+    }
+
+    private function deliver(Order $order, string $weight, ?string $token = null, ?User $by = null): Invoice
+    {
+        return $this->orders->deliver($by ?? $this->cashier, $order, $weight, $token ?? (string) Str::uuid());
+    }
+
+    public function test_delivering_issues_the_institution_invoice_from_the_weight_handed_over(): void
+    {
+        $order = $this->order();
+
+        $invoice = $this->deliver($order, '٤٧٫٣');   // less than asked, typed on an Arabic keyboard
+
+        // 47.3 × 5.55 = 262.515 → 262.52 on the line, and 262.50 after rounding to 0.10.
+        $this->assertSame(InvoiceType::Institution, $invoice->type);
+        $this->assertSame(InvoiceStatus::Unpaid, $invoice->status);
+        $this->assertTrue($invoice->customer->is($this->school));
+        $this->assertTrue($invoice->order->is($order));
+        $this->assertSame(['262.52', '-0.02', '262.50', '0.00'], [$invoice->subtotal, $invoice->rounding, $invoice->total, $invoice->paid]);
+        $this->assertSame('2026-12-03', $invoice->due_date->toDateString());   // 15 days, the school's terms
+        $this->assertNull($invoice->shift_id);
+
+        $line = $invoice->items()->sole();
+        $this->assertSame(['47.300', '5.55', '262.52'], [$line->quantity, $line->unit_price, $line->total]);
+        $this->assertTrue($line->product->is($this->bread));
+
+        $order->refresh();
+        $this->assertSame(OrderStatus::Delivered, $order->status);
+        $this->assertSame($invoice->id, $order->invoice_id);
+        $this->assertSame('50.000', $order->weight_kg);   // what was asked stays
+
+        $entry = new ActivityEntry(Activity::query()->where('description', ActivityDescription::OrderDelivered->value)->sole());
+        $this->assertSame('سامي', $entry->actorName());
+        $this->assertContains('47.3 كغ', array_column($entry->changes(), 'new'));
+        $this->assertContains('3 ديسمبر 2026', array_column($entry->changes(), 'new'));
+    }
+
+    public function test_the_invoice_takes_the_next_number_of_the_one_series(): void
+    {
+        Price::factory()->ofType(PriceType::BreadPerKg, '6.00')->forProduct($this->bread)->startingAt(now()->subDay())->create(['created_by' => $this->owner->id]);
+        Shift::factory()->for($this->cashier)->create();
+        $sale = app(SaleService::class)->sellDirect($this->cashier, (string) Str::uuid(), '2', PaymentMethod::Cash);
+
+        $invoice = $this->deliver($this->order(), '50');
+
+        $this->assertSame($sale->number + 1, $invoice->number);
+    }
+
+    public function test_an_order_is_delivered_from_any_open_status(): void
+    {
+        $new = $this->order();
+        $preparing = $this->order();
+        $this->orders->moveTo($this->cashier, $preparing, OrderStatus::Preparing);
+
+        $this->deliver($new, '50');
+        $this->deliver($preparing, '50');
+
+        $this->assertSame(2, Order::query()->where('status', OrderStatus::Delivered)->count());
+    }
+
+    public function test_the_delivery_invoice_opens_and_prints_without_a_shift(): void
+    {
+        $invoice = $this->deliver($this->order(), '47.3');
+
+        $this->actingAs($this->cashier)->get(route('invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('مدرسة الشهداء')
+            ->assertSee('47.3');
+
+        $this->get(route('invoices.print', $invoice))->assertOk()->assertSee('262.50');
+    }
+
+    public function test_a_delivery_needs_a_real_weight_and_happens_once(): void
+    {
+        $order = $this->order(price: '5');
+
+        foreach (['0', '-1', 'abc', '10000'] as $bad) {
+            $this->assertThrows(fn () => $this->deliver($order, $bad), ValidationException::class);
+        }
+
+        // 0.001 kg × 5.00 is 0.01, which rounds to nothing.
+        $this->assertThrows(fn () => $this->deliver($order, '0.001'), ValidationException::class);
+        $this->assertSame(0, Invoice::count());
+
+        $token = (string) Str::uuid();
+        $first = $this->deliver($order, '50', $token);
+        $again = $this->deliver($order->fresh(), '50', $token);   // the same request, twice
+
+        $this->assertTrue($first->is($again));
+        $this->assertSame(1, Invoice::count());
+
+        try {
+            $this->deliver($order->fresh(), '50');
+            $this->fail('A delivered order was delivered again.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+    }
+
+    public function test_a_delivery_token_belongs_to_its_sender_and_its_order(): void
+    {
+        $order = $this->order();
+        $token = (string) Str::uuid();
+        $this->deliver($order, '50', $token);
+        $colleague = User::factory()->create()->assignRole(DefaultRole::Cashier);
+
+        $this->assertThrows(fn () => $this->deliver($order->fresh(), '50', $token, $colleague), ValidationException::class);
+        $this->assertThrows(fn () => $this->deliver($this->order(), '50', $token), ValidationException::class);
+    }
+
+    public function test_only_whoever_handles_institution_invoices_delivers(): void
+    {
+        $baker = User::factory()->create()->assignRole(DefaultRole::ProductionManager);
+
+        $this->expectException(AuthorizationException::class);
+        $this->deliver($this->order(), '50', by: $baker);
+    }
+
+    public function test_cancelling_the_invoice_sends_the_order_back_to_ready_for_the_right_weight(): void
+    {
+        $order = $this->order();
+        $wrong = $this->deliver($order, '470');   // 47 typed as 470
+
+        app(CancellationService::class)->cancel($wrong, $this->owner, 'كُتب الوزن 470 بدل 47');
+
+        $order->refresh();
+        $this->assertSame(OrderStatus::Ready, $order->status);
+        $this->assertNull($order->invoice_id);
+        $this->assertNull($order->delivered_at);
+        $this->assertTrue($wrong->fresh()->order->is($order));   // the cancelled invoice keeps its link
+        $this->assertSame(1, Activity::query()->where('description', ActivityDescription::OrderReopened->value)->count());
+
+        $right = $this->deliver($order, '47');
+
+        $this->assertSame(OrderStatus::Delivered, $order->fresh()->status);
+        $this->assertSame($right->id, $order->fresh()->invoice_id);
+        $this->assertSame([$wrong->id, $right->id], $order->invoices()->orderBy('id')->pluck('id')->all());
+    }
+
+    public function test_the_database_keeps_a_delivered_order_and_its_invoice_link(): void
+    {
+        $order = $this->order();
+        $invoice = $this->deliver($order, '50');
+        $rows = fn () => DB::table('orders')->where('id', $order->id);
+
+        $refused = [
+            'back to ready while its invoice stands' => fn () => $rows()->update(['status' => 'ready', 'invoice_id' => null, 'delivered_at' => null, 'delivered_by' => null]),
+            'a new weight after delivery' => fn () => $rows()->update(['weight_kg' => 60]),
+            'an invoice moved to another order' => fn () => DB::table('invoices')->where('id', $invoice->id)->update(['order_id' => $this->order()->id]),
+            'an order on a direct sale invoice' => fn () => DB::table('invoices')->where('id', Invoice::factory()->create()->id)->update(['order_id' => $order->id]),
+        ];
+
+        foreach ($refused as $what => $attempt) {
+            try {
+                $attempt();
+                $this->fail("The database let through: {$what}.");
+            } catch (QueryException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        // Once its invoice is cancelled, it may go back to ready, and only that.
+        DB::table('invoices')->where('id', $invoice->id)->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancelled_by' => $this->owner->id, 'cancelled_reason' => 'وزن خطأ']);
+        $this->assertThrows(fn () => $rows()->update(['status' => 'ready', 'invoice_id' => null, 'delivered_at' => null, 'delivered_by' => null, 'weight_kg' => 60]), QueryException::class);
+
+        $rows()->update(['status' => 'ready', 'invoice_id' => null, 'delivered_at' => null, 'delivered_by' => null]);
+        $this->assertSame(OrderStatus::Ready, $order->fresh()->status);
+    }
+
+    public function test_the_daily_count_takes_institution_bread_off_as_delivered_not_sold(): void
+    {
+        $monitor = User::factory()->create()->assignRole(DefaultRole::Monitor);
+        $counts = app(ProductCountService::class);
+        $counts->record($monitor, $this->bread, '100', '', '', (string) Str::uuid());   // the opening count
+
+        $this->travel(1)->hours();
+        Price::factory()->ofType(PriceType::BreadPerKg, '6.00')->forProduct($this->bread)->startingAt(now()->subDay())->create(['created_by' => $this->owner->id]);
+        Shift::factory()->for($this->cashier)->create();
+        app(SaleService::class)->sellDirect($this->cashier, (string) Str::uuid(), '2', PaymentMethod::Cash);
+        $this->deliver($this->order(), '47.3');
+        $cancelled = $this->deliver($this->order(), '10');
+        app(CancellationService::class)->cancel($cancelled, $this->owner, 'كُتب الوزن خطأ');
+
+        $preview = $counts->preview($this->bread);
+
+        $this->assertSame('2.000', $preview['sold']);
+        $this->assertSame('47.300', $preview['delivered']);
+    }
+}

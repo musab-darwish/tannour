@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityDescription;
 use App\Enums\InvoiceItemKind;
 use App\Enums\InvoiceStatus;
+use App\Enums\InvoiceType;
 use App\Enums\Permission;
 use App\Enums\ProductionBatchStatus;
 use App\Models\FlourWithdrawal;
@@ -33,12 +34,15 @@ use Illuminate\Validation\ValidationException;
  * - opening: what the previous count found.
  * - produced: good bread of the batches waiting or confirmed (the rejected
  *   and withdrawn gave their stock back).
- * - sold: the bread on invoices not cancelled.
+ * - sold: the bread on invoices not cancelled, except institutions'.
+ * - delivered: the bread on institutions' invoices not cancelled, issued
+ *   when the order was delivered. Kept apart from sold, so no bread is
+ *   taken off twice.
  * - withdrawn: bread handed out from customers' flour balances, net of
  *   corrections. A withdrawal names no bread, so it counts against the
  *   bakery's own bread (the first product): right while the bakery sells
  *   one bread, to be revisited if a second is added.
- * - delivered and distributed: zero until institutions (6) and initiatives (7).
+ * - distributed: zero until initiatives (7).
  * - waste: spoiled after baking, thrown away at the count, with its reason.
  *
  * A count covers the time since the previous one up to its own moment, so
@@ -195,11 +199,17 @@ class ProductCountService
             ->whereIn('status', [ProductionBatchStatus::Pending, ProductionBatchStatus::Verified])
             ->sum('bread_kg');
 
-        $sold = InvoiceItem::query()
+        // Bread on invoices not cancelled: delivered to institutions on theirs, sold on every other.
+        $onInvoices = fn (bool $toInstitutions): string => (string) InvoiceItem::query()
             ->where('product_id', $product->id)
             ->where('kind', InvoiceItemKind::Product)
-            ->whereHas('invoice', fn (Builder $invoice): Builder => $between($invoice, 'issued_at')->where('status', '!=', InvoiceStatus::Cancelled))
+            ->whereHas('invoice', fn (Builder $invoice): Builder => $between($invoice, 'issued_at')
+                ->where('status', '!=', InvoiceStatus::Cancelled)
+                ->where('type', $toInstitutions ? '=' : '!=', InvoiceType::Institution))
             ->sum('quantity');
+
+        $sold = $onInvoices(false);
+        $delivered = $onInvoices(true);
 
         $withdrawn = '0';
 
@@ -216,9 +226,9 @@ class ProductCountService
             'since' => $since,
             'opening' => $last->actual_kg,
             'produced' => bcadd((string) $produced, '0', 3),
-            'sold' => bcadd((string) $sold, '0', 3),
+            'sold' => bcadd($sold, '0', 3),
             'withdrawn' => bcadd($withdrawn, '0', 3),
-            'delivered' => '0.000',
+            'delivered' => bcadd($delivered, '0', 3),
             'distributed' => '0.000',
         ];
     }
