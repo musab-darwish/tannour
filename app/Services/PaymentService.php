@@ -21,6 +21,7 @@ use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\Numbers;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +85,7 @@ class PaymentService
      * @param  bool  $confirmed  false for a transfer nobody has checked yet
      * @param  bool  $logged  false when the caller logs the whole operation itself (a sale is one entry, not two)
      * @param  ?Order  $order  the institution's order it was paid for, ahead of delivery
+     * @param  ?string  $requestToken  for a payment recorded on its own; the caller checks it first and holds the transaction
      */
     public function receive(
         User $receiver,
@@ -96,6 +98,7 @@ class PaymentService
         bool $confirmed = true,
         bool $logged = true,
         ?Order $order = null,
+        ?string $requestToken = null,
     ): Payment {
         $this->ensureValidAmount($amount);
         $this->ensureAllocationsAddUp($amount, $allocations, $customer?->isInstitution() === true);
@@ -121,7 +124,7 @@ class PaymentService
         }
 
         try {
-            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged, $order): Payment {
+            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged, $order, $requestToken): Payment {
                 $shift = $this->receiverShift($receiver, $method);
                 $invoices = $this->lockedInvoices(array_keys($allocations));
 
@@ -142,6 +145,7 @@ class PaymentService
                     'shift_id' => $shift?->id,
                     'transfer_method_id' => $transferMethod?->id,
                     'reference' => $reference,
+                    'request_token' => $requestToken,
                     'status' => $confirmed ? PaymentStatus::Confirmed : PaymentStatus::Pending,
                     'received_at' => now(),
                     'received_by' => $receiver->id,
@@ -173,7 +177,12 @@ class PaymentService
 
                 return $payment;
             });
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $exception) {
+            // The same request twice: its caller answers with the first.
+            if ($requestToken !== null && Payment::query()->where('request_token', $requestToken)->exists()) {
+                throw $exception;
+            }
+
             // Two requests with the same reference at the same moment: the
             // index let the first through, and the second ends up here.
             $this->ensureReferenceIsFree($transferMethod, (string) $reference);
@@ -198,9 +207,12 @@ class PaymentService
                 ->where('kind', PaymentKind::Payment)
                 ->where('status', $status);
 
+            $holding = PaymentAllocation::query()->whereIn('payment_id', (clone $payments)->select('id'));
+            self::holdingMoney($holding);
+
             return bcsub(
                 bcadd((string) (clone $payments)->sum('amount'), '0', 2),
-                bcadd((string) PaymentAllocation::query()->whereIn('payment_id', (clone $payments)->select('id'))->sum('amount'), '0', 2),
+                bcadd((string) $holding->sum('amount'), '0', 2),
                 2,
             );
         };
@@ -247,13 +259,13 @@ class PaymentService
             ->where('kind', PaymentKind::Payment)
             ->where('status', PaymentStatus::Confirmed)
             ->with('order')
-            ->withSum('allocations', 'amount')
+            ->withSum(['allocations as holding_sum' => fn (Builder $allocations) => self::holdingMoney($allocations)], 'amount')
             ->orderBy('id')
             ->lockForUpdate()
             ->get()
             ->map(fn (Payment $payment): array => [
                 'payment' => $payment,
-                'left' => bcsub($payment->amount, bcadd((string) ($payment->allocations_sum_amount ?? '0'), '0', 2), 2),
+                'left' => bcsub($payment->amount, bcadd((string) ($payment->getAttribute('holding_sum') ?? '0'), '0', 2), 2),
             ])
             // Credit left, and not kept for an order still to be delivered.
             ->filter(fn (array $credit): bool => bccomp($credit['left'], '0', 2) > 0 && ($credit['payment']->order === null || ! $credit['payment']->order->status->isOpen()));
@@ -546,6 +558,24 @@ class PaymentService
     }
 
     /**
+     * Narrow allocations to those still holding their money: on an invoice
+     * that stands, or on a cancelled one whose money was given back by a
+     * refund. A cancelled institution invoice whose money was not given back
+     * returns it to the institution as credit (CancellationService), so its
+     * allocations hold nothing any more.
+     *
+     * @param  Builder<PaymentAllocation>  $allocations
+     */
+    private static function holdingMoney(Builder $allocations): void
+    {
+        $allocations->whereHas('invoice', fn (Builder $invoice) => $invoice->where(
+            fn (Builder $standing) => $standing
+                ->where('status', '!=', InvoiceStatus::Cancelled)
+                ->orWhereHas('payments', fn (Builder $payments) => $payments->where('kind', PaymentKind::Refund)),
+        ));
+    }
+
+    /**
      * What an invoice still owes, counting pending payments too: the same
      * debt must not be claimed by two transfers while one awaits
      * confirmation. A rejected transfer claims nothing.
@@ -637,7 +667,8 @@ class PaymentService
         }
     }
 
-    private function ensureValidAmount(string $amount, string $field = 'amount'): void
+    /** Public for screens that check an amount before their review step; receive() checks it again. */
+    public function ensureValidAmount(string $amount, string $field = 'amount'): void
     {
         $valid = preg_match('/^\d{1,6}(\.\d{1,2})?$/', $amount) === 1
             && bccomp($amount, '0', 2) > 0

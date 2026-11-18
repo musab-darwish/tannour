@@ -59,6 +59,8 @@
 
         @include('livewire.partials.order-cancelled-invoices', ['invoices' => $order->invoices])
 
+        <livewire:orders.advance :order="$order" :key="'advance-'.$order->id" />
+
         <div>
             <x-button-link :href="route('orders.index')" variant="secondary">رجوع إلى الطلبات</x-button-link>
         </div>
@@ -130,6 +132,18 @@
                                 @endif
                             </dd>
                         </div>
+                        @if (bccomp($credit['available'], '0', 2) > 0 || bccomp($credit['pending'], '0', 2) > 0)
+                            {{-- Paid ahead or beyond its invoices: taken off what it owes next. --}}
+                            <div class="col-span-2 border-t border-line pt-2">
+                                <dt class="text-sm text-ink-muted">لها رصيد دائن</dt>
+                                <dd class="font-bold text-success-ink">
+                                    <x-money :amount="$credit['available']" />
+                                    @if (bccomp($credit['pending'], '0', 2) > 0)
+                                        <span class="text-sm font-medium text-warning-ink">و<x-money :amount="$credit['pending']" /> بانتظار التأكيد</span>
+                                    @endif
+                                </dd>
+                            </div>
+                        @endif
                     </dl>
                 @else
                     <div class="relative flex flex-col gap-2">
@@ -202,14 +216,16 @@
         </form>
 
         @if ($order !== null)
-            {{-- Cancelling: the order stays, with why. --}}
+            <livewire:orders.advance :order="$order" :key="'advance-'.$order->id" />
+
+            {{-- Cancelling: the order stays, with why; money paid ahead stays the institution's credit. --}}
             <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="cancel-title">
                 <h2 id="cancel-title" class="text-lg font-bold">إلغاء الطلب</h2>
                 <x-form.input name="cancelReason" label="سبب الإلغاء" autocomplete="off" placeholder="مثلاً: المؤسسة ألغت الطلب بالهاتف" />
 
                 <x-confirm
                     :title="'إلغاء الطلب #'.$order->id.'؟'"
-                    message="يبقى الطلب في السجل ملغى بسببه، ولا يُعاد فتحه."
+                    :message="'يبقى الطلب في السجل ملغى بسببه، ولا يُعاد فتحه.'.(bccomp($paidAhead, '0', 2) > 0 ? ' والمدفوع مقدماً ('.\App\Support\Money::display($paidAhead).') يبقى رصيداً لـ'.$order->customer->name.'، يُخصم من فاتورتها القادمة.' : '')"
                     confirm-label="إلغاء الطلب"
                     cancel-label="تراجع"
                     wire:click="cancel"

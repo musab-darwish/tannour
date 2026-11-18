@@ -30,7 +30,7 @@ use LogicException;
  * @property ?string $rejected_reason
  */
 #[Fillable([
-    'kind', 'method', 'amount', 'customer_id', 'order_id', 'shift_id', 'transfer_method_id', 'reference',
+    'kind', 'method', 'amount', 'customer_id', 'order_id', 'shift_id', 'transfer_method_id', 'reference', 'request_token',
     'status', 'received_at', 'received_by', 'confirmed_at', 'confirmed_by',
     'rejected_at', 'rejected_by', 'rejected_reason',
 ])]

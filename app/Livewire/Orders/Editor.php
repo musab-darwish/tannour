@@ -4,12 +4,15 @@ namespace App\Livewire\Orders;
 
 use App\Enums\CustomerType;
 use App\Enums\InvoiceStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Services\OrderService;
+use App\Services\PaymentService;
 use App\Services\SettingsService;
 use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
@@ -18,6 +21,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -206,7 +210,11 @@ class Editor extends Component
         $this->redirectRoute('orders.index', navigate: true);
     }
 
-    public function render(OrderService $orders): View
+    /** A payment ahead was recorded below: render again, so the institution's credit shows it. */
+    #[On('advance-recorded')]
+    public function refreshCredit(): void {}
+
+    public function render(OrderService $orders, PaymentService $payments): View
     {
         $order = $this->orderId !== null
             ? Order::query()->with(['customer', 'product', 'createdBy', 'cancelledBy', 'deliveredBy', 'invoice.items', 'invoices' => fn ($invoices) => $invoices->where('status', InvoiceStatus::Cancelled)->with('cancelledBy')->orderBy('id')])->find($this->orderId)
@@ -224,6 +232,12 @@ class Editor extends Component
             'now' => $now = $this->instantReview($orders, $institution),
             'noTransferAccounts' => $now !== null && app(SettingsService::class)->institutionIssuerSnapshot()['transfer_accounts'] === [],
             'dueDate' => $institution !== null ? today()->addDays($institution->paymentTermsDays()) : null,
+            'credit' => $institution !== null ? $payments->credit($institution) : null,
+            // What was paid ahead for this order and not rejected: it stays credit if the order is cancelled.
+            'paidAhead' => $order !== null
+                ? $orders->advances($order)->reject(fn (Payment $payment): bool => $payment->status === PaymentStatus::Rejected)
+                    ->reduce(fn (string $sum, Payment $payment): string => bcadd($sum, $payment->amount, 2), '0.00')
+                : '0.00',
         ])->title($order !== null ? "الطلب #{$order->id}" : 'طلب مؤسسة جديد');
     }
 

@@ -217,7 +217,9 @@
                 <div class="flex animate-fade-in flex-col gap-3 rounded-md bg-danger-soft p-4 text-danger-ink">
                     <p class="leading-relaxed">
                         ستُلغى الفاتورة {{ $invoice->number }}
-                        @if (bccomp($invoice->paid, '0', 2) > 0)
+                        @if (bccomp($invoice->paid, '0', 2) > 0 && $refundMethod === \App\Livewire\Invoices\Show::TO_CREDIT)
+                            ويعود <x-money :amount="$invoice->paid" class="font-bold" /> رصيداً لـ{{ $invoice->customer?->name }}، يُخصم من فاتورتها القادمة. لا يخرج نقد من الدرج.
+                        @elseif (bccomp($invoice->paid, '0', 2) > 0)
                             ويُرد <x-money :amount="$invoice->paid" class="font-bold" />
                             @if ($refundMethod === 'cash')
                                 نقداً من درج وردية {{ $refundShift?->user->name }}، فينقص النقد المتوقع فيها.
@@ -254,8 +256,14 @@
                     <fieldset class="flex flex-col gap-3">
                         <legend class="mb-1 font-medium">ردّ <x-money :amount="$invoice->paid" /></legend>
 
-                        <div class="grid grid-cols-2 gap-2">
-                            @foreach (['cash' => 'نقداً', 'transfer' => 'تحويلاً'] as $value => $label)
+                        @php
+                            // An institution's money can stay with it as credit, and does by default.
+                            $ways = $invoice->type === \App\Enums\InvoiceType::Institution
+                                ? [\App\Livewire\Invoices\Show::TO_CREDIT => 'رصيداً للمؤسسة', 'cash' => 'نقداً', 'transfer' => 'تحويلاً']
+                                : ['cash' => 'نقداً', 'transfer' => 'تحويلاً'];
+                        @endphp
+                        <div @class(['grid gap-2', 'grid-cols-3' => count($ways) === 3, 'grid-cols-2' => count($ways) === 2])>
+                            @foreach ($ways as $value => $label)
                                 <label class="relative flex cursor-pointer items-center justify-center gap-2 rounded-md border border-line px-3 py-2.5 font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft">
                                     <input type="radio" wire:model.live="refundMethod" value="{{ $value }}" class="sr-only">
                                     {{ $label }}
@@ -263,7 +271,9 @@
                             @endforeach
                         </div>
 
-                        @if ($refundMethod === 'cash')
+                        @if ($refundMethod === \App\Livewire\Invoices\Show::TO_CREDIT)
+                            <p class="text-sm text-ink-muted">لا يخرج نقد: يبقى المبلغ للمؤسسة ويُخصم من فاتورتها القادمة.</p>
+                        @elseif ($refundMethod === 'cash')
                             <x-form.select name="refundShiftId" label="من درج وردية" wire:model="refundShiftId" hint="الوردية المفتوحة التي يخرج النقد من درجها.">
                                 <option value="">اختر...</option>
                                 @foreach ($openShifts as $openShift)

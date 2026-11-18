@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Invoices;
 
+use App\Enums\InvoiceType;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Livewire\Concerns\ShowsToasts;
@@ -41,6 +42,10 @@ class Show extends Component
 
     public string $reason = '';
 
+    /** An institution's money given back as its credit: no money moves. */
+    public const string TO_CREDIT = 'credit';
+
+    /** cash, transfer, or (an institution's invoice) credit. */
     public string $refundMethod = 'cash';
 
     public string $refundShiftId = '';
@@ -75,9 +80,13 @@ class Show extends Component
         $this->resetCancellation();
         $this->cancelling = true;
 
-        // Give the money back the way it came, by default, and cash from the
-        // canceller's own drawer when they have an open shift.
-        $this->refundMethod = $invoice->payments()->where('kind', PaymentKind::Payment)->first()?->method->value ?? PaymentMethod::Cash->value;
+        // An institution's money stays with it as credit, by default: it is
+        // usually delivered again at once. Anyone else's goes back the way
+        // it came, and cash from the canceller's own drawer when they have
+        // an open shift.
+        $this->refundMethod = $invoice->type === InvoiceType::Institution
+            ? self::TO_CREDIT
+            : $invoice->payments()->where('kind', PaymentKind::Payment)->first()?->method->value ?? PaymentMethod::Cash->value;
         $this->refundShiftId = (string) ($this->openShifts()->firstWhere('user_id', auth()->id())->id ?? $this->openShifts()->first()->id ?? '');
     }
 
@@ -95,10 +104,11 @@ class Show extends Component
         Gate::authorize('cancel', $invoice);
 
         $paid = bccomp($invoice->paid, '0', 2) > 0;
+        $ways = $invoice->type === InvoiceType::Institution ? 'in:credit,cash,transfer' : 'in:cash,transfer';
 
         $this->validate([
             'reason' => ['required', 'string', 'min:5', 'max:500'],
-            'refundMethod' => [$paid ? 'required' : 'nullable', 'in:cash,transfer'],
+            'refundMethod' => [$paid ? 'required' : 'nullable', $ways],
             'refundShiftId' => [$paid && $this->refundMethod === 'cash' ? 'required' : 'nullable'],
             'transferMethodId' => [$paid && $this->refundMethod === 'transfer' ? 'required' : 'nullable'],
             'reference' => [$paid && $this->refundMethod === 'transfer' ? 'required' : 'nullable', 'string', 'max:60'],
@@ -127,6 +137,7 @@ class Show extends Component
             return;
         }
 
+        // "credit" is no payment method: no money moves, the service keeps it as the institution's credit.
         $method = PaymentMethod::tryFrom($this->refundMethod);
 
         try {
@@ -156,6 +167,7 @@ class Show extends Component
         $this->resetCancellation();
         $this->toast("أُلغيت الفاتورة {$invoice->number}"
             .($refunded !== null ? '، ورُدّ '.Money::display($refunded->amount).' '.($refunded->method === PaymentMethod::Cash ? 'نقداً' : 'بالتحويل') : '')
+            .($refunded === null && bccomp($invoice->paid, '0', 2) > 0 ? '، وعاد '.Money::display($invoice->paid).' رصيداً للمؤسسة' : '')
             .($deposit !== null ? "، وأُلغي إيصال الطحين {$deposit->receipt_number}. يُعاد ".Numbers::trimDecimal($deposit->flour_kg).' كغ طحين للزبون' : '')
             .($invoice->order_id !== null ? "، وعاد الطلب #{$invoice->order_id} جاهزاً للتسليم" : '')
             .'.');

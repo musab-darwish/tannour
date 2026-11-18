@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Enums\ActivityDescription;
 use App\Enums\FlourDepositStatus;
 use App\Enums\InvoiceStatus;
+use App\Enums\InvoiceType;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\Permission;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
+use App\Models\Customer;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Material;
@@ -30,7 +32,9 @@ use Illuminate\Validation\ValidationException;
  * Whatever it was paid is given back in the same operation, as a refund
  * linked to it (cash out of an open shift's drawer, or a transfer). The
  * refund comes first and the cancellation second: the database lets
- * nothing change on a cancelled invoice, its paid amount included.
+ * nothing change on a cancelled invoice, its paid amount included. An
+ * institution's invoice may instead give it back as the institution's
+ * credit, with no money moving (the choice by default on its screen).
  *
  * Cancelling undoes what the invoice did. A flour-service invoice opened a
  * customer's deposit: it is cancelled only while no bread was taken from
@@ -67,6 +71,12 @@ class CancellationService
             // The deposit or the order before the invoice: the order paying and delivering lock them in.
             $deposit = FlourDeposit::query()->where('invoice_id', $invoice->id)->lockForUpdate()->first();
             $order = Order::query()->where('invoice_id', $invoice->id)->lockForUpdate()->first();
+
+            // An institution's credit may change: its row before the invoice, as delivery and applyCredit() lock them.
+            if ($invoice->type === InvoiceType::Institution && $invoice->customer_id !== null) {
+                Customer::query()->lockForUpdate()->find($invoice->customer_id);
+            }
+
             $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
 
             if ($invoice->isCancelled()) {
@@ -84,14 +94,20 @@ class CancellationService
             }
 
             $refund = null;
+            $toCredit = null;
 
             if (bccomp($invoice->paid, '0', 2) > 0) {
-                if ($refundMethod === null) {
+                if ($refundMethod !== null) {
+                    $refund = $this->payments->refund($canceller, $invoice, $invoice->paid, $refundMethod, $refundShift, $transferMethod, $reference);
+                    $invoice->refresh();
+                } elseif ($invoice->type === InvoiceType::Institution) {
+                    // Nothing leaves the drawer: what it was paid is the
+                    // institution's credit again (PaymentService::credit()),
+                    // taken off its next invoice.
+                    $toCredit = $invoice->paid;
+                } else {
                     throw ValidationException::withMessages(['refund_method' => 'الفاتورة مدفوعة: اختر كيف يُرد المبلغ.']);
                 }
-
-                $refund = $this->payments->refund($canceller, $invoice, $invoice->paid, $refundMethod, $refundShift, $transferMethod, $reference);
-                $invoice->refresh();
             }
 
             $invoice->update([
@@ -118,6 +134,7 @@ class CancellationService
                     'method' => $refund?->method->value,
                     'transfer_method' => $refund?->transferMethod?->name,
                     'reference' => $refund?->reference,
+                    'credit' => $toCredit,
                     'note' => $reason,
                 ],
             ], causer: $canceller);

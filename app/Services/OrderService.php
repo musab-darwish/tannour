@@ -7,6 +7,8 @@ use App\Enums\InvoiceItemKind;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentKind;
+use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Enums\SequenceName;
@@ -15,7 +17,9 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\TransferMethod;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
@@ -23,6 +27,7 @@ use App\Support\Numbers;
 use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -34,7 +39,8 @@ use Spatie\Activitylog\Support\CauserResolver;
  * agreed, moving it through the bakery, and cancelling it.
  *
  * Whoever handles institution invoices (the cashier) takes, changes,
- * cancels and delivers orders, delivering being what issues the invoice;
+ * cancels and delivers orders, delivering being what issues the invoice,
+ * and whoever records payments takes a payment ahead for one;
  * whoever updates order statuses (the production manager) moves them
  * between new, preparing and ready.
  *
@@ -378,6 +384,81 @@ class OrderService
     }
 
     /**
+     * An institution pays ahead for its order, before delivery. The money
+     * waits for the order: on delivery it is taken off the order's invoice
+     * (PaymentService::applyCredit()); if the order is cancelled it stays
+     * the institution's credit. A transfer is pending unless whoever records
+     * it may confirm transfers. The same request twice records it once.
+     */
+    public function receiveAdvance(
+        User $by,
+        Order $order,
+        string $amount,
+        PaymentMethod $method,
+        ?TransferMethod $transferMethod,
+        ?string $reference,
+        string $requestToken,
+    ): Payment {
+        Gate::forUser($by)->authorize(Permission::RecordPayments->value);
+
+        $this->ensureValidToken($requestToken);
+
+        $done = Payment::query()->where('request_token', $requestToken)->first();
+
+        if ($done !== null) {
+            return $this->sameAdvance($done, $order, $by);
+        }
+
+        $amount = Numbers::normalizeDigits(trim($amount));
+
+        try {
+            return DB::transaction(function () use ($by, $order, $amount, $method, $transferMethod, $reference, $requestToken): Payment {
+                $order = $this->lockedOpen($order);
+
+                // The same payment sent twice at once waited here for the first.
+                $paidMeanwhile = Payment::query()->where('request_token', $requestToken)->first();
+
+                if ($paidMeanwhile !== null) {
+                    return $this->sameAdvance($paidMeanwhile, $order, $by);
+                }
+
+                return $this->payments->receive(
+                    receiver: $by,
+                    amount: $amount,
+                    method: $method,
+                    allocations: [],
+                    transferMethod: $transferMethod,
+                    reference: $reference,
+                    customer: $order->customer,
+                    confirmed: $method === PaymentMethod::Cash || Gate::forUser($by)->allows(Permission::ConfirmTransfers->value),
+                    order: $order,
+                    requestToken: $requestToken,
+                );
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $done = Payment::query()->where('request_token', $requestToken)->first();
+
+            return $done !== null ? $this->sameAdvance($done, $order, $by) : throw $exception;
+        }
+    }
+
+    /**
+     * The payments made ahead for an order, and whether each still waits
+     * for confirmation, for the order's screen.
+     *
+     * @return EloquentCollection<int, Payment>
+     */
+    public function advances(Order $order): EloquentCollection
+    {
+        return Payment::query()
+            ->where('order_id', $order->id)
+            ->where('kind', PaymentKind::Payment)
+            ->with(['transferMethod', 'receivedBy'])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
      * The order's invoice was cancelled (a weight typed wrong, usually): the
      * order goes back to ready, to be delivered again with the right weight.
      * The cancelled invoice keeps its link to the order, as history.
@@ -500,6 +581,16 @@ class OrderService
     private function sameDelivery(Invoice $done, Order $order, User $by): Invoice
     {
         if ($done->order_id !== $order->id || $done->issued_by !== $by->id) {
+            throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
+        }
+
+        return $done;
+    }
+
+    /** A payment's token belongs to whoever sent it, for that order. */
+    private function sameAdvance(Payment $done, Order $order, User $by): Payment
+    {
+        if ($done->order_id !== $order->id || $done->received_by !== $by->id) {
             throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
         }
 
