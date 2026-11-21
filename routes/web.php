@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\BakeryLogoController;
 use App\Http\Controllers\FlourWithdrawalPrintController;
+use App\Http\Controllers\InstitutionStatementPrintController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -188,6 +189,16 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->middleware('can:'.Permission::RecordPayments->value)
             ->whereNumber('customer')
             ->name('institutions.payments.create');
+
+        Route::livewire('/institutions/{customer}/statement', Institutions\Statement::class)
+            ->can('viewStatement', 'customer')
+            ->whereNumber('customer')
+            ->name('institutions.statement');
+
+        Route::get('/institutions/{customer}/statement/print', InstitutionStatementPrintController::class)
+            ->can('viewStatement', 'customer')
+            ->whereNumber('customer')
+            ->name('institutions.statement.print');
 
         Route::livewire('/transfers/pending', Transfers\Pending::class)
             ->middleware('can:'.Permission::ConfirmTransfers->value)

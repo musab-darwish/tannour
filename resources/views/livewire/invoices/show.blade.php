@@ -43,7 +43,14 @@
             </div>
             <div>
                 <dt class="text-sm text-ink-muted">العميل</dt>
-                <dd class="font-medium">{{ $invoice->customer?->name ?? 'زبون عابر' }}</dd>
+                <dd class="font-medium">
+                    @if ($invoice->customer?->isInstitution() && Gate::allows('viewStatement', $invoice->customer))
+                        {{-- An institution: its statement of account. --}}
+                        <a href="{{ route('institutions.statement', $invoice->customer) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">{{ $invoice->customer->name }}</a>
+                    @else
+                        {{ $invoice->customer?->name ?? 'زبون عابر' }}
+                    @endif
+                </dd>
             </div>
             @if ($invoice->order)
                 <div>

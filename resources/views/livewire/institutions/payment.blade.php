@@ -6,7 +6,9 @@
     {{-- What it owes, invoice by invoice, and what it holds with the bakery. --}}
     <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="owed-title">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="owed-title" class="text-lg font-bold">{{ $institution->name }}</h2>
+            <h2 id="owed-title" class="text-lg font-bold">
+                <a href="{{ route('institutions.statement', $institution) }}" wire:navigate class="underline-offset-4 hover:text-crust hover:underline">{{ $institution->name }}</a>
+            </h2>
             <span dir="ltr" class="text-sm text-ink-muted tabular-nums">{{ $institution->phone }}</span>
         </div>
 
