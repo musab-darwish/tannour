@@ -116,6 +116,14 @@
             </x-layout.nav-link>
         @endcan
 
+        @can(\App\Enums\Permission::ConfirmTransfers->value)
+            {{-- How many wait for someone to check the bank: seen at a glance, not remembered. --}}
+            <x-layout.nav-link :href="route('transfers.pending')" :active="request()->routeIs('transfers.*')">
+                <span class="flex-1">تحويلات بانتظار التأكيد</span>
+                <livewire:transfers.waiting-count />
+            </x-layout.nav-link>
+        @endcan
+
         @can(\App\Enums\Permission::ManageShifts->value)
             <x-layout.nav-link :href="route('shift')" :active="request()->routeIs('shift')">
                 الوردية

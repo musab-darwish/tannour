@@ -27,6 +27,7 @@ use App\Livewire\Settings;
 use App\Livewire\Shifts;
 use App\Livewire\StockCounts;
 use App\Livewire\Suppliers;
+use App\Livewire\Transfers;
 use App\Livewire\Users;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
@@ -187,6 +188,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->middleware('can:'.Permission::RecordPayments->value)
             ->whereNumber('customer')
             ->name('institutions.payments.create');
+
+        Route::livewire('/transfers/pending', Transfers\Pending::class)
+            ->middleware('can:'.Permission::ConfirmTransfers->value)
+            ->name('transfers.pending');
 
         Route::livewire('/activity', Activity\Index::class)
             ->middleware('can:'.Permission::ViewActivityLog->value)

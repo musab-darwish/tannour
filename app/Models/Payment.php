@@ -27,6 +27,7 @@ use LogicException;
  * @property ?string $note why a credit was refunded
  * @property PaymentStatus $status
  * @property Carbon $received_at
+ * @property ?Carbon $confirmed_at
  * @property ?Carbon $rejected_at
  * @property ?string $rejected_reason
  */
@@ -71,6 +72,14 @@ class Payment extends Model
             'confirmed_at' => 'datetime',
             'rejected_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function confirmedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmed_by');
     }
 
     /**
