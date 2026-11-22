@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Services\CancellationService;
+use App\Services\WhatsAppService;
 use App\Support\Money;
 use App\Support\Numbers;
 use Illuminate\Contracts\View\View;
@@ -197,6 +198,10 @@ class Show extends Component
             // An institution's delivery: cancelling it sends its order back to ready.
             'reopensOrder' => $mayCancel && $invoice->order?->invoice_id === $invoice->id,
             'canSeeOrder' => Gate::allows('manage', Order::class),
+            // An institution's invoice, still standing, for whoever handles institutions: its WhatsApp message.
+            'canSendWhatsApp' => $sendable = $invoice->type === InvoiceType::Institution && ! $invoice->isCancelled()
+                && $invoice->customer !== null && Gate::allows('viewStatement', $invoice->customer),
+            'whatsAppLink' => $sendable ? app(WhatsAppService::class)->invoiceLink($invoice) : null,
             'canPay' => $invoice->type === InvoiceType::Institution
                 && in_array($invoice->status, [InvoiceStatus::Unpaid, InvoiceStatus::PartiallyPaid], true)
                 && Gate::allows(Permission::RecordPayments->value),

@@ -145,6 +145,15 @@
             ltr
         />
 
+        <x-form.input
+            name="values.whatsapp_country_code"
+            :label="$key::WhatsappCountryCode->label()"
+            inputmode="numeric"
+            autocomplete="off"
+            hint="يُضاف لأرقام الجوال المحلية (059...) عند إرسال فاتورة على واتساب. الرقم المكتوب دولياً (+972...) يُستعمل كما هو."
+            ltr
+        />
+
         <div class="grid gap-5 sm:grid-cols-2">
             <x-form.select
                 name="values.rounding_step"

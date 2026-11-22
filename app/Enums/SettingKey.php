@@ -26,6 +26,7 @@ enum SettingKey: string
     case MaxCashierPurchase = 'max_cashier_purchase';
     case CurrencyDisplay = 'currency_display';
     case DefaultPaymentTermsDays = 'default_payment_terms_days';
+    case WhatsappCountryCode = 'whatsapp_country_code';
 
     case MinFlourStockKg = 'min_flour_stock_kg';
     case MinDepositBalanceKg = 'min_deposit_balance_kg';
@@ -67,6 +68,7 @@ enum SettingKey: string
             self::MaxCashierPurchase => '200.00',
             self::CurrencyDisplay => '₪',
             self::DefaultPaymentTermsDays => '30',
+            self::WhatsappCountryCode => '970',
             self::MinFlourStockKg => '100.000',
             self::MinDepositBalanceKg => '5.000',
             self::StaleDepositDays => '30',
@@ -91,6 +93,7 @@ enum SettingKey: string
             self::MaxCashierPurchase => 'أقصى مبلغ لشراء الكاشير اليومي (شيكل)',
             self::CurrencyDisplay => 'شكل العملة',
             self::DefaultPaymentTermsDays => 'مهلة دفع المؤسسات الافتراضية (يوماً)',
+            self::WhatsappCountryCode => 'رمز الدولة لرسائل واتساب',
             self::MinFlourStockKg => 'أقل كمية طحين (كغ)',
             self::MinDepositBalanceKg => 'أقل رصيد إيداع (كغ)',
             self::StaleDepositDays => 'يُعدّ رصيد الإيداع راكداً بعد (يوماً)',
@@ -133,6 +136,7 @@ enum SettingKey: string
             self::StaleDepositDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:365'],
             self::MaxBatchLossPercent => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:100'],
             self::DefaultPaymentTermsDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:0', 'max:365'],
+            self::WhatsappCountryCode => ['required', 'string', 'regex:/^[1-9]\d{0,3}$/'],
             self::MinFlourStockKg, self::MinDepositBalanceKg, self::MaxBreadCountDifferenceKg => [
                 'required', 'string', self::DECIMAL_PATTERN, 'numeric', 'min:0',
             ],

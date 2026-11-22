@@ -309,6 +309,20 @@
         </form>
     @endif
 
+    @if ($canSendWhatsApp)
+        {{-- The institution's copy on WhatsApp: a row of its own, not one more button in the bar below. --}}
+        @if ($whatsAppLink !== null)
+            <div class="flex">
+                {{-- Opens the cashier's own WhatsApp with the message ready: nothing is sent from here. --}}
+                <a href="{{ $whatsAppLink }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-5 py-3 font-medium text-ink transition-[background-color,color,transform] duration-150 hover:bg-wheat-soft active:scale-[0.98] max-sm:w-full">إرسال على واتساب</a>
+            </div>
+        @else
+            <p class="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-ink">
+                رقم جوال المؤسسة لا يصلح لواتساب. عدّله من بيانات المؤسسة في شاشة العملاء لإرسال الفاتورة.
+            </p>
+        @endif
+    @endif
+
     <x-form.actions>
         @if ($canPay)
             {{-- An institution's invoice still owing: its payment, this invoice first. --}}
