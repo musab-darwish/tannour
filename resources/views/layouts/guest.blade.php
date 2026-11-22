@@ -6,6 +6,8 @@
 
         <title>{{ isset($title) ? $title.' — '.config('app.name') : config('app.name') }}</title>
 
+        <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+
         @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -15,7 +17,10 @@
         {{-- Layout for signed-out pages: a single centered card, no navigation. --}}
         <main class="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
             <div class="animate-fade-in text-center">
-                <p class="font-display text-6xl font-black text-crust">{{ config('app.name') }}</p>
+                <p class="flex items-center justify-center gap-3 font-display text-6xl font-black text-crust">
+                    <x-logo class="size-16" />
+                    {{ config('app.name') }}
+                </p>
                 <p class="mt-2 text-ink-muted">نظام إدارة المخبز البلدي</p>
             </div>
 

@@ -15,12 +15,17 @@
 
         <title>@yield('title') — {{ config('app.name') }}</title>
 
+        <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+
         @fonts
         @vite(['resources/css/app.css'])
     </head>
     <body class="bg-dough font-sans text-ink antialiased">
         <main class="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-            <p class="animate-fade-in font-display text-5xl font-black text-crust">{{ config('app.name') }}</p>
+            <p class="flex animate-fade-in items-center gap-3 font-display text-5xl font-black text-crust">
+                <x-logo class="size-12" />
+                {{ config('app.name') }}
+            </p>
 
             <section class="w-full max-w-md animate-toast-in rounded-lg border border-line bg-surface p-6 text-center shadow-sm shadow-ink/5" aria-labelledby="error-title">
                 <p class="inline-block rounded-md bg-wheat-soft px-3 py-1 font-display text-3xl font-black text-ink tabular-nums" dir="ltr">@yield('code')</p>

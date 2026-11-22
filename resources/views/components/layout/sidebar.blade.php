@@ -23,7 +23,8 @@
     class="fixed inset-y-0 start-0 z-40 flex w-64 shrink-0 flex-col border-e border-line bg-surface transition-[translate,visibility] duration-250 ease-out max-lg:invisible max-lg:translate-x-full lg:static"
 >
     <div class="flex h-16 items-center justify-between border-b border-line px-5">
-        <a href="{{ route('home') }}" wire:navigate class="font-display text-3xl font-black text-crust">
+        <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2 font-display text-3xl font-black text-crust">
+            <x-logo class="size-9" />
             {{ config('app.name') }}
         </a>
 
