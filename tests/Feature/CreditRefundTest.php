@@ -148,6 +148,25 @@ class CreditRefundTest extends TestCase
         $this->assertSame(0, Payment::query()->where('kind', PaymentKind::Refund)->count());
     }
 
+    public function test_cash_is_never_refunded_beyond_what_the_drawer_holds(): void
+    {
+        // 900 credit that came by transfer: the drawer holds only its opening 200.
+        $this->payments->receive($this->cashier, '900.00', PaymentMethod::Transfer, [], $this->bank, 'TX9000', $this->shelter);
+
+        try {
+            $this->refund('500');
+            $this->fail('More cash was refunded than the drawer holds.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('200.00', $exception->errors()['refund_shift'][0]);
+        }
+
+        // By transfer it can be given back, and from the drawer within what it holds.
+        $this->refund('500', PaymentMethod::Transfer, reference: 'RF5000');
+        $this->refund('200');
+
+        $this->assertSame('0.00', app(ShiftService::class)->expectedCash($this->drawer));
+    }
+
     public function test_only_whoever_holds_the_permission_refunds_credit(): void
     {
         $this->credit('100.00');

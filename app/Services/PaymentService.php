@@ -49,6 +49,8 @@ class PaymentService
 {
     public const string MAX_AMOUNT = '999999.99';
 
+    public function __construct(private readonly ShiftService $shifts) {}
+
     /**
      * A transfer number as people type it ("tx-123 45", "١٢٣٤٥") to the form
      * it is stored and compared in ("TX12345"): Western digits, upper case,
@@ -101,6 +103,11 @@ class PaymentService
         ?Order $order = null,
         ?string $requestToken = null,
     ): Payment {
+        // Money is taken by whoever sells, takes flour in, or records payments; its callers check their own step too.
+        if (Gate::forUser($receiver)->none([Permission::CreateSales->value, Permission::ManageFlourDeposits->value, Permission::RecordPayments->value])) {
+            throw new AuthorizationException('لا تملك صلاحية استلام الدفعات.');
+        }
+
         $this->ensureValidAmount($amount);
         $this->ensureAllocationsAddUp($amount, $allocations, $customer?->isInstitution() === true);
 
@@ -417,7 +424,7 @@ class PaymentService
                     'method' => $method,
                     'amount' => $amount,
                     'customer_id' => $institution->id,
-                    'shift_id' => $method === PaymentMethod::Cash ? $this->refundShift($shift)->id : null,
+                    'shift_id' => $method === PaymentMethod::Cash ? $this->refundShift($shift, $amount)->id : null,
                     'transfer_method_id' => $method === PaymentMethod::Transfer ? $transferMethod?->id : null,
                     'reference' => $reference,
                     'note' => $reason,
@@ -579,7 +586,7 @@ class PaymentService
         } else {
             $transferMethod = null;
             $reference = null;
-            $shift = $this->refundShift($shift);
+            $shift = $this->refundShift($shift, $amount);
         }
 
         try {
@@ -614,11 +621,12 @@ class PaymentService
 
     /**
      * The drawer cash is refunded from: an open shift of today, locked so
-     * its closing waits for the refund.
+     * its closing waits for the refund, and holding at least the amount (by
+     * its records): a refund never leaves a drawer owing cash it never had.
      */
-    private function refundShift(?Shift $shift): Shift
+    private function refundShift(?Shift $shift, string $amount): Shift
     {
-        $shift = $shift !== null ? Shift::query()->lockForUpdate()->find($shift->id) : null;
+        $shift = $shift !== null ? Shift::query()->with('user')->lockForUpdate()->find($shift->id) : null;
 
         if ($shift === null || ! $shift->isOpen()) {
             throw ValidationException::withMessages(['refund_shift' => 'يُرد النقد من درج وردية مفتوحة. اختر وردية، أو ردّ بالتحويل.']);
@@ -626,6 +634,14 @@ class PaymentService
 
         if ($shift->isLeftOver()) {
             throw ValidationException::withMessages(['refund_shift' => 'هذه الوردية مفتوحة منذ يوم سابق، ولا يُصرف من درجها قبل إغلاقها.']);
+        }
+
+        $inDrawer = $this->shifts->expectedCash($shift);
+
+        if (bccomp($amount, $inDrawer, 2) > 0) {
+            throw ValidationException::withMessages([
+                'refund_shift' => "في درج وردية {$shift->user->name} ".Money::display($inDrawer).' فقط. ردّ بالتحويل، أو من درج وردية أخرى.',
+            ]);
         }
 
         return $shift;

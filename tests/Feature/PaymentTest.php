@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\PaymentService;
 use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,10 +42,20 @@ class PaymentTest extends TestCase
     {
         parent::setUp();
 
-        $this->cashier = User::factory()->create(['name' => 'سامي']);
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->cashier = User::factory()->create(['name' => 'سامي'])->assignRole(DefaultRole::Cashier);
         $this->shift = Shift::factory()->for($this->cashier)->create();
         $this->bank = TransferMethod::factory()->create(['name' => 'بنك فلسطين']);
         $this->payments = app(PaymentService::class);
+    }
+
+    public function test_only_whoever_takes_money_records_a_payment(): void
+    {
+        $baker = User::factory()->create()->assignRole(DefaultRole::ProductionManager);
+        Shift::factory()->for($baker)->create();
+
+        $this->expectException(AuthorizationException::class);
+        $this->payments->receive($baker, '12.00', PaymentMethod::Cash, [$this->unpaidInvoice()->id => '12.00']);
     }
 
     private function unpaidInvoice(string $total = '12.00', array $attributes = []): Invoice
@@ -182,7 +193,7 @@ class PaymentTest extends TestCase
 
     public function test_cash_is_refused_without_an_open_shift_or_with_one_left_from_another_day(): void
     {
-        $other = User::factory()->create();
+        $other = User::factory()->create()->assignRole(DefaultRole::Cashier);
 
         try {
             $this->payments->receive($other, '12.00', PaymentMethod::Cash, [$this->unpaidInvoice()->id => '12.00']);
@@ -199,7 +210,7 @@ class PaymentTest extends TestCase
 
     public function test_a_transfer_needs_no_shift_but_is_linked_to_one_when_open(): void
     {
-        $noShift = User::factory()->create();
+        $noShift = User::factory()->create()->assignRole(DefaultRole::Cashier);
 
         $withoutShift = $this->payments->receive($noShift, '12.00', PaymentMethod::Transfer, [$this->unpaidInvoice()->id => '12.00'], $this->bank, 'TX1001');
         $withShift = $this->payments->receive($this->cashier, '12.00', PaymentMethod::Transfer, [$this->unpaidInvoice()->id => '12.00'], $this->bank, 'TX1002');
