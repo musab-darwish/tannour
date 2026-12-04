@@ -20,6 +20,9 @@ use ZipArchive;
  *  - branding/: the uploaded logo;
  *  - manifest.json: when, from which database, and a checksum of the dump.
  *
+ * Photos proving deliveries never change, so they are not in every day's
+ * file: each is copied once to the second place.
+ *
  * The dump is checked before it is kept (mysqldump ends a complete dump
  * with "-- Dump completed"). Every backup and every failure is written to
  * the activity log, so the owner can see that backups really happen.
@@ -212,7 +215,26 @@ class BackupService
             throw new RuntimeException("The backup could not be copied to [{$target}].");
         }
 
+        $this->copyPhotos(rtrim($target, '/\\').DIRECTORY_SEPARATOR.InitiativeBreadService::PROOF_DIRECTORY);
+
         return $target;
+    }
+
+    private function copyPhotos(string $folder): void
+    {
+        $disk = Storage::disk(InitiativeBreadService::PROOF_DISK);
+
+        foreach ($disk->files(InitiativeBreadService::PROOF_DIRECTORY) as $photo) {
+            $copy = $folder.DIRECTORY_SEPARATOR.basename($photo);
+
+            if (is_file($copy) && filesize($copy) === $disk->size($photo)) {
+                continue;
+            }
+
+            if ((! is_dir($folder) && ! mkdir($folder, 0700)) || ! copy($disk->path($photo), $copy)) {
+                throw new RuntimeException("A photo could not be copied to [{$folder}].");
+            }
+        }
     }
 
     /**

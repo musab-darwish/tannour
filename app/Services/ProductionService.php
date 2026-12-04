@@ -206,7 +206,14 @@ class ProductionService
         }
 
         return DB::transaction(function () use ($by, $batch, $reason, $status, $description): ProductionBatch {
+            // The initiative first, as everywhere: none of the batch's bread is given out meanwhile.
+            $initiative = $batch->initiative_id !== null ? Initiative::query()->lockForUpdate()->findOrFail($batch->initiative_id) : null;
             $batch = $this->lockedPending($batch, 'reason');
+
+            if ($initiative !== null && bccomp($batch->bread_kg, $this->initiatives->breadOf($initiative), 3) > 0) {
+                throw ValidationException::withMessages(['reason' => "خرج من خبز هذه الدفعة لمبادرة {$initiative->name}. يُلغى تسجيل خروجه أولاً."]);
+            }
+
             $batch->load('materials.material');
 
             // Flour first, then the others in material order, as when it was recorded.

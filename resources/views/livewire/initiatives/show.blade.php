@@ -27,6 +27,8 @@
                 <dd class="text-2xl font-bold"><x-money :amount="$money" /></dd>
             </div>
         </dl>
+
+        <x-button-link :href="route('initiatives.bread', $initiative)" class="sm:w-fit">{{ $initiative->distribution->isGiven() ? 'توزيع الخبز' : 'خبز تلف أو بات' }}</x-button-link>
     </section>
 
     <form wire:submit="receive" class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" novalidate>

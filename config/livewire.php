@@ -133,7 +133,7 @@ return [
         // Checked on the upload endpoint itself, before a file is stored at all.
         // The app only ever accepts images; each screen then applies its own limits.
         // The demo site, open to anyone, stores no file at all.
-        'rules' => env('DEMO_MODE', false) ? ['prohibited'] : ['required', 'file', 'image', 'mimes:png,jpg,jpeg', 'max:2048'],
+        'rules' => env('DEMO_MODE', false) ? ['prohibited'] : ['required', 'file', 'image', 'mimes:png,jpg,jpeg', 'max:8192'],
         'directory' => null,                                  // Example: 'tmp'                     | Default: 'livewire-tmp'
         'middleware' => 'throttle:10,1',
         // No SVG: it can carry scripts that would run on the app's own origin.

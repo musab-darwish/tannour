@@ -73,6 +73,9 @@ enum ActivityDescription: string
     case InitiativeUpdated = 'initiative.updated';
     case DonationReceived = 'donation.received';
     case DonationCancelled = 'donation.cancelled';
+    case InitiativeBreadGiven = 'initiative_bread.given';
+    case InitiativeBreadSpoiled = 'initiative_bread.spoiled';
+    case InitiativeBreadCancelled = 'initiative_bread.cancelled';
 
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
@@ -148,6 +151,9 @@ enum ActivityDescription: string
             self::InitiativeUpdated => 'عدّل بيانات مبادرة',
             self::DonationReceived => 'استلم دعماً لمبادرة',
             self::DonationCancelled => 'ألغى استلام دعم لمبادرة',
+            self::InitiativeBreadGiven => 'وزّع خبز مبادرة مجاناً',
+            self::InitiativeBreadSpoiled => 'سجّل خبزاً تالفاً لمبادرة',
+            self::InitiativeBreadCancelled => 'ألغى تسجيل خبز خرج من مبادرة',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -190,7 +196,8 @@ enum ActivityDescription: string
             self::ProductionRecorded, self::ProductionVerified, self::ProductionRejected, self::ProductionCancelled,
             self::ProductOpeningCounted, self::ProductCounted => ActivityLogName::Production,
             self::SponsorCreated, self::SponsorUpdated, self::InitiativeCreated, self::InitiativeUpdated,
-            self::DonationReceived, self::DonationCancelled => ActivityLogName::Initiatives,
+            self::DonationReceived, self::DonationCancelled,
+            self::InitiativeBreadGiven, self::InitiativeBreadSpoiled, self::InitiativeBreadCancelled => ActivityLogName::Initiatives,
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
             self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
             self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,

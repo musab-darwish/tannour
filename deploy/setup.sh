@@ -123,6 +123,9 @@ listen.mode = 0660
 pm = ondemand
 pm.max_children = 8
 php_admin_flag[expose_php] = off
+; A phone's photo, as config/livewire.php allows, and the form around it.
+php_admin_value[upload_max_filesize] = 8M
+php_admin_value[post_max_size] = 10M
 EOF
 systemctl restart php8.5-fpm
 

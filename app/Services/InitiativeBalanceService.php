@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ProductionBatchStatus;
 use App\Models\Initiative;
+use App\Models\InitiativeBreadExit;
 use App\Models\InitiativeReceipt;
 use App\Models\Material;
 use App\Models\ProductionBatch;
@@ -14,7 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
  * stored:
  *
  * - flour: what arrived, less what its batches used.
- * - bread: what its batches gave (good bread).
+ * - bread: what its batches gave (good bread), less what was given out for
+ *   free or spoiled.
  *
  * A batch counts from the moment it is recorded, so its bread can be given
  * out fresh; rejected or cancelled, it counts in neither. Whoever spends
@@ -53,7 +55,11 @@ class InitiativeBalanceService
 
     public function breadOf(Initiative $initiative): string
     {
-        return bcadd((string) $this->batches()->where('initiative_id', $initiative->id)->sum('bread_kg'), '0', 3);
+        return bcsub(
+            (string) $this->batches()->where('initiative_id', $initiative->id)->sum('bread_kg'),
+            (string) InitiativeBreadExit::query()->standing()->where('initiative_id', $initiative->id)->sum('bread_kg'),
+            3,
+        );
     }
 
     /**

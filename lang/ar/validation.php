@@ -49,6 +49,7 @@ return [
     'unique' => ':attribute مستخدم من قبل.',
 
     'attributes' => [
+        'proof' => 'الصورة',
         'name' => 'الاسم',
         'username' => 'اسم المستخدم',
         'phone' => 'رقم الجوال',

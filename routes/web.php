@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\BakeryLogoController;
 use App\Http\Controllers\FlourWithdrawalPrintController;
+use App\Http\Controllers\InitiativeProofController;
 use App\Http\Controllers\InstitutionStatementPrintController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
@@ -88,6 +89,8 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/initiatives/create', Initiatives\Editor::class)->name('initiatives.create');
             Route::livewire('/initiatives/sponsors', Initiatives\Sponsors::class)->name('initiatives.sponsors');
             Route::livewire('/initiatives/{initiative}', Initiatives\Show::class)->whereNumber('initiative')->name('initiatives.show');
+            Route::livewire('/initiatives/{initiative}/bread', Initiatives\Bread::class)->name('initiatives.bread');
+            Route::get('/initiatives/proofs/{exit}', InitiativeProofController::class)->name('initiatives.proof');
             Route::livewire('/initiatives/{initiative}/edit', Initiatives\Editor::class)->name('initiatives.edit');
         });
 

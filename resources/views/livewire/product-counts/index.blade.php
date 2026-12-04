@@ -81,7 +81,7 @@
                     <x-form.input name="actualKg" :label="$preview['is_opening'] ? 'الخبز على الرف الآن (كغ)' : 'المتبقي الفعلي بالوزن (كغ)'" inputmode="decimal" autocomplete="off" blur ltr />
 
                     @unless ($preview['is_opening'])
-                        <x-form.input name="wasteKg" label="التالف المرمي (كغ)" inputmode="decimal" autocomplete="off" placeholder="0" hint="بائت أو محروق أو تالف، رُمي عند العدّ." blur ltr />
+                        <x-form.input name="wasteKg" label="التالف المرمي (كغ)" inputmode="decimal" autocomplete="off" placeholder="0" :hint="'بائت أو محروق أو تالف، رُمي عند العدّ.'.(bccomp($preview['initiative_waste'], '0', 3) > 0 ? ' سُجّل '.$trim($preview['initiative_waste']).' كغ تالفاً من خبز المبادرات، فاحسبها هنا.' : '')" blur ltr />
                     @endunless
                 </div>
 

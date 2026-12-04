@@ -10,6 +10,7 @@ use App\Enums\Permission;
 use App\Enums\ProductionBatchStatus;
 use App\Models\FlourWithdrawal;
 use App\Models\FlourWithdrawalReversal;
+use App\Models\InitiativeBreadExit;
 use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\ProductCount;
@@ -42,8 +43,11 @@ use Illuminate\Validation\ValidationException;
  *   corrections. A withdrawal names no bread, so it counts against the
  *   bakery's own bread (the first product): right while the bakery sells
  *   one bread, to be revisited if a second is added.
- * - distributed: zero until initiatives (7).
+ * - distributed: initiatives' bread given out for free. Like a withdrawal,
+ *   it counts against the first product.
  * - waste: spoiled after baking, thrown away at the count, with its reason.
+ *   Initiatives' bread recorded as spoiled is part of it: shown to the
+ *   monitor (initiative_waste), not taken off by itself.
  *
  * A count covers the time since the previous one up to its own moment, so
  * bread sold after it falls to the next count. Known limit: a sale saved in
@@ -63,7 +67,7 @@ class ProductCountService
      * What a count of this bread made now would compare with: for the
      * screen to show while the monitor weighs. record() works it out again.
      *
-     * @return array{is_opening: bool, since: ?CarbonImmutable, counted_today: bool, opening: string, produced: string, sold: string, withdrawn: string, delivered: string, distributed: string}
+     * @return array{is_opening: bool, since: ?CarbonImmutable, counted_today: bool, opening: string, produced: string, sold: string, withdrawn: string, delivered: string, distributed: string, initiative_waste: string}
      */
     public function preview(Product $product): array
     {
@@ -180,14 +184,14 @@ class ProductCountService
      * The parts of the sum, from the records between the previous count
      * (excluded) and the given moment (included).
      *
-     * @return array{is_opening: bool, since: ?CarbonImmutable, opening: string, produced: string, sold: string, withdrawn: string, delivered: string, distributed: string}
+     * @return array{is_opening: bool, since: ?CarbonImmutable, opening: string, produced: string, sold: string, withdrawn: string, delivered: string, distributed: string, initiative_waste: string}
      */
     private function figures(Product $product, ?ProductCount $last, CarbonImmutable $until): array
     {
         if ($last === null) {
             return [
                 'is_opening' => true, 'since' => null, 'opening' => '0.000', 'produced' => '0.000', 'sold' => '0.000',
-                'withdrawn' => '0.000', 'delivered' => '0.000', 'distributed' => '0.000',
+                'withdrawn' => '0.000', 'delivered' => '0.000', 'distributed' => '0.000', 'initiative_waste' => '0.000',
             ];
         }
 
@@ -211,14 +215,18 @@ class ProductCountService
         $sold = $onInvoices(false);
         $delivered = $onInvoices(true);
 
-        $withdrawn = '0';
+        $withdrawn = $distributed = $initiativeWaste = '0';
 
-        if ($this->isFlourServiceBread($product)) {
+        if ($this->isMainBread($product)) {
             $withdrawn = bcsub(
                 (string) $between(FlourWithdrawal::query(), 'created_at')->sum('bread_kg'),
                 (string) $between(FlourWithdrawalReversal::query(), 'created_at')->sum('bread_kg'),
                 3,
             );
+
+            $exits = fn (): Builder => $between(InitiativeBreadExit::query()->standing(), 'created_at');
+            $distributed = (string) $exits()->whereNull('waste_reason')->sum('bread_kg');
+            $initiativeWaste = (string) $exits()->whereNotNull('waste_reason')->sum('bread_kg');
         }
 
         return [
@@ -229,7 +237,8 @@ class ProductCountService
             'sold' => bcadd($sold, '0', 3),
             'withdrawn' => bcadd($withdrawn, '0', 3),
             'delivered' => bcadd($delivered, '0', 3),
-            'distributed' => '0.000',
+            'distributed' => bcadd($distributed, '0', 3),
+            'initiative_waste' => bcadd($initiativeWaste, '0', 3),
         ];
     }
 
@@ -243,8 +252,8 @@ class ProductCountService
         return ProductCount::query()->where('product_id', $product->id)->whereDate('work_day', $day->toDateString())->exists();
     }
 
-    /** The bread handed out from flour balances: the bakery's own, its first product. */
-    private function isFlourServiceBread(Product $product): bool
+    /** The bread handed out from flour balances and by initiatives: the bakery's own, its first product. */
+    private function isMainBread(Product $product): bool
     {
         return Product::query()->orderBy('id')->value('id') === $product->id;
     }

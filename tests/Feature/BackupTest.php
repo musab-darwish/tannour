@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\BackupService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Tests\TestCase;
@@ -49,10 +50,7 @@ class BackupTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->copyTo.DIRECTORY_SEPARATOR.'*') ?: [] as $file) {
-            @unlink($file);
-        }
-        @rmdir($this->copyTo);
+        File::deleteDirectory($this->copyTo);
 
         parent::tearDown();
     }
@@ -150,6 +148,24 @@ class BackupTest extends TestCase
         $this->assertSame('png bytes', $zip->getFromName('branding/logo-test.png'));
         $this->assertSame('branding/logo-test.png', json_decode($zip->getFromName('manifest.json'), true)['logo']);
         $zip->close();
+    }
+
+    public function test_delivery_photos_are_copied_once_to_the_second_place(): void
+    {
+        Storage::disk('local')->put('proofs/first.jpg', 'first photo');
+        app(BackupService::class)->create();
+
+        $copy = $this->copyTo.DIRECTORY_SEPARATOR.'proofs'.DIRECTORY_SEPARATOR;
+        $this->assertSame('first photo', file_get_contents($copy.'first.jpg'));
+        touch($copy.'first.jpg', 1000000);
+
+        Storage::disk('local')->put('proofs/second.jpg', 'second photo');
+        $this->travel(1)->minutes();
+        app(BackupService::class)->create();
+
+        clearstatcache();
+        $this->assertSame('second photo', file_get_contents($copy.'second.jpg'));
+        $this->assertSame(1000000, filemtime($copy.'first.jpg'));
     }
 
     public function test_without_a_second_place_the_backup_is_kept_once_and_old_ones_still_go(): void
