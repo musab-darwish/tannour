@@ -131,6 +131,22 @@ class OrderDeliveryTest extends TestCase
         $this->get(route('invoices.show', $invoice))->assertSee('0599000111');
     }
 
+    public function test_a_paid_or_cancelled_invoice_asks_nobody_to_transfer(): void
+    {
+        TransferMethod::factory()->create(['account_number' => '1234567']);
+        $invoice = $this->deliver($this->order(), '50');
+        $this->assertCount(1, $invoice->accountsToPayInto());
+
+        $paid = (clone $invoice)->forceFill(['paid' => $invoice->total]);
+        $cancelled = (clone $invoice)->forceFill(['status' => InvoiceStatus::Cancelled]);
+        $this->assertSame([], $paid->accountsToPayInto());
+        $this->assertSame([], $cancelled->accountsToPayInto());
+
+        $this->actingAs($this->cashier);
+        $this->view('invoices.print', ['invoice' => $invoice, 'copyNumber' => 0, 'hasLogo' => false])->assertSee('للدفع بالتحويل');
+        $this->view('invoices.print', ['invoice' => $paid, 'copyNumber' => 0, 'hasLogo' => false])->assertDontSee('للدفع بالتحويل');
+    }
+
     public function test_an_invoice_paid_at_the_counter_lists_no_accounts(): void
     {
         TransferMethod::factory()->create(['account_number' => '1234567']);

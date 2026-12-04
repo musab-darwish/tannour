@@ -68,10 +68,10 @@
     @endif
 
     {{-- An institution's invoice: where to pay, as the accounts were when it was issued. --}}
-    @if (! empty($invoice->issuer['transfer_accounts']))
+    @if ($invoice->accountsToPayInto() !== [])
         <hr>
         <p style="font-weight: 700">للدفع بالتحويل</p>
-        @foreach ($invoice->issuer['transfer_accounts'] as $account)
+        @foreach ($invoice->accountsToPayInto() as $account)
             <div>
                 <div class="row"><span>{{ $account['name'] }}</span><span class="ltr" style="font-weight: 700">{{ $account['number'] }}</span></div>
                 @if ($account['holder'])

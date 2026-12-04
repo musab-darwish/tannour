@@ -88,9 +88,9 @@ class WhatsAppService
             $lines[] = 'تستحق في: '.$invoice->due_date->translatedFormat('j F Y');
         }
 
-        $accounts = $invoice->issuer['transfer_accounts'] ?? [];
+        $accounts = $invoice->accountsToPayInto();
 
-        if ($accounts !== [] && bccomp($remaining, '0', 2) > 0) {
+        if ($accounts !== []) {
             $lines[] = 'للدفع بالتحويل:';
 
             foreach ($accounts as $account) {

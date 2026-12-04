@@ -169,6 +169,17 @@ class Invoice extends Model
         return $this->status === InvoiceStatus::Cancelled;
     }
 
+    /**
+     * Where to pay what is left by transfer, as the accounts were when it was
+     * issued. None once it is paid or cancelled: nobody is asked to pay twice.
+     *
+     * @return list<array{name: string, holder: ?string, number: string}>
+     */
+    public function accountsToPayInto(): array
+    {
+        return $this->isCancelled() || bccomp($this->total, $this->paid, 2) <= 0 ? [] : $this->issuer['transfer_accounts'] ?? [];
+    }
+
     /** What is still owed: total − paid, never below zero. */
     public function balance(): string
     {

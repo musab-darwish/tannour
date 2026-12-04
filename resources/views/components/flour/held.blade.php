@@ -18,16 +18,16 @@
     </div>
 
     <dl class="mt-3 grid gap-3 sm:grid-cols-3">
-        <div class="flex items-baseline justify-between gap-3 sm:flex-col sm:justify-start sm:gap-1">
+        <div class="flex items-baseline justify-between gap-3 sm:flex-col sm:items-start sm:justify-start sm:gap-1">
             <dt class="text-ink-muted">إجمالي المخزن</dt>
             <dd class="text-lg font-medium"><span dir="ltr" class="tabular-nums">{{ $trim($held['in_store']) }}</span> كغ</dd>
         </div>
-        <div class="flex items-baseline justify-between gap-3 sm:flex-col sm:justify-start sm:gap-1">
+        <div class="flex items-baseline justify-between gap-3 sm:flex-col sm:items-start sm:justify-start sm:gap-1">
             <dt class="text-ink-muted">ناقص: أرصدة الزبائن</dt>
             <dd class="text-lg font-medium"><span dir="ltr" class="tabular-nums">{{ $trim($held['owed']) }}</span> كغ</dd>
         </div>
         <div @class([
-            'flex items-baseline justify-between gap-3 rounded-md px-3 py-2 sm:flex-col sm:justify-start sm:gap-1',
+            'flex items-baseline justify-between gap-3 rounded-md px-3 py-2 sm:flex-col sm:items-start sm:justify-start sm:gap-1',
             'bg-wheat-soft' => ! $short,
             'bg-danger-soft text-danger-ink' => $short,
         ])>
