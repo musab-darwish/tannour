@@ -27,7 +27,10 @@ use Illuminate\Validation\ValidationException;
  */
 class InitiativeReceiptService
 {
-    public function __construct(private readonly StockService $stock) {}
+    public function __construct(
+        private readonly StockService $stock,
+        private readonly InitiativeBalanceService $balances,
+    ) {}
 
     /**
      * @param  ?Material  $material  null: $quantity is an amount of money
@@ -91,7 +94,8 @@ class InitiativeReceiptService
 
     /**
      * Cancel one entered by mistake. What it brought into stock goes back
-     * out, so it is refused once the store no longer holds it.
+     * out, so it is refused once the store no longer holds it, or once the
+     * initiative's flour was baked.
      */
     public function cancel(User $by, InitiativeReceipt $receipt, string $reason): InitiativeReceipt
     {
@@ -104,10 +108,16 @@ class InitiativeReceiptService
         }
 
         return DB::transaction(function () use ($by, $receipt, $reason): InitiativeReceipt {
+            // The initiative first: no batch takes its flour meanwhile.
+            $initiative = Initiative::query()->lockForUpdate()->findOrFail($receipt->initiative_id);
             $receipt = InitiativeReceipt::query()->lockForUpdate()->findOrFail($receipt->id);
 
             if ($receipt->isCancelled()) {
                 throw ValidationException::withMessages(['reason' => 'أُلغي هذا الاستلام من قبل.']);
+            }
+
+            if ($receipt->material?->isFlour() && bccomp((string) $receipt->quantity, $this->balances->flourOf($initiative), 3) > 0) {
+                throw ValidationException::withMessages(['reason' => 'خُبز من هذا الطحين، فلا يُلغى استلامه.']);
             }
 
             if ($receipt->material !== null) {
@@ -122,19 +132,6 @@ class InitiativeReceiptService
 
             return $receipt;
         });
-    }
-
-    /**
-     * Flour still held for one initiative, or for all of them. Baking from
-     * it takes from this in 7.3.
-     */
-    public function flourRemaining(?Initiative $initiative = null): string
-    {
-        return bcadd((string) InitiativeReceipt::query()
-            ->standing()
-            ->where('material_id', Material::flour()->id)
-            ->when($initiative, fn ($query) => $query->where('initiative_id', $initiative?->id))
-            ->sum('quantity'), '0', 3);
     }
 
     /** Money received for an initiative. */

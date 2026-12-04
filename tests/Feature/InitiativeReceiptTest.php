@@ -16,6 +16,7 @@ use App\Models\Material;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Services\FlourService;
+use App\Services\InitiativeBalanceService;
 use App\Services\InitiativeReceiptService;
 use App\Services\StockService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -61,7 +62,7 @@ class InitiativeReceiptTest extends TestCase
         $this->receive($flour, '١٠٠٫٥');
         $this->receive($flour, '20', initiative: Initiative::factory()->create());
 
-        $this->assertSame('100.500', $this->receipts->flourRemaining($this->initiative));
+        $this->assertSame('100.500', app(InitiativeBalanceService::class)->flourOf($this->initiative));
         $this->assertSame(
             ['in_store' => '160.500', 'owed' => '0.000', 'initiatives' => '120.500', 'bakery' => '40.000'],
             app(FlourService::class)->flourHeld(),
@@ -74,7 +75,7 @@ class InitiativeReceiptTest extends TestCase
         $this->receive($fuel, '50');
 
         $this->assertSame('50.000', app(StockService::class)->balance($fuel));
-        $this->assertSame('0.000', $this->receipts->flourRemaining($this->initiative));
+        $this->assertSame('0.000', app(InitiativeBalanceService::class)->flourOf($this->initiative));
     }
 
     public function test_money_touches_neither_the_store_nor_a_drawer(): void
@@ -124,7 +125,7 @@ class InitiativeReceiptTest extends TestCase
         $this->receipts->cancel($this->accountant, $receipt, 'كُتب 500 بدل 50');
 
         $this->assertSame('50.000', app(StockService::class)->balance(Material::flour()));
-        $this->assertSame('50.000', $this->receipts->flourRemaining($this->initiative));
+        $this->assertSame('50.000', app(InitiativeBalanceService::class)->flourOf($this->initiative));
 
         $this->expectException(ValidationException::class);
         $this->receipts->cancel($this->accountant, $receipt, 'مرة ثانية بالخطأ');

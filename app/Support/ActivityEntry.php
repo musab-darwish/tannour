@@ -124,6 +124,7 @@ class ActivityEntry
         'contact' => 'للتواصل',
         'sponsor.name' => 'الجهة الداعمة',
         'donation' => 'ما وصل',
+        'initiative' => 'المبادرة',
         'starts_on' => 'من تاريخ',
         'ends_on' => 'حتى تاريخ',
         'distribution' => 'طريقة التوزيع',

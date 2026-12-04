@@ -8,6 +8,7 @@ use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Initiative;
 use App\Models\InitiativeReceipt;
 use App\Models\Material;
+use App\Services\InitiativeBalanceService;
 use App\Services\InitiativeReceiptService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -104,13 +105,14 @@ class Show extends Component
         $this->toast("أُلغي استلام {$receipt->label()}.", ToastType::Warning);
     }
 
-    public function render(InitiativeReceiptService $receipts): View
+    public function render(InitiativeReceiptService $receipts, InitiativeBalanceService $balances): View
     {
         $initiative = $this->initiative();
 
         return view('livewire.initiatives.show', [
             'initiative' => $initiative,
-            'flour' => $receipts->flourRemaining($initiative),
+            'flour' => $balances->flourOf($initiative),
+            'bread' => $balances->breadOf($initiative),
             'money' => $receipts->moneyReceived($initiative),
             'materials' => Material::query()->active()->orderByRaw('code IS NULL')->orderBy('name')->get(),
             'receipts' => InitiativeReceipt::query()

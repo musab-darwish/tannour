@@ -66,7 +66,7 @@ class Day extends Component
         $batches = ProductionBatch::query()
             ->where('produced_at', '>=', WorkDay::start($day))
             ->where('produced_at', '<', WorkDay::end($day))
-            ->with(['product', 'recordedBy', 'materials.material'])
+            ->with(['product', 'recordedBy', 'materials.material', 'initiative'])
             ->oldest('produced_at')
             ->oldest('id')
             ->get();

@@ -124,7 +124,7 @@
                                 $loss = $batch->unexplainedLoss();
                             @endphp
                             <tr wire:key="day-batch-{{ $batch->id }}" @class(['opacity-60' => ! $batch->status->counts()])>
-                                <td class="cell-title tabular-nums">#{{ $batch->id }}@if ($products->count() > 1) <span class="font-normal text-ink-muted">{{ $batch->product->name }}</span>@endif</td>
+                                <td class="cell-title tabular-nums">#{{ $batch->id }}@if ($products->count() > 1) <span class="font-normal text-ink-muted">{{ $batch->product->name }}</span>@endif @if ($batch->initiative) <span class="block text-sm font-normal text-ink-muted">{{ $batch->initiative->name }}</span>@endif</td>
                                 <td data-label="الوقت"><span dir="ltr" class="tabular-nums">{{ $batch->produced_at->format('H:i') }}</span></td>
                                 <td data-label="سجّلها">{{ $batch->recordedBy->name }}</td>
                                 <td data-label="الطحين"><span class="whitespace-nowrap"><span dir="ltr" class="tabular-nums">{{ $trim($batch->flour_kg) }}</span> كغ</span></td>

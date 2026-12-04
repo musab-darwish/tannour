@@ -7,9 +7,11 @@ use App\Enums\ProductionBatchStatus;
 use App\Enums\SettingKey;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Initiative;
 use App\Models\Material;
 use App\Models\Product;
 use App\Models\ProductionBatch;
+use App\Services\InitiativeBalanceService;
 use App\Services\ProductionService;
 use App\Services\SettingsService;
 use App\Support\Numbers;
@@ -36,6 +38,9 @@ class Record extends Component
     use ShowsToasts;
 
     public string $productId = '';
+
+    /** Whose flour: an initiative's, or empty for the bakery's. */
+    public string $initiativeId = '';
 
     public string $flourKg = '';
 
@@ -188,8 +193,15 @@ class Record extends Component
             throw ValidationException::withMessages(['productId' => 'اختر المنتج.']);
         }
 
+        $initiative = ctype_digit($this->initiativeId) ? Initiative::query()->find((int) $this->initiativeId) : null;
+
+        // Never quietly the bakery's flour when another was chosen.
+        if ($initiative === null && $this->initiativeId !== '') {
+            throw ValidationException::withMessages(['initiativeId' => 'اختر مصدر الطحين من القائمة.']);
+        }
+
         try {
-            $batch = $production->record(auth()->user(), $product, $this->flourKg, $this->breadKg, $this->wasteKg, $this->cleanMaterials(), $this->requestToken);
+            $batch = $production->record(auth()->user(), $product, $this->flourKg, $this->breadKg, $this->wasteKg, $this->cleanMaterials(), $this->requestToken, $initiative);
         } catch (ValidationException $exception) {
             $fields = ['flour_kg' => 'flourKg', 'bread_kg' => 'breadKg', 'waste_kg' => 'wasteKg', 'product' => 'productId', 'request' => 'flourKg'];
 
@@ -198,12 +210,14 @@ class Record extends Component
                 ->all());
         }
 
-        // Ready for the next batch: the same materials stay, as a starting point.
-        $this->reset('flourKg', 'breadKg', 'wasteKg');
+        // Ready for the next batch: the same materials stay, as a starting point,
+        // and the flour is the bakery's again unless chosen otherwise.
+        $this->reset('initiativeId', 'flourKg', 'breadKg', 'wasteKg');
         $this->requestToken = (string) Str::uuid();
 
         $loss = $batch->unexplainedLoss();
         $this->toast("سُجّلت دفعة الإنتاج #{$batch->id}: ".Numbers::trimDecimal($batch->bread_kg).' كغ خبز من '.Numbers::trimDecimal($batch->flour_kg).' كغ طحين'
+            .($initiative !== null ? " ({$initiative->name})" : '')
             .(bccomp($loss, '0', 3) > 0 ? '، وهدر غير مفسَّر '.Numbers::trimDecimal($loss).' كغ' : '')
             .'. بانتظار تأكيد المراقب.');
     }
@@ -247,12 +261,15 @@ class Record extends Component
         $this->toast("أُلغيت دفعة الإنتاج #{$batch->id}، وعاد طحينها وموادها إلى المخزن.", ToastType::Warning);
     }
 
-    public function render(SettingsService $settings): View
+    public function render(SettingsService $settings, InitiativeBalanceService $balances): View
     {
+        $initiativeFlour = array_filter($balances->flour(), fn (string $kg): bool => bccomp($kg, '0', 3) > 0);
         ['expected' => $expected, 'loss' => $loss] = $this->figures($settings);
 
         return view('livewire.production.record', [
             'products' => Product::query()->active()->orderBy('id')->get(),
+            'initiatives' => Initiative::query()->whereKey(array_keys($initiativeFlour))->orderBy('name')->get(),
+            'initiativeFlour' => $initiativeFlour,
             'materialOptions' => Material::query()->active()->whereNull('code')->orderBy('name')->get()->keyBy('id'),
             'ratio' => $settings->get(SettingKey::FlourToBreadRatio),
             'expected' => $expected,
@@ -266,6 +283,7 @@ class Record extends Component
                 ->where(fn ($query) => $query
                     ->where('produced_at', '>=', WorkDay::start(WorkDay::today()))
                     ->orWhere('status', ProductionBatchStatus::Pending))
+                ->with('initiative')
                 ->latest('id')
                 ->get(),
         ]);

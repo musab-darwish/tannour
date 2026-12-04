@@ -20,6 +20,7 @@ use LogicException;
  * Guarded by the database too: never deleted, never rewritten, frozen
  * once decided.
  *
+ * @property ?int $initiative_id whose flour it was; null: the bakery's
  * @property string $flour_kg
  * @property string $bread_kg good bread
  * @property string $waste_kg spoiled in baking (burnt, misshapen)
@@ -32,7 +33,7 @@ use LogicException;
  * @property ?string $quality_note why, always there when bad
  */
 #[Fillable([
-    'product_id', 'flour_kg', 'bread_kg', 'waste_kg', 'bread_ratio', 'produced_at', 'recorded_by',
+    'product_id', 'initiative_id', 'flour_kg', 'bread_kg', 'waste_kg', 'bread_ratio', 'produced_at', 'recorded_by',
     'status', 'decided_at', 'decided_by', 'decision_note', 'quality', 'quality_note', 'request_token',
 ])]
 class ProductionBatch extends Model
@@ -83,6 +84,14 @@ class ProductionBatch extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * @return BelongsTo<Initiative, $this>
+     */
+    public function initiative(): BelongsTo
+    {
+        return $this->belongsTo(Initiative::class);
     }
 
     /**

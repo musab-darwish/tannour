@@ -13,10 +13,14 @@
             <x-initiative-status :initiative="$initiative" />
         </div>
 
-        <dl class="grid grid-cols-2 gap-3">
+        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div>
                 <dt class="text-sm text-ink-muted">رصيد الطحين</dt>
                 <dd class="text-2xl font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($flour) }}</span> كغ</dd>
+            </div>
+            <div>
+                <dt class="text-sm text-ink-muted">رصيد الخبز</dt>
+                <dd class="text-2xl font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($bread) }}</span> كغ</dd>
             </div>
             <div>
                 <dt class="text-sm text-ink-muted">المال المستلم</dt>

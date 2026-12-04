@@ -137,7 +137,7 @@ class Verify extends Component
         return view('livewire.production.verify', [
             'pending' => ProductionBatch::query()
                 ->where('status', ProductionBatchStatus::Pending)
-                ->with(['recordedBy', 'materials.material'])
+                ->with(['recordedBy', 'materials.material', 'initiative'])
                 ->oldest('produced_at')
                 ->get(),
             'decidedToday' => ProductionBatch::query()

@@ -15,6 +15,16 @@
                 </x-form.select>
             @endif
 
+            {{-- Only while an initiative has flour left: most days there is nothing to choose. --}}
+            @if ($initiatives->isNotEmpty() || $initiativeId !== '')
+                <x-form.select name="initiativeId" label="مصدر الطحين" wire:model="initiativeId">
+                    <option value="">طحين المخبز</option>
+                    @foreach ($initiatives as $initiative)
+                        <option value="{{ $initiative->id }}">{{ $initiative->name }} (بقي {{ $trim($initiativeFlour[$initiative->id]) }} كغ)</option>
+                    @endforeach
+                </x-form.select>
+            @endif
+
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <x-form.input name="flourKg" label="الطحين (كغ)" inputmode="decimal" autocomplete="off" blur ltr />
                 <x-form.input name="breadKg" label="الخبز الجيد (كغ)" inputmode="decimal" autocomplete="off" blur ltr />
@@ -120,6 +130,9 @@
                         <p class="flex flex-wrap items-baseline gap-x-2">
                             <span class="font-bold tabular-nums">#{{ $batch->id }}</span>
                             <span><span dir="ltr" class="tabular-nums">{{ $trim($batch->flour_kg) }}</span> كغ طحين ← <span dir="ltr" class="tabular-nums">{{ $trim($batch->bread_kg) }}</span> كغ خبز</span>
+                            @if ($batch->initiative)
+                                <span class="text-sm text-ink-muted">{{ $batch->initiative->name }}</span>
+                            @endif
                             <span class="text-sm text-ink-muted tabular-nums">{{ $batch->produced_at->gte($dayStart) ? $batch->produced_at->format('H:i') : $batch->produced_at->translatedFormat('j F، H:i') }}</span>
                         </p>
                         <span class="flex items-center gap-2">

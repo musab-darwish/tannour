@@ -49,6 +49,9 @@
                         </dl>
 
                         <p class="text-sm text-ink-muted">
+                            @if ($batch->initiative)
+                                <span class="block font-medium text-ink">طحين مبادرة {{ $batch->initiative->name }}</span>
+                            @endif
                             المتوقع <span dir="ltr" class="tabular-nums">{{ $trim($batch->expectedBread()) }}</span> كغ (× {{ $trim($batch->bread_ratio) }})
                             @if ($batch->materials->isNotEmpty())
                                 — {{ $batch->materials->map(fn ($line) => $line->material->name.' '.$trim($line->quantity).' '.$line->material->unit->symbol())->implode('، ') }}

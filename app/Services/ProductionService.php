@@ -9,6 +9,7 @@ use App\Enums\QualityRating;
 use App\Enums\SettingKey;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
+use App\Models\Initiative;
 use App\Models\Material;
 use App\Models\Product;
 use App\Models\ProductionBatch;
@@ -29,6 +30,10 @@ use Illuminate\Validation\ValidationException;
  * never entered must not cost the record of what was baked. The stock
  * screen flags the negative balance until a purchase or a count fixes it.
  *
+ * A batch baked from an initiative's flour never uses more than is left of
+ * it, so the sponsor's report stays true: the rest is a batch of its own,
+ * from the bakery's flour.
+ *
  * The production manager records; the monitor confirms, rating the bread,
  * or rejects.
  * The request token works as in a sale: the same request twice records
@@ -43,10 +48,12 @@ class ProductionService
     public function __construct(
         private readonly StockService $stock,
         private readonly SettingsService $settings,
+        private readonly InitiativeBalanceService $initiatives,
     ) {}
 
     /**
      * @param  array<mixed>  $materials  the other materials (not flour), each ['material_id', 'quantity']; checked here, whatever their shape
+     * @param  ?Initiative  $initiative  whose flour it is; null: the bakery's
      */
     public function record(
         User $by,
@@ -56,6 +63,7 @@ class ProductionService
         string $wasteKg,
         array $materials,
         string $requestToken,
+        ?Initiative $initiative = null,
     ): ProductionBatch {
         Gate::forUser($by)->authorize(Permission::RecordProduction->value);
 
@@ -72,9 +80,14 @@ class ProductionService
         ['flour' => $flour, 'bread' => $bread, 'waste' => $waste, 'materials' => $lines] = $this->prepare($product, $flourKg, $breadKg, $wasteKg, $materials);
 
         try {
-            return DB::transaction(function () use ($by, $product, $flour, $bread, $waste, $lines, $requestToken): ProductionBatch {
+            return DB::transaction(function () use ($by, $product, $flour, $bread, $waste, $lines, $requestToken, $initiative): ProductionBatch {
+                if ($initiative !== null) {
+                    $this->ensureFlourLeft($initiative, $flour);
+                }
+
                 $batch = ProductionBatch::create([
                     'product_id' => $product->id,
+                    'initiative_id' => $initiative?->id,
                     'flour_kg' => $flour,
                     'bread_kg' => $bread,
                     'waste_kg' => $waste,
@@ -95,7 +108,10 @@ class ProductionService
                 }
 
                 ActivityLog::record(ActivityDescription::ProductionRecorded, $batch, [
-                    'attributes' => ['flour_kg' => $flour, 'bread_out' => $bread, 'waste' => $waste],
+                    'attributes' => [
+                        'flour_kg' => $flour, 'bread_out' => $bread, 'waste' => $waste,
+                        ...($initiative !== null ? ['initiative' => $initiative->name] : []),
+                    ],
                 ], causer: $by);
 
                 return $batch;
@@ -213,6 +229,19 @@ class ProductionService
 
             return $batch;
         });
+    }
+
+    /** The initiative's row stays locked until the batch is saved: two batches cannot use the same flour. */
+    private function ensureFlourLeft(Initiative $initiative, string $flour): void
+    {
+        $initiative = Initiative::query()->lockForUpdate()->findOrFail($initiative->id);
+        $left = $this->initiatives->flourOf($initiative);
+
+        if (bccomp($flour, $left, 3) > 0) {
+            throw ValidationException::withMessages([
+                'flour_kg' => "بقي من طحين {$initiative->name} ".Numbers::trimDecimal($left).' كغ فقط. سجّل الباقي دفعة من طحين المخبز.',
+            ]);
+        }
     }
 
     private function lockedPending(ProductionBatch $batch, string $field): ProductionBatch

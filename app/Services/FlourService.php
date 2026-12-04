@@ -59,7 +59,7 @@ class FlourService
         private readonly PriceService $prices,
         private readonly StockService $stock,
         private readonly SettingsService $settings,
-        private readonly InitiativeReceiptService $initiativeReceipts,
+        private readonly InitiativeBalanceService $initiatives,
     ) {}
 
     /**
@@ -209,7 +209,7 @@ class FlourService
         }
 
         $owed = bcround($owed, 3);
-        $initiatives = $this->initiativeReceipts->flourRemaining();
+        $initiatives = array_reduce($this->initiatives->flour(), fn (string $sum, string $kg): string => bcadd($sum, $kg, 3), '0.000');
 
         return [
             'in_store' => $inStore,
