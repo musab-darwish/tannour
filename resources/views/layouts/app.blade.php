@@ -14,6 +14,8 @@
         @livewireStyles
     </head>
     <body class="bg-dough font-sans text-ink antialiased">
+        <x-layout.demo-banner />
+
         <div
             x-data="{ navOpen: false }"
             x-on:keydown.escape.window="navOpen = false"

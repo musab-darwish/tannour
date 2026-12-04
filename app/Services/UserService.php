@@ -7,6 +7,7 @@ use App\Enums\DefaultRole;
 use App\Enums\Permission;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\DemoMode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -38,6 +39,7 @@ class UserService
     public function create(array $attributes, array $roles, array $permissions, User $actor): User
     {
         Gate::forUser($actor)->authorize(Permission::ManageUsers->value);
+        DemoMode::refuse();
 
         // User, roles and permissions are saved together or not at all.
         return DB::transaction(function () use ($attributes, $roles, $permissions, $actor): User {
@@ -62,6 +64,7 @@ class UserService
     public function update(User $user, array $attributes, array $roles, array $permissions, User $actor): User
     {
         Gate::forUser($actor)->authorize(Permission::ManageUsers->value);
+        DemoMode::refuse();
 
         return DB::transaction(function () use ($user, $attributes, $roles, $permissions, $actor): User {
             $willBeActive = $attributes['is_active'];
@@ -104,6 +107,8 @@ class UserService
      */
     public function changeOwnPassword(User $user, string $newPassword): void
     {
+        DemoMode::refuse();
+
         DB::transaction(function () use ($user, $newPassword): void {
             $user->update([
                 'password' => $newPassword,
@@ -117,6 +122,7 @@ class UserService
     public function setActive(User $user, bool $active, User $actor): User
     {
         Gate::forUser($actor)->authorize(Permission::ManageUsers->value);
+        DemoMode::refuse();
 
         return DB::transaction(function () use ($user, $active, $actor): User {
             $this->ensureOwnerAccountsAreOnlyTouchedByOwners($user, $actor);

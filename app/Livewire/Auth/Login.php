@@ -5,6 +5,7 @@ namespace App\Livewire\Auth;
 use App\Enums\ActivityDescription;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\DemoMode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -83,9 +84,28 @@ class Login extends Component
         $this->redirectIntended(route(auth()->user()->landingRoute()));
     }
 
+    /**
+     * On the demo site: enter as one of its roles with one tap. Only the
+     * accounts listed there, and nowhere else; no password, so no visitor
+     * can lock the others out with wrong ones.
+     */
+    public function enterAs(string $username): void
+    {
+        abort_unless(DemoMode::on() && array_key_exists($username, DemoMode::ACCOUNTS), 404);
+
+        Auth::login(User::query()->where('username', $username)->firstOrFail());
+        session()->regenerate();
+
+        $this->redirect(route(auth()->user()->landingRoute()));
+    }
+
     public function render(): View
     {
-        return view('livewire.auth.login');
+        return view('livewire.auth.login', [
+            'demoAccounts' => DemoMode::on()
+                ? User::query()->whereIn('username', array_keys(DemoMode::ACCOUNTS))->with('roles')->orderBy('id')->get()
+                : null,
+        ]);
     }
 
     private function ensureIsNotRateLimited(): void

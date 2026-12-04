@@ -14,6 +14,8 @@
         @livewireStyles
     </head>
     <body class="bg-dough font-sans text-ink antialiased">
+        <x-layout.demo-banner />
+
         {{-- Layout for signed-out pages: a single centered card, no navigation. --}}
         <main class="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
             <div class="animate-fade-in text-center">

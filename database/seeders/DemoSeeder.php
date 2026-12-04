@@ -113,6 +113,9 @@ class DemoSeeder extends Seeder
             throw new RuntimeException('The demo week is for local use, tests and the demo site (DEMO_MODE) only, never a real bakery.');
         }
 
+        $demo = config('app.demo');
+        config(['app.demo' => false]);   // it uses the very services the demo refuses to visitors
+
         mt_srand(2026);
         $this->realNow = CarbonImmutable::now();
         $firstDay = WorkDay::today()->subDays(self::DAYS - 1);
@@ -130,6 +133,7 @@ class DemoSeeder extends Seeder
             $this->live();
         } finally {
             Carbon::setTestNow();
+            config(['app.demo' => $demo]);
         }
     }
 
@@ -176,11 +180,11 @@ class DemoSeeder extends Seeder
             ...$values,
             SettingKey::BakeryName->value => 'مخبز البركة البلدي',
             SettingKey::BakeryAddress->value => 'غزة، شارع عمر المختار',
-            SettingKey::BakeryPhone->value => '0599000111',
+            SettingKey::BakeryPhone->value => '0590000000',
         ], $owner);
 
         TransferMethod::query()->where('name', 'بنك فلسطين')->update(['account_holder' => 'مخبز البركة', 'account_number' => '4401220033']);
-        TransferMethod::query()->where('name', 'PalPay')->update(['account_number' => '0599000111']);
+        TransferMethod::query()->where('name', 'PalPay')->update(['account_number' => '0590000000']);
 
         $this->bread = Product::query()->orderBy('id')->firstOrFail();
 
@@ -195,9 +199,9 @@ class DemoSeeder extends Seeder
         }
 
         foreach ([
-            'shelter' => ['مركز إيواء الأمل', '0599111222', 'أبو محمد', 3],
-            'school' => ['مدرسة الشهداء', '0599333444', 'الأستاذة سعاد', 15],
-            'kitchen' => ['تكية الخير', '0599555666', 'الحاج إبراهيم', 7],
+            'shelter' => ['مركز إيواء الأمل', '0590000001', 'أبو محمد', 3],
+            'school' => ['مدرسة الشهداء', '0590000002', 'الأستاذة سعاد', 15],
+            'kitchen' => ['تكية الخير', '0590000003', 'الحاج إبراهيم', 7],
         ] as $key => [$name, $phone, $contact, $terms]) {
             $this->institutions[$key] = Customer::create([
                 'type' => CustomerType::Institution,
@@ -208,11 +212,11 @@ class DemoSeeder extends Seeder
             ]);
         }
 
-        $this->flourCustomer = Customer::create(['type' => CustomerType::Individual, 'name' => 'محمد أبو سالم', 'phone' => '0598111222']);
-        Customer::create(['type' => CustomerType::Individual, 'name' => 'فاطمة الكحلوت', 'phone' => '0597333444']);
+        $this->flourCustomer = Customer::create(['type' => CustomerType::Individual, 'name' => 'محمد أبو سالم', 'phone' => '0590000004']);
+        Customer::create(['type' => CustomerType::Individual, 'name' => 'فاطمة الكحلوت', 'phone' => '0590000005']);
 
         $suppliers = app(SupplierService::class);
-        $this->mill = $suppliers->create($owner, 'مطحنة غزة الكبرى', '0599777888');
+        $this->mill = $suppliers->create($owner, 'مطحنة غزة الكبرى', '0590000006');
         $this->shop = $suppliers->create($owner, 'بقالة الحي', '');
 
         $materials = app(MaterialService::class);

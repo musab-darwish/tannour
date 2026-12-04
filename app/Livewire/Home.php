@@ -9,6 +9,7 @@ use App\Services\BackupService;
 use App\Services\DashboardService;
 use App\Services\FlourService;
 use App\Services\ShiftService;
+use App\Support\DemoMode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Title;
@@ -42,7 +43,7 @@ class Home extends Component
             'openShifts' => $seesFigures ? $dashboard->openShifts() : collect(),
             'canCloseOthers' => $user->can(Permission::CloseOthersShifts->value),
             // Whoever runs the system's settings is told whether backups happen.
-            'backup' => $user->can(Permission::ManageSettings->value)
+            'backup' => $user->can(Permission::ManageSettings->value) && ! DemoMode::on()
                 ? ['latest' => $backups->latest(), 'stale' => $backups->isStale()]
                 : null,
         ]);

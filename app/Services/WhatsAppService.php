@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\SettingKey;
 use App\Models\Invoice;
+use App\Support\DemoMode;
 use App\Support\Money;
 use App\Support\Numbers;
 
@@ -45,9 +46,17 @@ class WhatsAppService
             : null;
     }
 
-    /** The link to send an institution's invoice, or null when its phone cannot take one. */
+    /**
+     * The link to send an institution's invoice, or null when its phone
+     * cannot take one. On the demo site it names no one: the visitor picks
+     * whom to send it to, so no stranger is written to.
+     */
     public function invoiceLink(Invoice $invoice): ?string
     {
+        if (DemoMode::on()) {
+            return 'https://wa.me/?text='.rawurlencode($this->invoiceMessage($invoice));
+        }
+
         $number = $this->number($invoice->customer?->phone);
 
         return $number !== null ? "https://wa.me/{$number}?text=".rawurlencode($this->invoiceMessage($invoice)) : null;

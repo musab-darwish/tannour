@@ -85,7 +85,8 @@ class ActivityLog
      */
     private static function requestContext(): array
     {
-        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+        // On the demo site every visitor can read the log: no one's address is kept.
+        if (DemoMode::on() || (app()->runningInConsole() && ! app()->runningUnitTests())) {
             return [];
         }
 

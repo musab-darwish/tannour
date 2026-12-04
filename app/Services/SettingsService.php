@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Models\TransferMethod;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\DemoMode;
 use App\Support\Numbers;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -103,6 +104,7 @@ class SettingsService
     public function save(array $values, User $actor): void
     {
         Gate::forUser($actor)->authorize(Permission::ManageSettings->value);
+        DemoMode::refuse();
 
         $input = [];
         $rules = [];
@@ -139,6 +141,7 @@ class SettingsService
     public function setLogo(UploadedFile $file, User $actor): void
     {
         Gate::forUser($actor)->authorize(Permission::ManageSettings->value);
+        DemoMode::refuse();
 
         $old = $this->get(SettingKey::BakeryLogo);
         $path = $file->store('branding', self::LOGO_DISK);
@@ -154,6 +157,7 @@ class SettingsService
     public function removeLogo(User $actor): void
     {
         Gate::forUser($actor)->authorize(Permission::ManageSettings->value);
+        DemoMode::refuse();
 
         $old = $this->get(SettingKey::BakeryLogo);
 

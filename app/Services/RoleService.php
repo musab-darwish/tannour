@@ -7,6 +7,7 @@ use App\Enums\DefaultRole;
 use App\Enums\Permission;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\DemoMode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +36,7 @@ class RoleService
     public function create(string $name, array $permissions, User $actor): Role
     {
         Gate::forUser($actor)->authorize(Permission::ManageRoles->value);
+        DemoMode::refuse();
 
         return DB::transaction(function () use ($name, $permissions, $actor): Role {
             $this->ensureActorHolds($permissions, $actor);
@@ -62,6 +64,7 @@ class RoleService
     public function update(Role $role, string $name, array $permissions, User $actor): Role
     {
         Gate::forUser($actor)->authorize(Permission::ManageRoles->value);
+        DemoMode::refuse();
 
         return DB::transaction(function () use ($role, $name, $permissions, $actor): Role {
             $this->ensureNotOwnerRole($role);
@@ -94,6 +97,7 @@ class RoleService
     public function delete(Role $role, User $actor): void
     {
         Gate::forUser($actor)->authorize(Permission::ManageRoles->value);
+        DemoMode::refuse();
 
         DB::transaction(function () use ($role, $actor): void {
             if ($this->isDefault($role)) {

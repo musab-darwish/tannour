@@ -3,15 +3,19 @@
 namespace App\Providers;
 
 use App\Enums\DefaultRole;
+use App\Enums\ToastType;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\User;
 use App\Services\SettingsService;
+use App\Support\RefusedInDemo;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Component;
 use Livewire\Livewire;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -52,6 +56,14 @@ class AppServiceProvider extends ServiceProvider
             //    permission. Null (not false) leaves abilities that are not
             //    permissions, such as policies, to Laravel.
             return $user->checkPermissionTo($ability) ?: null;
+        });
+
+        // What the demo site refuses, from any screen, is said in a toast.
+        Livewire::listen('exception', function (Component $component, Throwable $exception, callable $stopPropagation): void {
+            if ($exception instanceof RefusedInDemo) {
+                $component->dispatch('toast', message: $exception->getMessage(), type: ToastType::Info->value);
+                $stopPropagation();
+            }
         });
 
         // Livewire actions go to its own update route, not the page's route.

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Permission;
 use App\Models\TransferMethod;
 use App\Models\User;
+use App\Support\DemoMode;
 use App\Support\Numbers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Gate;
@@ -53,6 +54,7 @@ class TransferMethodService
     public function create(User $by, string $name, string $accountHolder = '', string $accountNumber = ''): TransferMethod
     {
         Gate::forUser($by)->authorize(Permission::ManageSettings->value);
+        DemoMode::refuse();
 
         $attributes = $this->validated($name, $accountHolder, $accountNumber);
 
@@ -66,6 +68,7 @@ class TransferMethodService
     public function update(User $by, TransferMethod $method, string $name, string $accountHolder, string $accountNumber): TransferMethod
     {
         Gate::forUser($by)->authorize(Permission::ManageSettings->value);
+        DemoMode::refuse();
 
         $attributes = $this->validated($name, $accountHolder, $accountNumber, $method);
 
@@ -79,6 +82,7 @@ class TransferMethodService
     public function setActive(User $by, TransferMethod $method, bool $active): TransferMethod
     {
         Gate::forUser($by)->authorize(Permission::ManageSettings->value);
+        DemoMode::refuse();
 
         $method->update(['is_active' => $active]);
 

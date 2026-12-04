@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\DemoMode;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -15,4 +16,10 @@ Artisan::command('inspire', function () {
  */
 Schedule::command('app:backup')
     ->dailyAt(config('backup.daily_at'))
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->skip(fn (): bool => DemoMode::on());
+
+// The demo site's data is built again, so it always ends at the present.
+Schedule::command('demo:reset')
+    ->cron('30 4,10,16,22 * * *')
+    ->when(fn (): bool => DemoMode::on());
