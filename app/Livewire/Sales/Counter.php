@@ -7,9 +7,11 @@ use App\Enums\Permission;
 use App\Enums\SettingKey;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\Shift;
 use App\Models\TransferMethod;
+use App\Services\InitiativeBalanceService;
 use App\Services\SaleService;
 use App\Services\SettingsService;
 use App\Services\ShiftService;
@@ -51,6 +53,9 @@ class Counter extends Component
 
     /** Kilos, kept as text: a weight never passes through a float. */
     public string $quantity = '';
+
+    /** The initiative sold from, at its subsidized price; empty: a usual sale. */
+    public string $initiativeId = '';
 
     public string $method = 'cash';
 
@@ -122,6 +127,12 @@ class Counter extends Component
         $this->resetValidation('discount');
     }
 
+    public function updatedInitiativeId(): void
+    {
+        $this->resetValidation();
+        $this->reset('discounting', 'discount', 'discountReason');
+    }
+
     public function setReceived(string $note): void
     {
         if (in_array($note, self::NOTES, true)) {
@@ -166,7 +177,7 @@ class Counter extends Component
         $this->confirmingWeight = false;
     }
 
-    public function render(SaleService $sales, ShiftService $shifts, SettingsService $settings): View
+    public function render(SaleService $sales, ShiftService $shifts, SettingsService $settings, InitiativeBalanceService $balances): View
     {
         $shift = $shifts->openShiftOf(auth()->user());
         $priceError = null;
@@ -178,8 +189,9 @@ class Counter extends Component
             $priceError = $exception->validator->errors()->first();
         }
 
-        [$quote, $quoteError, $discountError] = $this->quote($sales);
-        $canDiscount = auth()->user()->can(Permission::GiveDiscount->value);
+        $initiative = $this->initiative();
+        [$quote, $quoteError, $discountError] = $this->quote($sales, $initiative);
+        $canDiscount = $this->initiativeId === '' && auth()->user()->can(Permission::GiveDiscount->value);
         $maxDiscountPercent = $canDiscount ? $sales->maxDiscountPercent(auth()->user()) : null;
 
         return view('livewire.sales.counter', [
@@ -191,7 +203,8 @@ class Counter extends Component
             'discountError' => $discountError,
             'shift' => $shift,
             'canTakeCash' => $this->canTakeCash($shift),
-            'price' => $price,
+            'price' => $initiative !== null ? $initiative->subsidized_price : $price?->value,
+            'initiatives' => $balances->onSale(),
             'priceError' => $priceError,
             'quote' => $quote,
             'quoteError' => $quoteError,
@@ -225,6 +238,7 @@ class Counter extends Component
                 reference: $method === PaymentMethod::Transfer ? $this->reference : null,
                 discount: $this->discountInPlay(),
                 discountReason: $this->discountInPlay() !== null ? $this->discountReason : null,
+                initiative: $this->initiative(),
             );
         } catch (ValidationException $exception) {
             $this->confirmingWeight = false;
@@ -251,7 +265,7 @@ class Counter extends Component
     private function startNextSale(): void
     {
         $this->requestToken = (string) Str::uuid();
-        $this->reset('quantity', 'reference', 'received', 'confirmingWeight', 'discounting', 'discount', 'discountReason');
+        $this->reset('quantity', 'initiativeId', 'reference', 'received', 'confirmingWeight', 'discounting', 'discount', 'discountReason');
         $this->resetValidation();
 
         if ($this->canTakeCash(app(ShiftService::class)->openShiftOf(auth()->user()))) {
@@ -266,7 +280,7 @@ class Counter extends Component
      */
     private function onThisScreen(ValidationException $exception): ValidationException
     {
-        $fields = ['transfer_method' => 'transferMethodId', 'allocations' => 'quantity', 'amount' => 'quantity', 'discount_reason' => 'discountReason'];
+        $fields = ['initiative' => 'initiativeId', 'transfer_method' => 'transferMethodId', 'allocations' => 'quantity', 'amount' => 'quantity', 'discount_reason' => 'discountReason'];
 
         return ValidationException::withMessages(collect($exception->errors())
             ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? $field => $messages])
@@ -280,7 +294,7 @@ class Counter extends Component
      *
      * @return array{0: ?array{subtotal: string, discount: string, rounding: string, total: string}, 1: ?string, 2: ?string}
      */
-    private function quote(SaleService $sales): array
+    private function quote(SaleService $sales, ?Initiative $initiative): array
     {
         $quantity = Numbers::normalizeDigits(trim($this->quantity));
 
@@ -289,7 +303,7 @@ class Counter extends Component
         }
 
         try {
-            return [$sales->quote($quantity, discount: $this->discountInPlay() ?? '0.00'), null, null];
+            return [$sales->quote($quantity, discount: $this->discountInPlay() ?? '0.00', initiative: $initiative), null, null];
         } catch (ValidationException $exception) {
             $errors = $exception->errors();
 
@@ -297,6 +311,12 @@ class Counter extends Component
                 ? [null, null, $errors['discount'][0]]
                 : [null, $exception->validator->errors()->first(), null];
         }
+    }
+
+    /** A choice that is not an initiative fails: never a usual sale by surprise. */
+    private function initiative(): ?Initiative
+    {
+        return $this->initiativeId === '' ? null : Initiative::query()->findOrFail($this->initiativeId);
     }
 
     /**

@@ -37,7 +37,7 @@ use LogicException;
  * @property ?Carbon $cancelled_at
  */
 #[Fillable([
-    'number', 'type', 'status', 'customer_id', 'order_id', 'shift_id', 'issued_at', 'issued_by',
+    'number', 'type', 'status', 'customer_id', 'order_id', 'initiative_id', 'shift_id', 'issued_at', 'issued_by',
     'subtotal', 'discount', 'discount_reason', 'rounding', 'total', 'paid', 'due_date',
     'issuer', 'request_token', 'printed_count', 'cancelled_at', 'cancelled_by', 'cancelled_reason',
 ])]
@@ -96,6 +96,16 @@ class Invoice extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * Whose bread it was, when sold at an initiative's subsidized price.
+     *
+     * @return BelongsTo<Initiative, $this>
+     */
+    public function initiative(): BelongsTo
+    {
+        return $this->belongsTo(Initiative::class);
     }
 
     /**

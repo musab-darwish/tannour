@@ -29,12 +29,38 @@
             </div>
         @endif
 
+        {{-- Whose bread: shown only while an initiative has bread to sell. --}}
+        @if ($initiatives->isNotEmpty() || $initiativeId !== '')
+            <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="kind-title">
+                <h2 id="kind-title" class="text-lg font-bold">نوع البيع</h2>
+
+                <div class="grid grid-cols-2 gap-3" role="radiogroup" aria-labelledby="kind-title">
+                    @foreach (['' => 'عادي'] + $initiatives->pluck('name', 'id')->all() as $id => $name)
+                        <label
+                            wire:key="kind-{{ $id }}"
+                            class="relative flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-line px-3 py-3 text-center font-bold transition-colors has-checked:border-crust has-checked:bg-wheat-soft"
+                        >
+                            <input type="radio" wire:model.live="initiativeId" value="{{ $id }}" class="sr-only">
+                            {{ $name }}
+                            @if ($id !== '')
+                                <span class="text-sm font-normal text-ink-muted">مدعوم</span>
+                            @endif
+                        </label>
+                    @endforeach
+                </div>
+
+                @error('initiativeId')
+                    <p role="alert" class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+                @enderror
+            </section>
+        @endif
+
         {{-- The weight --}}
         <section class="@container flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="weight-title">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="weight-title" class="text-lg font-bold">الوزن</h2>
                 @if ($price)
-                    <p class="text-ink-muted">سعر الكيلو <x-money :amount="$price->value" class="font-bold text-ink" /></p>
+                    <p class="text-ink-muted">سعر الكيلو <x-money :amount="$price" class="font-bold text-ink" /></p>
                 @endif
             </div>
 

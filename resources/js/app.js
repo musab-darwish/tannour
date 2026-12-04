@@ -150,7 +150,8 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
-            if (event.target.closest('input, select, textarea, [contenteditable]')) {
+            // A choice just made (kind of sale, way to pay) does not stop the weight from being typed.
+            if (event.target.closest('input:not([type=radio]), select, textarea, [contenteditable]')) {
                 return;
             }
 

@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Enums\InitiativeDistribution;
+use App\Enums\InvoiceStatus;
 use App\Enums\ProductionBatchStatus;
 use App\Models\Initiative;
 use App\Models\InitiativeBreadExit;
 use App\Models\InitiativeReceipt;
+use App\Models\InvoiceItem;
 use App\Models\Material;
 use App\Models\ProductionBatch;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * An initiative's two balances, worked out from the records and never
@@ -16,7 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * - flour: what arrived, less what its batches used.
  * - bread: what its batches gave (good bread), less what was given out for
- *   free or spoiled.
+ *   free, spoiled, or sold at its subsidized price.
  *
  * A batch counts from the moment it is recorded, so its bread can be given
  * out fresh; rejected or cancelled, it counts in neither. Whoever spends
@@ -55,11 +59,30 @@ class InitiativeBalanceService
 
     public function breadOf(Initiative $initiative): string
     {
-        return bcsub(
-            (string) $this->batches()->where('initiative_id', $initiative->id)->sum('bread_kg'),
-            (string) InitiativeBreadExit::query()->standing()->where('initiative_id', $initiative->id)->sum('bread_kg'),
-            3,
-        );
+        $baked = (string) $this->batches()->where('initiative_id', $initiative->id)->sum('bread_kg');
+        $left = (string) InitiativeBreadExit::query()->standing()->where('initiative_id', $initiative->id)->sum('bread_kg');
+        $sold = (string) InvoiceItem::query()
+            ->whereHas('invoice', fn (Builder $invoice): Builder => $invoice
+                ->where('initiative_id', $initiative->id)
+                ->where('status', '!=', InvoiceStatus::Cancelled))
+            ->sum('quantity');
+
+        return bcsub(bcsub($baked, $left, 3), $sold, 3);
+    }
+
+    /**
+     * The initiatives the counter can sell from: sold ones, with bread left.
+     * An ended one stays until its bread runs out, so none is wasted.
+     *
+     * @return Collection<int, Initiative>
+     */
+    public function onSale(): Collection
+    {
+        return Initiative::query()
+            ->where('distribution', '!=', InitiativeDistribution::Free)
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Initiative $initiative): bool => bccomp($this->breadOf($initiative), '0', 3) > 0);
     }
 
     /**

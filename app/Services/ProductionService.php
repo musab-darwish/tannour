@@ -211,7 +211,7 @@ class ProductionService
             $batch = $this->lockedPending($batch, 'reason');
 
             if ($initiative !== null && bccomp($batch->bread_kg, $this->initiatives->breadOf($initiative), 3) > 0) {
-                throw ValidationException::withMessages(['reason' => "خرج من خبز هذه الدفعة لمبادرة {$initiative->name}. يُلغى تسجيل خروجه أولاً."]);
+                throw ValidationException::withMessages(['reason' => "وُزّع أو بيع من خبز هذه الدفعة لمبادرة {$initiative->name}. يُلغى ذلك أولاً."]);
             }
 
             $batch->load('materials.material');

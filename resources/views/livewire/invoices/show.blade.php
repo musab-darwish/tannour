@@ -52,6 +52,12 @@
                     @endif
                 </dd>
             </div>
+            @if ($invoice->initiative)
+                <div>
+                    <dt class="text-sm text-ink-muted">بيع مدعوم من مبادرة</dt>
+                    <dd class="font-medium">{{ $invoice->initiative->name }}</dd>
+                </div>
+            @endif
             @if ($invoice->order)
                 <div>
                     <dt class="text-sm text-ink-muted">الطلب</dt>

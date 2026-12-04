@@ -12,6 +12,7 @@ use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Enums\SequenceName;
 use App\Enums\SettingKey;
+use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Price;
@@ -53,6 +54,7 @@ class SaleService
         private readonly SequenceService $sequences,
         private readonly PaymentService $payments,
         private readonly SettingsService $settings,
+        private readonly InitiativeBalanceService $initiatives,
     ) {}
 
     /**
@@ -64,6 +66,9 @@ class SaleService
      * discount" permission, a written reason, and stays within the cashier's
      * own limit as a percentage of the invoice; the owner has no limit. It
      * never covers the whole invoice: free bread comes from initiatives.
+     *
+     * From an initiative: at its subsidized price, with no discount, and
+     * never more than is left of its bread.
      */
     public function sellDirect(
         User $cashier,
@@ -75,6 +80,7 @@ class SaleService
         ?Product $product = null,
         ?string $discount = null,
         ?string $discountReason = null,
+        ?Initiative $initiative = null,
     ): Invoice {
         Gate::forUser($cashier)->authorize(Permission::CreateSales->value);
 
@@ -89,21 +95,22 @@ class SaleService
         $discount = $discount !== null && trim($discount) !== '' ? trim($discount) : '0.00';
         $discountReason = $discountReason !== null && trim($discountReason) !== '' ? trim($discountReason) : null;
 
-        ['product' => $product, 'price' => $price, 'subtotal' => $lineTotal, 'discount' => $discount, 'rounding' => $rounding, 'total' => $total]
-            = $this->quote($quantity, $product, $discount);
+        ['product' => $product, 'unit_price' => $unitPrice, 'subtotal' => $lineTotal, 'discount' => $discount, 'rounding' => $rounding, 'total' => $total]
+            = $this->quote($quantity, $product, $discount, $initiative);
 
         if (bccomp($discount, '0', 2) > 0) {
             $this->ensureDiscountAllowed($cashier, $discount, $lineTotal, $discountReason);
         }
 
         try {
-            return DB::transaction(fn (): Invoice => $this->sequences->issue(
+            $issue = fn (): Invoice => $this->sequences->issue(
                 SequenceName::Invoices,
-                function (int $number) use ($cashier, $requestToken, $quantity, $method, $transferMethod, $reference, $product, $price, $lineTotal, $discount, $discountReason, $rounding, $total): Invoice {
+                function (int $number) use ($cashier, $requestToken, $quantity, $method, $transferMethod, $reference, $product, $unitPrice, $lineTotal, $discount, $discountReason, $rounding, $total, $initiative): Invoice {
                     $invoice = Invoice::create([
                         'number' => $number,
                         'type' => InvoiceType::Direct,
                         'status' => InvoiceStatus::Unpaid,
+                        'initiative_id' => $initiative?->id,
                         // A locking read: it sees the shift as it is now (not as the
                         // transaction first saw it), and holds it, so the invoice and
                         // its payment always land in the same shift, or in none.
@@ -123,10 +130,10 @@ class SaleService
                     $invoice->items()->create([
                         'product_id' => $product->id,
                         'kind' => InvoiceItemKind::Product,
-                        'description' => $product->name,
+                        'description' => $initiative !== null ? "{$product->name} (مدعوم)" : $product->name,
                         'quantity' => $quantity,
                         'unit' => $product->unit,
-                        'unit_price' => $price->value,
+                        'unit_price' => $unitPrice,
                         'total' => $lineTotal,
                     ]);
 
@@ -159,7 +166,31 @@ class SaleService
 
                     return $invoice->refresh();
                 },
-            ));
+            );
+
+            return DB::transaction(function () use ($issue, $initiative, $quantity, $requestToken, $cashier): Invoice {
+                if ($initiative === null) {
+                    return $issue();
+                }
+
+                // Locked until the sale is saved: two cashiers never sell the same bread.
+                $initiative = Initiative::query()->lockForUpdate()->findOrFail($initiative->id);
+
+                // The same request may have been saved while this one waited.
+                $saved = $this->alreadySaved($requestToken, $cashier);
+
+                if ($saved !== null) {
+                    return $saved;
+                }
+
+                $left = $this->initiatives->breadOf($initiative);
+
+                if (bccomp($quantity, $left, 3) > 0) {
+                    throw ValidationException::withMessages(['quantity' => "بقي من خبز {$initiative->name} ".Numbers::trimDecimal($left).' كغ فقط.']);
+                }
+
+                return $issue();
+            });
         } catch (UniqueConstraintViolationException $exception) {
             // The same request arrived twice at the same moment: the first
             // one saved, this one hit the unique token. Return the saved one.
@@ -173,17 +204,26 @@ class SaleService
      * cashier chooses; sellDirect() works it out again at the moment of
      * saving, from the same code.
      *
-     * @return array{product: Product, price: Price, subtotal: string, discount: string, rounding: string, total: string}
+     * @param  ?Initiative  $initiative  sold at its subsidized price
+     * @return array{product: Product, unit_price: string, subtotal: string, discount: string, rounding: string, total: string}
      */
-    public function quote(string $quantity, ?Product $product = null, string $discount = '0.00'): array
+    public function quote(string $quantity, ?Product $product = null, string $discount = '0.00', ?Initiative $initiative = null): array
     {
         $this->ensureValidQuantity($quantity);
         $this->ensureValidDiscount($discount);
 
         $product = $this->productOnSale($product);
-        $price = $this->priceOf($product);
+        $unitPrice = $this->priceOf($product)->value;
 
-        $subtotal = InvoiceItem::lineTotal($quantity, $price->value);
+        if ($initiative !== null) {
+            $unitPrice = $this->subsidizedPrice($initiative, $unitPrice);
+
+            if (bccomp($discount, '0', 2) > 0) {
+                throw ValidationException::withMessages(['discount' => 'لا خصم على البيع المدعوم: سعره مخفَّض أصلاً.']);
+            }
+        }
+
+        $subtotal = InvoiceItem::lineTotal($quantity, $unitPrice);
         $afterDiscount = bcsub($subtotal, $discount, 2);
         $total = Money::roundToStep($afterDiscount, $this->settings->get(SettingKey::RoundingStep));
 
@@ -195,7 +235,7 @@ class SaleService
 
         return [
             'product' => $product,
-            'price' => $price,
+            'unit_price' => $unitPrice,
             'subtotal' => $subtotal,
             'discount' => bcadd($discount, '0', 2),
             'rounding' => bcsub($total, $afterDiscount, 2),
@@ -242,6 +282,22 @@ class SaleService
     {
         return $this->prices->current(PriceType::BreadPerKg, $product)
             ?? throw ValidationException::withMessages(['product' => "لم يُحدَّد سعر بيع {$product->name} بعد."]);
+    }
+
+    /** Refused above the usual price: a slip like 25 for 2.5 would cost people more, not less. */
+    private function subsidizedPrice(Initiative $initiative, string $usualPrice): string
+    {
+        if (! $initiative->distribution->isSold() || $initiative->subsidized_price === null) {
+            throw ValidationException::withMessages(['initiative' => "خبز {$initiative->name} للتوزيع المجاني، لا للبيع."]);
+        }
+
+        if (bccomp($initiative->subsidized_price, $usualPrice, 2) > 0) {
+            throw ValidationException::withMessages([
+                'initiative' => "سعر {$initiative->name} (".Money::display($initiative->subsidized_price).') أعلى من السعر العادي. يصححه من يدير المبادرات.',
+            ]);
+        }
+
+        return $initiative->subsidized_price;
     }
 
     /**
