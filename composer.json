@@ -5,7 +5,7 @@
     "description": "Management system for a neighbourhood bakery that sells by the kilo.",
     "license": "proprietary",
     "require": {
-        "php": "^8.3",
+        "php": "^8.5",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^4.4",

@@ -1,0 +1,73 @@
+# The deploy scripts on a real, empty Ubuntu 24.04, as a new server is: set
+# up, released twice, and asked the questions a visitor (or a thief) would.
+name: Deploy rehearsal
+
+on:
+  push:
+    branches: [main, 'deploy-*']
+    paths: ['deploy/**', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Pack, as deploy.ps1 does
+        run: |
+          npm ci
+          npm run build
+          git archive --format=tar --output=/tmp/tannour.tar HEAD
+          tar -rf /tmp/tannour.tar public/build
+
+      - name: A new server
+        run: |
+          sudo snap install lxd || true
+          sudo lxd init --auto
+          # Docker, on GitHub's machines, blocks the container's way out.
+          sudo iptables -P FORWARD ACCEPT
+          sudo lxc launch ubuntu:24.04 server
+          sudo lxc exec server -- cloud-init status --wait
+          sudo lxc file push deploy/setup.sh server/root/setup.sh
+
+      - name: Set up, and again
+        run: |
+          sudo lxc exec server -- bash /root/setup.sh tannour.localhost
+          sudo lxc exec server -- sha256sum /var/www/tannour/.env > /tmp/before
+          # The second time with an SSH key in place, as most servers come.
+          ssh-keygen -q -t ed25519 -N '' -f /tmp/key
+          sudo lxc file push /tmp/key.pub server/root/.ssh/authorized_keys --create-dirs
+          sudo lxc exec server -- bash /root/setup.sh tannour.localhost
+          sudo lxc exec server -- sha256sum /var/www/tannour/.env | diff /tmp/before -
+
+      - name: Release twice
+        run: |
+          for release in 20260101000001 20260101000002; do
+            sudo lxc file push /tmp/tannour.tar server/tmp/tannour.tar
+            sudo lxc exec server -- bash -c "mkdir -p /var/www/tannour/releases/$release && tar -xf /tmp/tannour.tar -C /var/www/tannour/releases/$release && rm /tmp/tannour.tar && bash /var/www/tannour/releases/$release/deploy/release.sh"
+          done
+
+      - name: Ask the site, after the server restarts
+        run: |
+          sudo lxc restart server
+          sudo lxc exec server -- systemctl is-system-running --wait || true
+          sleep 60
+          sudo lxc file push deploy/check.sh server/root/check.sh
+          sudo lxc exec server -- bash /root/check.sh tannour.localhost
+
+      - name: What the server says, when something failed
+        if: failure()
+        run: |
+          sudo lxc exec server -- bash -c 'journalctl -n 60 --no-pager -u caddy -u mysql -u php8.5-fpm; tail -n 40 /var/www/tannour/storage/logs/*.log' || true
