@@ -75,3 +75,9 @@ jobs:
       # A skipped test is a check that did not happen: it fails here.
       - name: Tests
         run: php vendor/bin/phpunit --no-progress --fail-on-skipped
+
+      # Last, so a flaw published today never hides the results above.
+      - name: Known vulnerabilities
+        run: |
+          composer audit --locked
+          npm audit
