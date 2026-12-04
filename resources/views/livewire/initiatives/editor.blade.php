@@ -32,8 +32,9 @@
         </fieldset>
 
         @if ($form->isSold())
-            <div class="animate-fade-in">
+            <div class="grid animate-fade-in gap-5 sm:grid-cols-2">
                 <x-form.input name="form.subsidized_price" label="سعر الكيلو المدعوم" inputmode="decimal" autocomplete="off" ltr />
+                <x-form.input name="form.per_person_limit_kg" label="حد الشخص في اليوم، كغ (اختياري)" inputmode="decimal" autocomplete="off" hint="لوقت الشح: يطلب الكاشير رقم الهوية. فارغ: بلا حد." ltr />
             </div>
         @endif
     </section>

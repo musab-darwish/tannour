@@ -18,10 +18,12 @@ use App\Models\InvoiceItem;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\Shift;
+use App\Models\SubsidizedClaim;
 use App\Models\TransferMethod;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
+use App\Support\NationalId;
 use App\Support\Numbers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +70,8 @@ class SaleService
      * never covers the whole invoice: free bread comes from initiatives.
      *
      * From an initiative: at its subsidized price, with no discount, and
-     * never more than is left of its bread.
+     * never more than is left of its bread. One with a daily limit per person
+     * needs the buyer's ID number ($personId), which is never stored.
      */
     public function sellDirect(
         User $cashier,
@@ -81,6 +84,7 @@ class SaleService
         ?string $discount = null,
         ?string $discountReason = null,
         ?Initiative $initiative = null,
+        string $personId = '',
     ): Invoice {
         Gate::forUser($cashier)->authorize(Permission::CreateSales->value);
 
@@ -168,7 +172,7 @@ class SaleService
                 },
             );
 
-            return DB::transaction(function () use ($issue, $initiative, $quantity, $requestToken, $cashier): Invoice {
+            return DB::transaction(function () use ($issue, $initiative, $quantity, $requestToken, $cashier, $personId): Invoice {
                 if ($initiative === null) {
                     return $issue();
                 }
@@ -189,7 +193,15 @@ class SaleService
                     throw ValidationException::withMessages(['quantity' => "بقي من خبز {$initiative->name} ".Numbers::trimDecimal($left).' كغ فقط.']);
                 }
 
-                return $issue();
+                if ($initiative->per_person_limit_kg === null) {
+                    return $issue();
+                }
+
+                $claim = $this->claimWithinLimit($initiative, $personId, $quantity);
+                $invoice = $issue();
+                SubsidizedClaim::create(['invoice_id' => $invoice->id, 'id_hash' => $claim]);
+
+                return $invoice;
             });
         } catch (UniqueConstraintViolationException $exception) {
             // The same request arrived twice at the same moment: the first
@@ -282,6 +294,32 @@ class SaleService
     {
         return $this->prices->current(PriceType::BreadPerKg, $product)
             ?? throw ValidationException::withMessages(['product' => "لم يُحدَّد سعر بيع {$product->name} بعد."]);
+    }
+
+    /** The buyer's hash, once sure they stay within the day's limit. A cancelled sale does not count. */
+    private function claimWithinLimit(Initiative $initiative, string $personId, string $quantity): string
+    {
+        $personId = Numbers::normalizeDigits(trim($personId));
+
+        if (! NationalId::isValid($personId)) {
+            throw ValidationException::withMessages(['personId' => $personId === '' ? 'اكتب رقم هوية الزبون.' : 'رقم الهوية غير صحيح: راجع أرقامه التسعة.']);
+        }
+
+        $hash = SubsidizedClaim::hash($initiative, $personId);
+
+        $taken = (string) InvoiceItem::query()
+            ->whereIn('invoice_id', SubsidizedClaim::query()->where('id_hash', $hash)->select('invoice_id'))
+            ->whereRelation('invoice', 'status', '!=', InvoiceStatus::Cancelled)
+            ->sum('quantity');
+        $left = bcsub((string) $initiative->per_person_limit_kg, $taken, 3);
+
+        if (bccomp($quantity, $left, 3) > 0) {
+            throw ValidationException::withMessages(['personId' => bccomp($left, '0', 3) > 0
+                ? 'بقي لصاحب هذه الهوية اليوم '.Numbers::trimDecimal($left).' كغ فقط.'
+                : 'أخذ صاحب هذه الهوية حصته اليوم.']);
+        }
+
+        return $hash;
     }
 
     /** Refused above the usual price: a slip like 25 for 2.5 would cost people more, not less. */

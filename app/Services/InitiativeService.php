@@ -29,6 +29,7 @@ class InitiativeService
         'ends_on' => 'تاريخ النهاية',
         'distribution' => 'طريقة التوزيع',
         'subsidized_price' => 'سعر الكيلو المدعوم',
+        'per_person_limit_kg' => 'حد الشخص في اليوم',
     ];
 
     public function saveSponsor(User $by, ?Sponsor $sponsor, string $name, string $contact = ''): Sponsor
@@ -51,13 +52,15 @@ class InitiativeService
     }
 
     /**
-     * @param  array<string, string>  $input  as typed: sponsor_id, name, starts_on, ends_on, distribution, subsidized_price
+     * @param  array<string, string>  $input  as typed: sponsor_id, name, starts_on, ends_on, distribution, subsidized_price, per_person_limit_kg
      */
     public function save(User $by, ?Initiative $initiative, array $input): Initiative
     {
         Gate::forUser($by)->authorize(Permission::ManageInitiatives->value);
 
         $isSold = InitiativeDistribution::tryFrom($input['distribution'])?->isSold() ?? false;
+
+        $limit = Numbers::normalizeDigits(trim($input['per_person_limit_kg'] ?? ''));
 
         $attributes = [
             'sponsor_id' => $input['sponsor_id'],
@@ -67,6 +70,7 @@ class InitiativeService
             'distribution' => $input['distribution'],
             // Bread that is given away has no price, whatever was left in the field.
             'subsidized_price' => $isSold ? Numbers::normalizeDigits(trim($input['subsidized_price'])) : null,
+            'per_person_limit_kg' => $isSold && $limit !== '' ? $limit : null,
         ];
 
         Validator::make($attributes, [
@@ -76,10 +80,12 @@ class InitiativeService
             'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'distribution' => ['required', Rule::enum(InitiativeDistribution::class)],
             'subsidized_price' => $isSold ? ['required', 'regex:/^\d{1,4}(\.\d{1,2})?$/', 'gt:0'] : ['nullable'],
+            'per_person_limit_kg' => ['nullable', 'regex:/^\d{1,3}(\.\d{1,3})?$/', 'gt:0'],
         ], [
             'sponsor_id.required' => 'اختر الجهة الداعمة.',
             'ends_on.after_or_equal' => 'تاريخ النهاية قبل تاريخ البداية.',
             'subsidized_price.*' => 'اكتب سعر الكيلو المدعوم: رقم أكبر من صفر، بخانتين عشريتين على الأكثر.',
+            'per_person_limit_kg.*' => 'الحد وزن بالكيلو أكبر من صفر، أو اتركه فارغاً بلا حد.',
         ], self::ATTRIBUTES)->validate();
 
         $initiative ??= new Initiative;

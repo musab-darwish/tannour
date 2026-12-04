@@ -63,6 +63,15 @@ class InitiativeTest extends TestCase
         ];
     }
 
+    public function test_the_daily_limit_is_optional_and_only_for_sold_bread(): void
+    {
+        $initiative = $this->initiatives->save($this->accountant, null, $this->input(['per_person_limit_kg' => '٢٫٥']))->fresh();
+        $this->assertSame('2.500', $initiative->per_person_limit_kg);
+
+        $this->initiatives->save($this->accountant, $initiative, $this->input(['per_person_limit_kg' => '2.5', 'distribution' => 'free']));
+        $this->assertNull($initiative->fresh()->per_person_limit_kg);
+    }
+
     public function test_an_initiative_is_saved_tidied_open_ended(): void
     {
         $initiative = $this->initiatives->save($this->accountant, null, $this->input(['name' => '  خبز   للجميع ', 'subsidized_price' => '٢٫٥']))->fresh();
@@ -96,6 +105,8 @@ class InitiativeTest extends TestCase
             'sold without a price' => ['subsidized_price', ['subsidized_price' => '']],
             'sold for nothing' => ['subsidized_price', ['subsidized_price' => '0']],
             'a negative price' => ['subsidized_price', ['subsidized_price' => '-2']],
+            'a limit of nothing' => ['per_person_limit_kg', ['per_person_limit_kg' => '0']],
+            'a limit in words' => ['per_person_limit_kg', ['per_person_limit_kg' => 'كيلو']],
             'three decimals' => ['subsidized_price', ['subsidized_price' => '2.555']],
         ];
     }

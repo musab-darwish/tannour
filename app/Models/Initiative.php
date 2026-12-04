@@ -26,8 +26,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property ?CarbonImmutable $ends_on its last day, included
  * @property InitiativeDistribution $distribution
  * @property ?string $subsidized_price the kilo's, when its bread is sold
+ * @property ?string $per_person_limit_kg what one person may buy in a day; null: no limit
  */
-#[Fillable(['sponsor_id', 'name', 'starts_on', 'ends_on', 'distribution', 'subsidized_price'])]
+#[Fillable(['sponsor_id', 'name', 'starts_on', 'ends_on', 'distribution', 'subsidized_price', 'per_person_limit_kg'])]
 class Initiative extends Model
 {
     /** @use HasFactory<InitiativeFactory> */
@@ -48,6 +49,7 @@ class Initiative extends Model
             'ends_on' => 'immutable_date',
             'distribution' => InitiativeDistribution::class,
             'subsidized_price' => 'decimal:2',
+            'per_person_limit_kg' => 'decimal:3',
         ];
     }
 
@@ -55,7 +57,7 @@ class Initiative extends Model
     {
         return LogOptions::defaults()
             ->useLogName(ActivityLogName::Initiatives)
-            ->logOnly(['sponsor.name', 'name', 'starts_on', 'ends_on', 'distribution', 'subsidized_price'])
+            ->logOnly(['sponsor.name', 'name', 'starts_on', 'ends_on', 'distribution', 'subsidized_price', 'per_person_limit_kg'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
             ->setDescriptionForEvent(fn (string $event): string => match ($event) {

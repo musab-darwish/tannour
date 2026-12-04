@@ -132,6 +132,7 @@ class ActivityEntry
         'ends_on' => 'حتى تاريخ',
         'distribution' => 'طريقة التوزيع',
         'subsidized_price' => 'سعر الكيلو المدعوم',
+        'per_person_limit_kg' => 'حد الشخص في اليوم',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -372,7 +373,7 @@ class ActivityEntry
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
-            'weight_kg', 'delivered_kg' => Numbers::trimDecimal((string) $value).' كغ',
+            'weight_kg', 'delivered_kg', 'per_person_limit_kg' => Numbers::trimDecimal((string) $value).' كغ',
             'due_date' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'status' => OrderStatus::tryFrom((string) $value)?->label() ?? (string) $value,
             // Stored by the model in UTC (ISO 8601); shown in the bakery's time.

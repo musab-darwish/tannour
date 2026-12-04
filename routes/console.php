@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\SubsidizedClaim;
 use App\Support\DemoMode;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -18,6 +19,9 @@ Schedule::command('app:backup')
     ->dailyAt(config('backup.daily_at'))
     ->withoutOverlapping()
     ->skip(fn (): bool => DemoMode::on());
+
+// The hashed ID numbers of people who bought subsidized bread: kept a week.
+Schedule::command('model:prune', ['--model' => [SubsidizedClaim::class]])->dailyAt('05:00');
 
 // The demo site's data is built again, so it always ends at the present.
 Schedule::command('demo:reset')

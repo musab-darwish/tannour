@@ -13,6 +13,7 @@ use App\Models\Material;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\Shift;
+use App\Models\SubsidizedClaim;
 use App\Models\User;
 use App\Services\CancellationService;
 use App\Services\InitiativeBalanceService;
@@ -168,5 +169,71 @@ class SubsidizedSaleTest extends TestCase
 
         $this->expectException(QueryException::class);
         DB::table('invoices')->where('id', $invoice->id)->update(['initiative_id' => null]);
+    }
+
+    private function sellTo(string $personId, string $quantity): Invoice
+    {
+        return $this->sales->sellDirect($this->owner, (string) Str::uuid(), $quantity, PaymentMethod::Cash, initiative: $this->initiative, personId: $personId);
+    }
+
+    public function test_one_person_buys_up_to_the_days_limit(): void
+    {
+        $shift = Shift::factory()->for($this->owner)->create();
+        $this->initiative->update(['per_person_limit_kg' => '3']);
+
+        $first = $this->sellTo('١٢٣٤٥٦٧٨٢', '2');
+
+        foreach (['123456782' => 'بقي لصاحب هذه الهوية اليوم 1 كغ', '123456783' => 'غير صحيح', '' => 'اكتب رقم هوية', '000000000' => 'غير صحيح'] as $id => $message) {
+            try {
+                $this->sellTo((string) $id, '1.5');
+                $this->fail("Sold to [{$id}].");
+            } catch (ValidationException $exception) {
+                $this->assertStringContainsString($message, $exception->errors()['personId'][0]);
+            }
+        }
+
+        $this->sellTo('123456782', '1');
+        $this->sellTo('987654324', '3');
+        $this->assertSame(3, Invoice::count());
+
+        // A cancelled sale gives its share back; the next day starts again.
+        app(CancellationService::class)->cancel($first, $this->owner, 'وزن خاطئ', refundMethod: PaymentMethod::Cash, refundShift: $shift);
+        $this->sellTo('123456782', '2');
+        $this->travel(1)->days();
+        $this->assertNotSame(SubsidizedClaim::query()->latest('id')->value('id_hash'), SubsidizedClaim::hash($this->initiative, '123456782'));
+    }
+
+    public function test_the_id_number_is_stored_nowhere_and_its_hash_for_a_week(): void
+    {
+        Shift::factory()->for($this->owner)->create();
+        $this->initiative->update(['per_person_limit_kg' => '3']);
+        $this->sellTo('123456782', '1');
+
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', SubsidizedClaim::query()->sole()->id_hash);
+        $this->assertStringNotContainsString('123456782', (string) json_encode([
+            DB::table('invoices')->get(), DB::table('invoice_items')->get(), DB::table('payments')->get(), DB::table('activity_log')->get(),
+        ]));
+
+        $this->travel(6)->days();
+        $this->artisan('model:prune', ['--model' => [SubsidizedClaim::class]]);
+        $this->assertSame(1, SubsidizedClaim::count());
+
+        $this->travel(2)->days();
+        $this->artisan('model:prune', ['--model' => [SubsidizedClaim::class]]);
+        $this->assertSame(0, SubsidizedClaim::count());
+    }
+
+    public function test_the_screen_asks_for_an_id_only_when_there_is_a_limit(): void
+    {
+        Shift::factory()->for($this->owner)->create();
+        $page = fn () => Livewire::actingAs($this->owner)->test(Counter::class)->set('initiativeId', (string) $this->initiative->id);
+
+        $page()->assertDontSee('رقم هوية الزبون');
+        $this->initiative->update(['per_person_limit_kg' => '3']);
+
+        $page()->assertSee(['رقم هوية الزبون', 'الحد 3 كغ'])
+            ->set('quantity', '2')->call('save')->assertHasErrors('personId')
+            ->set('personId', '123456782')->call('save')->assertHasNoErrors()
+            ->assertSet('personId', '');
     }
 }

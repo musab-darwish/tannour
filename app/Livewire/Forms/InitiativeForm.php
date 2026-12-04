@@ -5,6 +5,7 @@ namespace App\Livewire\Forms;
 use App\Enums\InitiativeDistribution;
 use App\Models\Initiative;
 use App\Services\InitiativeService;
+use App\Support\Numbers;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Form;
@@ -31,6 +32,9 @@ class InitiativeForm extends Form
 
     public string $subsidized_price = '';
 
+    /** Kilos one person may buy in a day; empty: no limit. */
+    public string $per_person_limit_kg = '';
+
     public function setInitiative(Initiative $initiative): void
     {
         $this->initiative = $initiative;
@@ -40,6 +44,7 @@ class InitiativeForm extends Form
         $this->ends_on = (string) $initiative->ends_on?->toDateString();
         $this->distribution = $initiative->distribution->value;
         $this->subsidized_price = (string) $initiative->subsidized_price;
+        $this->per_person_limit_kg = Numbers::trimDecimal((string) $initiative->per_person_limit_kg);
     }
 
     public function isSold(): bool

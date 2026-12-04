@@ -49,6 +49,20 @@
                     @endforeach
                 </div>
 
+                @if ($personLimit !== null)
+                    <div class="animate-fade-in" wire:key="person-{{ $initiativeId }}">
+                        <x-form.input
+                            name="personId"
+                            label="رقم هوية الزبون"
+                            inputmode="numeric"
+                            maxlength="9"
+                            autocomplete="off"
+                            :hint="'الحد '.\App\Support\Numbers::trimDecimal($personLimit).' كغ للشخص في اليوم. الرقم نفسه لا يُحفظ.'"
+                            ltr
+                        />
+                    </div>
+                @endif
+
                 @error('initiativeId')
                     <p role="alert" class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
                 @enderror

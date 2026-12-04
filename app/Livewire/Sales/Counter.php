@@ -57,6 +57,9 @@ class Counter extends Component
     /** The initiative sold from, at its subsidized price; empty: a usual sale. */
     public string $initiativeId = '';
 
+    /** The buyer's ID number, for an initiative with a daily limit; never saved. */
+    public string $personId = '';
+
     public string $method = 'cash';
 
     public string $transferMethodId = '';
@@ -130,7 +133,7 @@ class Counter extends Component
     public function updatedInitiativeId(): void
     {
         $this->resetValidation();
-        $this->reset('discounting', 'discount', 'discountReason');
+        $this->reset('discounting', 'discount', 'discountReason', 'personId');
     }
 
     public function setReceived(string $note): void
@@ -205,6 +208,7 @@ class Counter extends Component
             'canTakeCash' => $this->canTakeCash($shift),
             'price' => $initiative !== null ? $initiative->subsidized_price : $price?->value,
             'initiatives' => $balances->onSale(),
+            'personLimit' => $initiative?->per_person_limit_kg,
             'priceError' => $priceError,
             'quote' => $quote,
             'quoteError' => $quoteError,
@@ -239,6 +243,7 @@ class Counter extends Component
                 discount: $this->discountInPlay(),
                 discountReason: $this->discountInPlay() !== null ? $this->discountReason : null,
                 initiative: $this->initiative(),
+                personId: $this->personId,
             );
         } catch (ValidationException $exception) {
             $this->confirmingWeight = false;
@@ -265,7 +270,7 @@ class Counter extends Component
     private function startNextSale(): void
     {
         $this->requestToken = (string) Str::uuid();
-        $this->reset('quantity', 'initiativeId', 'reference', 'received', 'confirmingWeight', 'discounting', 'discount', 'discountReason');
+        $this->reset('quantity', 'initiativeId', 'personId', 'reference', 'received', 'confirmingWeight', 'discounting', 'discount', 'discountReason');
         $this->resetValidation();
 
         if ($this->canTakeCash(app(ShiftService::class)->openShiftOf(auth()->user()))) {
