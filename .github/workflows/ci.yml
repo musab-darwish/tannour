@@ -1,0 +1,77 @@
+# The same checks as before every commit, on a clean machine: no .env of
+# ours, no fonts (their license keeps them out of git), an empty database.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: throwaway
+          MYSQL_DATABASE: tannour_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pthrowaway"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: throwaway
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Not GitHub's own, so pinned to one exact commit (2.40.0).
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: bcmath, pdo_mysql, zip
+          coverage: none
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --no-progress
+          php artisan key:generate
+          npm ci
+
+      - name: Build without the fonts
+        run: npm run build
+
+      - name: Code style (Pint)
+        run: vendor/bin/pint --test
+
+      - name: Static analysis (Larastan)
+        run: composer analyse
+
+      # A skipped test is a check that did not happen: it fails here.
+      - name: Tests
+        run: php vendor/bin/phpunit --no-progress --fail-on-skipped

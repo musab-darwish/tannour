@@ -45,6 +45,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use RuntimeException;
 
 /**
@@ -79,6 +81,9 @@ class DemoSeeder extends Seeder
 
     /** The moment the seeder started: nothing is placed after it. */
     private CarbonImmutable $realNow;
+
+    /** Its own, not mt_rand(): Faker reseeds that one for everybody whenever PHP frees a Faker object. */
+    private Randomizer $random;
 
     /** @var list<array{at: CarbonImmutable, do: callable(): mixed}> what is still to happen, in any order */
     private array $agenda = [];
@@ -116,7 +121,7 @@ class DemoSeeder extends Seeder
         $demo = config('app.demo');
         config(['app.demo' => false]);   // it uses the very services the demo refuses to visitors
 
-        mt_srand(2026);
+        $this->random = new Randomizer(new Mt19937(2026));
         $this->realNow = CarbonImmutable::now();
         $firstDay = WorkDay::today()->subDays(self::DAYS - 1);
 
@@ -292,8 +297,8 @@ class DemoSeeder extends Seeder
         $weights = ['1', '1', '1.5', '1.5', '2', '2', '2', '3', '3', '0.5', '2.5', '4'];
         $sales = [];
 
-        for ($moment = $from; $moment->lte($until); $moment = $moment->addMinutes(mt_rand(9, 22))) {
-            $sales[] = ['at' => $moment, 'kg' => $weights[mt_rand(0, count($weights) - 1)]];
+        for ($moment = $from; $moment->lte($until); $moment = $moment->addMinutes($this->random->getInt(9, 22))) {
+            $sales[] = ['at' => $moment, 'kg' => $weights[$this->random->getInt(0, count($weights) - 1)]];
         }
 
         return $sales;
@@ -318,7 +323,7 @@ class DemoSeeder extends Seeder
 
         for ($batch = 0; $batch < $batches; $batch++) {
             $bread = bcround(bcdiv($needed, (string) $batches, 4), 1);
-            $waste = bcdiv((string) mt_rand(5, 15), '10', 1);
+            $waste = bcdiv((string) $this->random->getInt(5, 15), '10', 1);
             $flour = bcround(bcdiv(bcadd($bread, $waste, 1), $ratio, 4), 1);
             $record = fn (): ProductionBatch => $production->record($this->users['baker'], $this->bread, $flour, $bread, $waste, [
                 ['material_id' => $this->salt->id, 'quantity' => '0.8'],
@@ -365,7 +370,7 @@ class DemoSeeder extends Seeder
 
         foreach ($sales as $number => $sale) {
             $this->at($sale['at'], function () use ($service, $cashier, $sale, $number, $index, $palPay): void {
-                $byTransfer = mt_rand(1, 10) === 1;
+                $byTransfer = $this->random->getInt(1, 10) === 1;
                 // Midweek, a regular buying a lot gets a little off, with the reason.
                 $discounted = $cashier === 'cashier' && $index === 2 && $number === 4;
 
@@ -407,7 +412,7 @@ class DemoSeeder extends Seeder
                 $this->institutions[$key],
                 $this->bread,
                 $tomorrow->setTime(7, 0)->format('Y-m-d H:i'),
-                (string) mt_rand($least, $most),
+                (string) $this->random->getInt($least, $most),
                 $price,
                 $key === 'kitchen' ? 'عند البوابة الخلفية، اسأل عن الحاج إبراهيم' : '',
                 (string) Str::uuid(),
@@ -457,7 +462,7 @@ class DemoSeeder extends Seeder
             }
 
             $orders->moveTo($this->users['baker'], $order, OrderStatus::Ready);
-            $orders->deliver($this->users['cashier'], $order->fresh(), bcadd($order->weight_kg, bcdiv((string) mt_rand(-20, 15), '10', 1), 1), (string) Str::uuid());
+            $orders->deliver($this->users['cashier'], $order->fresh(), bcadd($order->weight_kg, bcdiv((string) $this->random->getInt(-20, 15), '10', 1), 1), (string) Str::uuid());
         }
     }
 
@@ -550,7 +555,7 @@ class DemoSeeder extends Seeder
         );
 
         $waste = $index === 4 ? '2.000' : '0.000';
-        $missing = bcdiv((string) mt_rand(0, 12), '10', 3);
+        $missing = bcdiv((string) $this->random->getInt(0, 12), '10', 3);
         $actual = bcsub(bcsub($expected, $waste, 3), $missing, 3);
 
         $this->count(bccomp($actual, '0', 3) > 0 ? $actual : '0', $waste, $index === 4 ? 'خبز بائت من الأمس' : '');

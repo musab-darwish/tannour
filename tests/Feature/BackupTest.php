@@ -32,6 +32,9 @@ class BackupTest extends TestCase
     {
         parent::setUp();
 
+        // Before any skip: tearDown() cleans this folder either way.
+        $this->copyTo = sys_get_temp_dir().DIRECTORY_SEPARATOR.'tannour-backup-copy-'.bin2hex(random_bytes(4));
+
         $mysqldump = config('backup.mysqldump');
 
         if ($mysqldump === 'mysqldump' ? ! $this->onPath('mysqldump') : ! is_file($mysqldump)) {
@@ -40,7 +43,6 @@ class BackupTest extends TestCase
 
         Storage::fake('local');
 
-        $this->copyTo = sys_get_temp_dir().DIRECTORY_SEPARATOR.'tannour-backup-copy-'.bin2hex(random_bytes(4));
         mkdir($this->copyTo);
         config(['backup.copy_to' => $this->copyTo]);
     }
