@@ -14,6 +14,7 @@ use App\Livewire\Auth\Login;
 use App\Livewire\Customers;
 use App\Livewire\Flour;
 use App\Livewire\Home;
+use App\Livewire\Initiatives;
 use App\Livewire\Institutions;
 use App\Livewire\Invoices;
 use App\Livewire\Materials;
@@ -80,6 +81,13 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/customers', Customers\Index::class)->name('customers.index');
             Route::livewire('/customers/create', Customers\Editor::class)->name('customers.create');
             Route::livewire('/customers/{customer}/edit', Customers\Editor::class)->name('customers.edit');
+        });
+
+        Route::middleware('can:'.Permission::ManageInitiatives->value)->group(function (): void {
+            Route::livewire('/initiatives', Initiatives\Index::class)->name('initiatives.index');
+            Route::livewire('/initiatives/create', Initiatives\Editor::class)->name('initiatives.create');
+            Route::livewire('/initiatives/sponsors', Initiatives\Sponsors::class)->name('initiatives.sponsors');
+            Route::livewire('/initiatives/{initiative}/edit', Initiatives\Editor::class)->name('initiatives.edit');
         });
 
         Route::livewire('/prices', Prices\Index::class)

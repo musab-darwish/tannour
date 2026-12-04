@@ -21,6 +21,7 @@ enum ActivityLogName: string
     case Purchases = 'purchases';
     case Production = 'production';
     case Institutions = 'institutions';
+    case Initiatives = 'initiatives';
 
     public function label(): string
     {
@@ -39,6 +40,7 @@ enum ActivityLogName: string
             self::Purchases => 'المشتريات والموردون',
             self::Production => 'الإنتاج',
             self::Institutions => 'المؤسسات',
+            self::Initiatives => 'المبادرات',
         };
     }
 }

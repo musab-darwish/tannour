@@ -7,6 +7,7 @@ use App\Enums\ActivityLogName;
 use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
 use App\Enums\DrawerDirection;
+use App\Enums\InitiativeDistribution;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
@@ -17,6 +18,7 @@ use App\Enums\Unit;
 use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\FlourDeposit;
+use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Order;
@@ -27,6 +29,7 @@ use App\Models\ProductionBatch;
 use App\Models\Purchase;
 use App\Models\Sequence;
 use App\Models\Shift;
+use App\Models\Sponsor;
 use App\Models\StockCount;
 use App\Models\Supplier;
 use App\Models\TransferMethod;
@@ -118,6 +121,12 @@ class ActivityEntry
         'payment_terms_days' => 'مهلة الدفع (يوماً)',
         'delivered_kg' => 'الوزن المُسلَّم',
         'due_date' => 'تاريخ الاستحقاق',
+        'contact' => 'للتواصل',
+        'sponsor.name' => 'الجهة الداعمة',
+        'starts_on' => 'من تاريخ',
+        'ends_on' => 'حتى تاريخ',
+        'distribution' => 'طريقة التوزيع',
+        'subsidized_price' => 'سعر الكيلو المدعوم',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -220,7 +229,8 @@ class ActivityEntry
             return $subject->name->label();
         }
 
-        if ($subject instanceof TransferMethod || $subject instanceof Customer || $subject instanceof Material || $subject instanceof Supplier) {
+        if ($subject instanceof TransferMethod || $subject instanceof Customer || $subject instanceof Material || $subject instanceof Supplier
+            || $subject instanceof Sponsor || $subject instanceof Initiative) {
             return $subject->name;
         }
 
@@ -356,12 +366,14 @@ class ActivityEntry
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price' => Money::display((string) $value),
+            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
             'weight_kg', 'delivered_kg' => Numbers::trimDecimal((string) $value).' كغ',
             'due_date' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'status' => OrderStatus::tryFrom((string) $value)?->label() ?? (string) $value,
             // Stored by the model in UTC (ISO 8601); shown in the bakery's time.
             'deliver_at' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y، H:i'),
+            'starts_on', 'ends_on' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y'),
+            'distribution' => InitiativeDistribution::tryFrom((string) $value)?->label() ?? (string) $value,
             'discount_percent' => $value.'%',
             'direction' => DrawerDirection::tryFrom((string) $value)?->label() ?? (string) $value,
             'quantity', 'flour_kg', 'bread_kg', 'bread_out', 'waste', 'expected_kg', 'actual_kg', 'difference_kg' => Numbers::trimDecimal((string) $value).' كغ',

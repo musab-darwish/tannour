@@ -37,6 +37,7 @@ enum Permission: string
     case PerformProductCount = 'product-counts.perform';
     case ViewOrders = 'orders.view';
     case UpdateOrderStatus = 'orders.update-status';
+    case ManageInitiatives = 'initiatives.manage';
 
     // Workers
     case RecordAttendance = 'attendance.record';
@@ -92,6 +93,7 @@ enum Permission: string
             self::ManageExpenses, self::ManagePayroll, self::RecordAttendance => 'المصاريف والعمال',
             self::RecordProduction, self::VerifyProduction, self::PerformProductCount,
             self::ViewOrders, self::UpdateOrderStatus => 'الإنتاج والطلبات',
+            self::ManageInitiatives => 'المبادرات',
             self::GiveDiscount, self::CancelInvoices, self::ManagePrices, self::ApproveStockCount,
             self::ConfirmTransfers, self::ViewProfit, self::CloseOthersShifts, self::CorrectFlourWithdrawals, self::RefundCredit => 'صلاحيات حساسة',
             self::ViewReports, self::ManageSettings, self::ManageUsers, self::ManageRoles, self::ViewActivityLog => 'الإدارة',
@@ -118,6 +120,7 @@ enum Permission: string
             self::PerformProductCount => 'مطابقة الخبز اليومية',
             self::ViewOrders => 'رؤية طلبات المؤسسات',
             self::UpdateOrderStatus => 'تحديث حالة الطلبات',
+            self::ManageInitiatives => 'إدارة المبادرات',
             self::RecordAttendance => 'تسجيل الحضور',
             self::GiveDiscount => 'إعطاء خصم',
             self::CancelInvoices => 'إلغاء فاتورة',

@@ -60,6 +60,7 @@ enum DefaultRole: string
                 Permission::PerformStockCount,
                 Permission::ConfirmTransfers,
                 Permission::ManagePayroll,
+                Permission::ManageInitiatives,
             ],
             self::Monitor => [
                 Permission::RecordAttendance,
