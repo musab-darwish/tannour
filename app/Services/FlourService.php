@@ -59,6 +59,7 @@ class FlourService
         private readonly PriceService $prices,
         private readonly StockService $stock,
         private readonly SettingsService $settings,
+        private readonly InitiativeReceiptService $initiativeReceipts,
     ) {}
 
     /**
@@ -186,12 +187,12 @@ class FlourService
     }
 
     /**
-     * Customers' flour is mixed into the store, so not all of it is the
-     * bakery's: what the store holds, less the flour still owed back as
-     * bread (each balance ÷ the ratio of the day it was paid), is the
-     * bakery's own. Initiatives' flour joins this in phase 7.
+     * Customers' and initiatives' flour is mixed into the store, so not all
+     * of it is the bakery's: what the store holds, less the flour still owed
+     * back as bread (each balance ÷ the ratio of the day it was paid), less
+     * what is left of the initiatives' flour, is the bakery's own.
      *
-     * @return array{in_store: string, owed: string, bakery: string}
+     * @return array{in_store: string, owed: string, initiatives: string, bakery: string}
      */
     public function flourHeld(): array
     {
@@ -208,11 +209,13 @@ class FlourService
         }
 
         $owed = bcround($owed, 3);
+        $initiatives = $this->initiativeReceipts->flourRemaining();
 
         return [
             'in_store' => $inStore,
             'owed' => $owed,
-            'bakery' => bcsub($inStore, $owed, 3),
+            'initiatives' => $initiatives,
+            'bakery' => bcsub($inStore, bcadd($owed, $initiatives, 3), 3),
         ];
     }
 

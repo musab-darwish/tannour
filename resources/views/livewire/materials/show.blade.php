@@ -113,6 +113,8 @@
                                                 <a href="{{ route('purchases.show', $movement->source) }}" wire:navigate class="text-sm font-normal text-crust underline-offset-4 hover:underline">{{ $label }}</a>
                                             @elseif ($movement->source instanceof \App\Models\StockCount && auth()->user()->can('view', $movement->source))
                                                 <a href="{{ route('stock-counts.show', $movement->source) }}" wire:navigate class="text-sm font-normal text-crust underline-offset-4 hover:underline">{{ $label }}</a>
+                                            @elseif ($movement->source instanceof \App\Models\InitiativeReceipt && auth()->user()->can(\App\Enums\Permission::ManageInitiatives->value))
+                                                <a href="{{ route('initiatives.show', $movement->source->initiative_id) }}" wire:navigate class="text-sm font-normal text-crust underline-offset-4 hover:underline">{{ $label }}</a>
                                             @else
                                                 <span class="text-sm font-normal text-ink-muted">{{ $label }}</span>
                                             @endif

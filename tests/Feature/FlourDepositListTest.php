@@ -81,7 +81,7 @@ class FlourDepositListTest extends TestCase
         $this->withdraw($third, '5');   // 5 kg of bread left: 4 kg of flour
 
         // Store: 25 + 10 + 8 = 43. Owed: 20 + 10 + 4 = 34.
-        $this->assertSame(['in_store' => '43.000', 'owed' => '34.000', 'bakery' => '9.000'], $this->flour->flourHeld());
+        $this->assertSame(['in_store' => '43.000', 'owed' => '34.000', 'initiatives' => '0.000', 'bakery' => '9.000'], $this->flour->flourHeld());
     }
 
     public function test_closed_and_cancelled_deposits_owe_nothing(): void
@@ -91,7 +91,7 @@ class FlourDepositListTest extends TestCase
         $unpaid = $this->flour->receive($this->cashier, Customer::factory()->create(), '30', FlourPricingMode::PerKilogram);
         $this->flour->cancel($unpaid, $this->cashier, 'رحل الزبون');
 
-        $this->assertSame(['in_store' => '10.000', 'owed' => '0.000', 'bakery' => '10.000'], $this->flour->flourHeld());
+        $this->assertSame(['in_store' => '10.000', 'owed' => '0.000', 'initiatives' => '0.000', 'bakery' => '10.000'], $this->flour->flourHeld());
     }
 
     public function test_a_balance_nobody_drew_from_for_the_set_days_is_stale(): void

@@ -71,6 +71,8 @@ enum ActivityDescription: string
     case SponsorUpdated = 'sponsor.updated';
     case InitiativeCreated = 'initiative.created';
     case InitiativeUpdated = 'initiative.updated';
+    case DonationReceived = 'donation.received';
+    case DonationCancelled = 'donation.cancelled';
 
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
@@ -144,6 +146,8 @@ enum ActivityDescription: string
             self::SponsorUpdated => 'عدّل بيانات جهة داعمة',
             self::InitiativeCreated => 'أضاف مبادرة',
             self::InitiativeUpdated => 'عدّل بيانات مبادرة',
+            self::DonationReceived => 'استلم دعماً لمبادرة',
+            self::DonationCancelled => 'ألغى استلام دعم لمبادرة',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -185,7 +189,8 @@ enum ActivityDescription: string
             self::StockCountApproved, self::StockCountRejected => ActivityLogName::Stock,
             self::ProductionRecorded, self::ProductionVerified, self::ProductionRejected, self::ProductionCancelled,
             self::ProductOpeningCounted, self::ProductCounted => ActivityLogName::Production,
-            self::SponsorCreated, self::SponsorUpdated, self::InitiativeCreated, self::InitiativeUpdated => ActivityLogName::Initiatives,
+            self::SponsorCreated, self::SponsorUpdated, self::InitiativeCreated, self::InitiativeUpdated,
+            self::DonationReceived, self::DonationCancelled => ActivityLogName::Initiatives,
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
             self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
             self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,

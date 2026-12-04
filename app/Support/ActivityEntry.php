@@ -123,6 +123,7 @@ class ActivityEntry
         'due_date' => 'تاريخ الاستحقاق',
         'contact' => 'للتواصل',
         'sponsor.name' => 'الجهة الداعمة',
+        'donation' => 'ما وصل',
         'starts_on' => 'من تاريخ',
         'ends_on' => 'حتى تاريخ',
         'distribution' => 'طريقة التوزيع',
@@ -248,7 +249,7 @@ class ActivityEntry
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
             ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff, ActivityDescription::PurchaseCancelled, ActivityDescription::StockCountCancelled, ActivityDescription::StockCountRejected,
-            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled, ActivityDescription::OrderCancelled, ActivityDescription::OrderReopened, ActivityDescription::PaymentRejected, ActivityDescription::CreditRefunded => 'warning',
+            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled, ActivityDescription::OrderCancelled, ActivityDescription::OrderReopened, ActivityDescription::PaymentRejected, ActivityDescription::CreditRefunded, ActivityDescription::DonationCancelled => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',

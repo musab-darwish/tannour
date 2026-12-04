@@ -30,7 +30,9 @@
             <tbody>
                 @foreach ($initiatives as $initiative)
                     <tr wire:key="initiative-{{ $initiative->id }}" @class(['transition-colors md:hover:bg-dough/60', 'opacity-60' => $initiative->hasEnded()])>
-                        <td class="cell-title">{{ $initiative->name }}</td>
+                        <td class="cell-title">
+                            <a href="{{ route('initiatives.show', $initiative) }}" wire:navigate class="text-crust underline-offset-4 hover:underline">{{ $initiative->name }}</a>
+                        </td>
                         <td data-label="الجهة الداعمة">{{ $initiative->sponsor->name }}</td>
                         <td data-label="الفترة">
                             <div>
@@ -47,16 +49,10 @@
                             </div>
                         </td>
                         <td data-label="الحالة">
-                            @if ($initiative->hasEnded())
-                                <x-badge>انتهت</x-badge>
-                            @elseif ($initiative->hasStarted())
-                                <x-badge tone="success">جارية</x-badge>
-                            @else
-                                <x-badge>لم تبدأ</x-badge>
-                            @endif
+                            <x-initiative-status :initiative="$initiative" />
                         </td>
                         <td class="cell-actions">
-                            <x-button-link :href="route('initiatives.edit', $initiative)" variant="secondary" size="sm">تعديل</x-button-link>
+                            <x-button-link :href="route('initiatives.show', $initiative)" variant="secondary" size="sm">فتح</x-button-link>
                         </td>
                     </tr>
                 @endforeach

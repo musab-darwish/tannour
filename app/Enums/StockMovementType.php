@@ -14,6 +14,12 @@ enum StockMovementType: string
     /** A cancelled deposit: the customer takes their flour back. */
     case FlourDepositReturn = 'flour_deposit_return';
 
+    /** Arrived from a sponsor, for an initiative. */
+    case Donation = 'donation';
+
+    /** A donation entered by mistake: what it brought in goes back out. */
+    case DonationCancelled = 'donation_cancelled';
+
     /** Bought from a supplier. */
     case Purchase = 'purchase';
 
@@ -37,6 +43,8 @@ enum StockMovementType: string
         return match ($this) {
             self::FlourDeposit => 'إيداع طحين زبون',
             self::FlourDepositReturn => 'إرجاع طحين زبون',
+            self::Donation => 'تبرع من جهة داعمة',
+            self::DonationCancelled => 'إلغاء تبرع',
             self::Damage => 'تالف',
             self::Production => 'استهلاك في الإنتاج',
             self::ProductionReturn => 'إرجاع دفعة إنتاج',

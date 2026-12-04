@@ -87,6 +87,7 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/initiatives', Initiatives\Index::class)->name('initiatives.index');
             Route::livewire('/initiatives/create', Initiatives\Editor::class)->name('initiatives.create');
             Route::livewire('/initiatives/sponsors', Initiatives\Sponsors::class)->name('initiatives.sponsors');
+            Route::livewire('/initiatives/{initiative}', Initiatives\Show::class)->whereNumber('initiative')->name('initiatives.show');
             Route::livewire('/initiatives/{initiative}/edit', Initiatives\Editor::class)->name('initiatives.edit');
         });
 
