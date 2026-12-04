@@ -5,10 +5,12 @@ namespace Database\Seeders;
 use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
 use App\Enums\FlourPricingMode;
+use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
+use App\Enums\ProductionBatchStatus;
 use App\Enums\QualityRating;
 use App\Enums\SettingKey;
 use App\Models\Customer;
@@ -19,7 +21,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Price;
 use App\Models\Product;
-use App\Models\Shift;
+use App\Models\ProductionBatch;
 use App\Models\Supplier;
 use App\Models\TransferMethod;
 use App\Models\User;
@@ -78,6 +80,9 @@ class DemoSeeder extends Seeder
     /** The moment the seeder started: nothing is placed after it. */
     private CarbonImmutable $realNow;
 
+    /** @var list<array{at: CarbonImmutable, do: callable(): mixed}> what is still to happen, in any order */
+    private array $agenda = [];
+
     /** @var array<string, User> */
     private array $users = [];
 
@@ -112,16 +117,17 @@ class DemoSeeder extends Seeder
         $this->realNow = CarbonImmutable::now();
         $firstDay = WorkDay::today()->subDays(self::DAYS - 1);
 
-        $this->call([RolesAndPermissionsSeeder::class, TransferMethodSeeder::class]);
-
         try {
             $this->at($firstDay->subDay()->setTime(12, 0), fn () => $this->setUpTheBakery());
+            $this->live();
 
             for ($index = 0; $index < self::DAYS; $index++) {
                 $this->day($firstDay->addDays($index), $index);
+                $this->live();
             }
 
             $this->at($this->realNow, fn () => $this->upcomingOrders());
+            $this->live();
         } finally {
             Carbon::setTestNow();
         }
@@ -130,6 +136,8 @@ class DemoSeeder extends Seeder
     /** The day before the week: the people, the bread's price, the institutions, the suppliers. */
     private function setUpTheBakery(): void
     {
+        $this->call([RolesAndPermissionsSeeder::class, TransferMethodSeeder::class]);
+
         $people = [
             'owner' => ['أبو خالد', DefaultRole::Owner],
             'cashier' => ['سامي', DefaultRole::Cashier],
@@ -212,17 +220,22 @@ class DemoSeeder extends Seeder
         $this->yeast = $materials->create($owner, 'خميرة', 'kg', '3');
     }
 
-    /** One working day, from the oven before dawn to the count at closing. */
+    /**
+     * Plan one working day, from the oven before dawn to the count at
+     * closing. Planned here in any order; live() runs it by the clock.
+     */
     private function day(CarbonImmutable $day, int $index): void
     {
-        $last = $index === self::DAYS - 1;
-
         // Sales planned first, so the night's baking matches the day.
         $morningSales = $this->plannedSales($day->setTime(6, 15), $day->setTime(13, 40));
         $eveningSales = $this->plannedSales($day->setTime(14, 15), $day->setTime(20, 30));
         $due = Order::query()->whereIn('status', OrderStatus::open())->whereBetween('deliver_at', [$day->setTime(4, 0), $day->addDay()->setTime(3, 59)])->get();
-        $demand = array_sum(array_column([...$morningSales, ...$eveningSales], 'kg')) + $due->sum(fn (Order $order): float => (float) $order->weight_kg)
-            + (float) (self::WITHDRAWALS[$index] ?? 0) + 12;
+
+        $demand = array_reduce(
+            [...array_column([...$morningSales, ...$eveningSales], 'kg'), ...$due->pluck('weight_kg')->all(), self::WITHDRAWALS[$index] ?? '0', '12'],
+            fn (string $sum, string $kg): string => bcadd($sum, $kg, 3),
+            '0',
+        );
 
         if ($index === 0) {
             // The night before: the shelf is empty, the opening count (one count per working day).
@@ -230,23 +243,36 @@ class DemoSeeder extends Seeder
             $this->at($day->setTime(3, 0), fn () => $this->firstPurchases($day));
         }
 
-        $this->at($day->setTime(4, 30), fn () => $this->bake($day, $demand, $index));
+        $this->bake($day, $demand, $index);
 
-        $morning = $this->openShift('cashier', $day->setTime(6, 0));
-        $this->at($day->setTime(7, 0), fn () => $this->deliver($due));
+        $this->at($day->setTime(6, 0), fn () => $this->openShift('cashier'));
         $this->sell('cashier', $morningSales, $index);
-
+        $this->at($day->setTime(7, 0), fn () => $this->deliver($due));
         $this->extras($day, $index);
 
-        if (! $last) {
+        if ($index < self::DAYS - 1) {
             $this->at($day->setTime(10, 30), fn () => $this->takeOrders($day->addDay()));
         }
 
-        $this->closeShift($morning, $day->setTime(14, 0), shortBy: $index === 2 ? '3.50' : '0.00');
+        if ($index === self::DAYS - 2) {
+            // The evening before today, so it waits for the accountant whatever the hour of seeding.
+            $this->at($day->setTime(18, 0), fn () => app(InstitutionPaymentService::class)->receive(
+                $this->users['cashier2'],
+                $this->institutions['kitchen'],
+                '450',
+                PaymentMethod::Transfer,
+                TransferMethod::query()->where('name', 'جوال باي')->firstOrFail(),
+                'JP55120',
+                null,
+                (string) Str::uuid(),
+            ));
+        }
 
-        $evening = $this->openShift('cashier2', $day->setTime(14, 5));
+        $this->at($day->setTime(14, 0), fn () => $this->closeShift('cashier', $index === 2 ? '3.50' : '0.00'));
+
+        $this->at($day->setTime(14, 5), fn () => $this->openShift('cashier2'));
         $this->sell('cashier2', $eveningSales, $index);
-        $this->closeShift($evening, $day->setTime(21, 0));
+        $this->at($day->setTime(21, 0), fn () => $this->closeShift('cashier2'));
 
         $this->at($day->setTime(21, 15), fn () => $this->countAtClosing($index));
     }
@@ -255,11 +281,11 @@ class DemoSeeder extends Seeder
      * Sales between two moments, a few minutes apart, mostly the quick
      * weights, the odd one weighed.
      *
-     * @return list<array{at: CarbonImmutable, kg: float}>
+     * @return list<array{at: CarbonImmutable, kg: string}>
      */
     private function plannedSales(CarbonImmutable $from, CarbonImmutable $until): array
     {
-        $weights = [1.0, 1.0, 1.5, 1.5, 2.0, 2.0, 2.0, 3.0, 3.0, 0.5, 2.5, 4.0];
+        $weights = ['1', '1', '1.5', '1.5', '2', '2', '2', '3', '3', '0.5', '2.5', '4'];
         $sales = [];
 
         for ($moment = $from; $moment->lte($until); $moment = $moment->addMinutes(mt_rand(9, 22))) {
@@ -279,49 +305,54 @@ class DemoSeeder extends Seeder
     }
 
     /** Three or four batches that bake what the day needs, less what is still on the shelf; one rejected midweek. */
-    private function bake(CarbonImmutable $day, float $demand, int $index): void
+    private function bake(CarbonImmutable $day, string $demand, int $index): void
     {
         $production = app(ProductionService::class);
-        $needed = max(60.0, $demand - (float) $this->leftover);
-        $batches = $needed > 220 ? 4 : 3;
+        $needed = bcsub($demand, $this->leftover, 3);
+        $batches = bccomp($needed, '220', 3) > 0 ? 4 : 3;
+        $ratio = app(SettingsService::class)->get(SettingKey::FlourToBreadRatio);
 
         for ($batch = 0; $batch < $batches; $batch++) {
-            Carbon::setTestNow($day->setTime(4, 30)->addMinutes($batch * 25));
-
-            $bread = round($needed / $batches, 1);
-            $waste = round(mt_rand(5, 15) / 10, 1);
-            $flour = round(($bread + $waste) / (float) app(SettingsService::class)->get(SettingKey::FlourToBreadRatio), 1);
-
-            $recorded = $production->record($this->users['baker'], $this->bread, (string) $flour, (string) $bread, (string) $waste, [
+            $bread = bcround(bcdiv($needed, (string) $batches, 4), 1);
+            $waste = bcdiv((string) mt_rand(5, 15), '10', 1);
+            $flour = bcround(bcdiv(bcadd($bread, $waste, 1), $ratio, 4), 1);
+            $record = fn (): ProductionBatch => $production->record($this->users['baker'], $this->bread, $flour, $bread, $waste, [
                 ['material_id' => $this->salt->id, 'quantity' => '0.8'],
                 ['material_id' => $this->yeast->id, 'quantity' => '0.4'],
             ], (string) Str::uuid());
 
-            Carbon::setTestNow($day->setTime(5, 45)->addMinutes($batch * 5));
+            $this->at($day->setTime(4, 30)->addMinutes($batch * 25), $record);
+
+            $checkedAt = $day->setTime(5, 50)->addMinutes($batch * 5);
 
             if ($index === 3 && $batch === $batches - 1) {
-                // Weighed wrong by the baker: the monitor sends it back, and it is baked again.
-                $production->reject($this->users['monitor'], $recorded, 'الخبز الموزون أقل من المسجّل بوضوح، يُعاد الوزن');
-                Carbon::setTestNow($day->setTime(6, 5));
-                $again = $production->record($this->users['baker'], $this->bread, (string) $flour, (string) $bread, (string) $waste, [], (string) Str::uuid());
-                $production->verify($this->users['monitor'], $again, QualityRating::Good);
-            } else {
-                $production->verify($this->users['monitor'], $recorded, $batch === 1 && $index === 5 ? QualityRating::Acceptable : QualityRating::Good);
+                // Weighed wrong by the baker: the monitor sends it back, and it is recorded again.
+                $this->at($checkedAt, fn () => $production->reject($this->users['monitor'], $this->oldestUnchecked(), 'الخبز الموزون أقل من المسجّل بوضوح، يُعاد الوزن'));
+                $this->at($checkedAt->addMinutes(10), $record);
+                $checkedAt = $checkedAt->addMinutes(15);
             }
+
+            $quality = $batch === 1 && $index === 5 ? QualityRating::Acceptable : QualityRating::Good;
+            $this->at($checkedAt, fn () => $production->verify($this->users['monitor'], $this->oldestUnchecked(), $quality));
         }
     }
 
-    /** A cashier's shift, opened with what the previous one left in the drawer. */
-    private function openShift(string $cashier, CarbonImmutable $at): ?Shift
+    /** The monitor checks the batches in the order they came out. */
+    private function oldestUnchecked(): ProductionBatch
     {
-        return $this->at($at, fn (): Shift => app(ShiftService::class)->open(
-            $this->users[$cashier],
-            app(ShiftService::class)->lastClosed()->cash_left ?? '200.00',
-        ));
+        return ProductionBatch::query()->where('status', ProductionBatchStatus::Pending)->orderBy('id')->firstOrFail();
+    }
+
+    /** A cashier's shift, opened with what the previous one left in the drawer. */
+    private function openShift(string $cashier): void
+    {
+        $shifts = app(ShiftService::class);
+
+        $shifts->open($this->users[$cashier], $shifts->lastClosed()->cash_left ?? '200.00');
     }
 
     /**
-     * @param  list<array{at: CarbonImmutable, kg: float}>  $sales
+     * @param  list<array{at: CarbonImmutable, kg: string}>  $sales
      */
     private function sell(string $cashier, array $sales, int $index): void
     {
@@ -337,7 +368,7 @@ class DemoSeeder extends Seeder
                 $service->sellDirect(
                     $this->users[$cashier],
                     (string) Str::uuid(),
-                    $discounted ? '10' : (string) $sale['kg'],
+                    $discounted ? '10' : $sale['kg'],
                     $byTransfer ? PaymentMethod::Transfer : PaymentMethod::Cash,
                     $byTransfer ? $palPay : null,
                     $byTransfer ? 'PP'.(++$this->transferNumber) : null,
@@ -352,18 +383,13 @@ class DemoSeeder extends Seeder
      * Counted at the end of the shift, the cash left for the next one; a
      * little short once.
      */
-    private function closeShift(?Shift $shift, CarbonImmutable $at, string $shortBy = '0.00'): void
+    private function closeShift(string $cashier, string $shortBy = '0.00'): void
     {
-        if ($shift === null) {
-            return;
-        }
+        $shifts = app(ShiftService::class);
+        $shift = $shifts->openShiftOf($this->users[$cashier]) ?? throw new RuntimeException("{$cashier} has no open shift to close.");
+        $counted = bcsub($shifts->expectedCash($shift), $shortBy, 2);
 
-        $this->at($at, function () use ($shift, $shortBy): void {
-            $shifts = app(ShiftService::class);
-            $counted = bcsub($shifts->expectedCash($shift), $shortBy, 2);
-
-            $shifts->close($shift, $shift->user, $counted, bccomp($counted, '200.00', 2) < 0 ? $counted : '200.00');
-        });
+        $shifts->close($shift, $this->users[$cashier], $counted, bccomp($counted, '200.00', 2) < 0 ? $counted : '200.00');
     }
 
     /** Tomorrow's bread for each institution, ordered by the morning cashier. */
@@ -427,7 +453,7 @@ class DemoSeeder extends Seeder
             }
 
             $orders->moveTo($this->users['baker'], $order, OrderStatus::Ready);
-            $orders->deliver($this->users['cashier'], $order->fresh(), (string) round((float) $order->weight_kg + mt_rand(-20, 15) / 10, 1), (string) Str::uuid());
+            $orders->deliver($this->users['cashier'], $order->fresh(), bcadd($order->weight_kg, bcdiv((string) mt_rand(-20, 15), '10', 1), 1), (string) Str::uuid());
         }
     }
 
@@ -454,32 +480,22 @@ class DemoSeeder extends Seeder
             1 => $this->at($day->setTime(11, 0), function () use ($flour, $cashier, $bank, $institutionPayments): void {
                 $flour->withdraw(FlourDeposit::query()->where('customer_id', $this->flourCustomer->id)->latest('id')->firstOrFail(), $cashier, self::WITHDRAWALS[1], (string) Str::uuid());
 
-                $kitchenOrder = Order::query()->where('customer_id', $this->institutions['kitchen']->id)->whereIn('status', OrderStatus::open())->latest('deliver_at')->first();
-
-                if ($kitchenOrder !== null) {
-                    app(OrderService::class)->receiveAdvance($cashier, $kitchenOrder, '300', PaymentMethod::Cash, null, null, (string) Str::uuid());
-                }
+                $kitchenOrder = Order::query()->where('customer_id', $this->institutions['kitchen']->id)->whereIn('status', OrderStatus::open())->firstOrFail();
+                app(OrderService::class)->receiveAdvance($cashier, $kitchenOrder, '300', PaymentMethod::Cash, null, null, (string) Str::uuid());
 
                 $institutionPayments->receive($cashier, $this->institutions['shelter'], '500', PaymentMethod::Transfer, $bank, 'BOP7781', null, (string) Str::uuid());
             }),
 
             // The accountant checks the bank: the shelter's transfer arrived.
             2 => $this->at($day->setTime(11, 0), function () use ($payments, $accountant): void {
-                $waiting = Payment::query()->where('reference', 'BOP7781')->first();
-
-                if ($waiting !== null) {
-                    $payments->confirm($waiting, $accountant);
-                }
+                $payments->confirm(Payment::query()->where('reference', 'BOP7781')->firstOrFail(), $accountant);
             }),
 
             // A sale rung up twice by mistake is cancelled, its cash refunded; yeast bought from the drawer.
             3 => $this->at($day->setTime(12, 30), function () use ($owner, $cashier): void {
                 $shift = app(ShiftService::class)->openShiftOf($cashier);
-                $mistake = Invoice::query()->where('shift_id', $shift?->id)->whereNotNull('shift_id')->latest('id')->first();
-
-                if ($mistake !== null && $shift !== null) {
-                    app(CancellationService::class)->cancel($mistake, $owner, 'سُجّلت البيعة مرتين بالخطأ', PaymentMethod::Cash, $shift);
-                }
+                $mistake = Invoice::query()->where('shift_id', $shift?->id)->where('type', InvoiceType::Direct)->latest('id')->firstOrFail();
+                app(CancellationService::class)->cancel($mistake, $owner, 'سُجّلت البيعة مرتين بالخطأ', PaymentMethod::Cash, $shift);
 
                 app(PurchaseService::class)->recordDaily($cashier, $this->shop, [
                     ['material_id' => $this->yeast->id, 'quantity' => '2', 'total' => '26.00'],
@@ -515,10 +531,7 @@ class DemoSeeder extends Seeder
                 $payments->reject($never, $accountant, 'لا يوجد تحويل بهذا الرقم في كشف البنك');
             }),
 
-            // Today: the kitchen says it sent a transfer, waiting for the accountant.
-            default => $this->at($day->setTime(9, 0), function () use ($cashier, $institutionPayments): void {
-                $institutionPayments->receive($cashier, $this->institutions['kitchen'], '450', PaymentMethod::Transfer, TransferMethod::query()->where('name', 'جوال باي')->firstOrFail(), 'JP55120', null, (string) Str::uuid());
-            }),
+            default => null,
         };
     }
 
@@ -546,22 +559,32 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Do something at a moment of the week, with the clock set to it; not
-     * if that moment has not come yet.
+     * Put something on the agenda at a moment of the week.
      *
-     * @template T
-     *
-     * @param  callable(): T  $action
-     * @return T|null
+     * @param  callable(): mixed  $action
      */
-    private function at(CarbonImmutable $moment, callable $action): mixed
+    private function at(CarbonImmutable $moment, callable $action): void
     {
-        if ($moment->gt($this->realNow)) {
-            return null;
+        $this->agenda[] = ['at' => $moment, 'do' => $action];
+    }
+
+    /**
+     * Live through the agenda by the clock, so invoice numbers, the log and
+     * every "latest" follow time; what has not come yet does not happen.
+     */
+    private function live(): void
+    {
+        usort($this->agenda, fn (array $a, array $b): int => $a['at']->getTimestamp() <=> $b['at']->getTimestamp());
+
+        foreach ($this->agenda as ['at' => $moment, 'do' => $action]) {
+            if ($moment->gt($this->realNow)) {
+                break;
+            }
+
+            Carbon::setTestNow($moment);
+            $action();
         }
 
-        Carbon::setTestNow($moment);
-
-        return $action();
+        $this->agenda = [];
     }
 }

@@ -8,6 +8,7 @@ use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ProductionBatchStatus;
+use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Material;
@@ -26,6 +27,7 @@ use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -77,6 +79,9 @@ class DemoSeederTest extends TestCase
         $this->assertSame(1, StockCount::count());
         $this->assertSame(1, Invoice::query()->where('type', InvoiceType::FlourService)->count());
 
+        $this->assertSame(1, Payment::query()->whereNotNull('order_id')->count());   // the kitchen's payment ahead
+        $this->assertTimeOnlyMovesForward(Carbon::parse('2026-11-21 22:30', 'Asia/Gaza'));
+
         // Work ahead: tomorrow's and the day after's orders, one already being prepared.
         $this->assertSame(6, Order::query()->whereIn('status', OrderStatus::open())->count());
         $this->assertSame(1, Order::query()->where('status', OrderStatus::Preparing)->count());
@@ -100,6 +105,36 @@ class DemoSeederTest extends TestCase
             $owesLessCredit = bcsub(app(OrderService::class)->institutionDebt($institution)['owed'], app(PaymentService::class)->credit($institution)['available'], 2);
 
             $this->assertSame($owesLessCredit, $closing, $institution->name);
+        }
+    }
+
+    /** The demo is reseeded at any hour: before dawn, mid-baking, between two shifts. */
+    #[TestWith(['2026-11-21 02:00'])]
+    #[TestWith(['2026-11-21 05:00'])]
+    #[TestWith(['2026-11-21 14:02'])]
+    public function test_whatever_the_hour_nothing_happens_out_of_order_or_after_now(string $now): void
+    {
+        $this->travelTo(Carbon::parse($now, 'Asia/Gaza'));
+        $this->seed(DemoSeeder::class);
+
+        $this->assertTimeOnlyMovesForward(Carbon::parse($now, 'Asia/Gaza'));
+        $this->assertSame(1, Payment::query()->where('status', PaymentStatus::Pending)->count());
+        $this->assertGreaterThan(0, Order::query()->whereIn('status', OrderStatus::open())->count());
+    }
+
+    private function assertTimeOnlyMovesForward(Carbon $now): void
+    {
+        $this->assertSame(0, Invoice::query()->whereColumn('cancelled_at', '<', 'issued_at')->count());
+
+        foreach ([
+            'invoices' => Invoice::query()->orderBy('number')->pluck('issued_at'),
+            'activity log' => Activity::query()->orderBy('id')->pluck('created_at'),
+            'batches' => ProductionBatch::query()->orderBy('id')->pluck('produced_at'),
+        ] as $what => $moments) {
+            $times = $moments->map(fn (Carbon $moment): int => $moment->getTimestamp());
+
+            $this->assertSame($times->sort()->values()->all(), $times->all(), "{$what}: out of order");
+            $this->assertLessThanOrEqual($now->getTimestamp(), $times->last(), "{$what}: after now");
         }
     }
 
