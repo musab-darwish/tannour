@@ -21,7 +21,7 @@ use ZipArchive;
  * Runs the real mysqldump against the test database. The test data itself
  * lives in a transaction mysqldump cannot see, so these tests check the
  * structure (tables, triggers) and the handling, not row counts; a full
- * restore was checked by hand (see PROGRESS.md).
+ * restore was checked by hand.
  */
 class BackupTest extends TestCase
 {
