@@ -86,9 +86,11 @@ class InitiativeBalanceService
     }
 
     /**
+     * The batches that count, of every initiative.
+     *
      * @return Builder<ProductionBatch>
      */
-    private function batches(): Builder
+    public function batches(): Builder
     {
         return ProductionBatch::query()
             ->whereNotNull('initiative_id')

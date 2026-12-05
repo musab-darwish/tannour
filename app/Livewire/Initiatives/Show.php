@@ -49,6 +49,11 @@ class Show extends Component
 
     public string $cancelReason = '';
 
+    /** The sponsor's report: its days, or empty for the whole initiative. */
+    public string $reportFrom = '';
+
+    public string $reportTo = '';
+
     public function boot(): void
     {
         Gate::authorize(Permission::ManageInitiatives->value);

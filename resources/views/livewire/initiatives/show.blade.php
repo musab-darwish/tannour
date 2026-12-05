@@ -117,6 +117,19 @@
         </section>
     @endif
 
+    <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
+        <div>
+            <h2 class="text-lg font-bold">تقرير للجهة الداعمة</h2>
+            <p class="text-sm text-ink-muted">اتركهما فارغين لتقرير المبادرة كلها.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:max-w-md">
+            <x-form.input name="reportFrom" label="من" type="date" live compact ltr />
+            <x-form.input name="reportTo" label="إلى" type="date" live compact ltr />
+        </div>
+        {{-- A new tab, not a navigation: the printed page prints itself. --}}
+        <a href="{{ route('initiatives.report', ['initiative' => $initiative, ...array_filter(['from' => $reportFrom, 'to' => $reportTo])]) }}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-5 py-3 font-medium text-ink transition-[background-color,color,transform] duration-150 hover:bg-wheat-soft active:scale-[0.98] sm:w-fit">طباعة التقرير</a>
+    </section>
+
     <div class="flex gap-2 max-sm:*:flex-1">
         <x-button-link :href="route('initiatives.index')" variant="secondary">رجوع</x-button-link>
         <x-button-link :href="route('initiatives.edit', $initiative)" variant="secondary">تعديل المبادرة</x-button-link>

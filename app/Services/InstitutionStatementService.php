@@ -8,7 +8,7 @@ use App\Enums\PaymentStatus;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
-use App\Support\Numbers;
+use App\Support\TypedDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -42,21 +42,8 @@ class InstitutionStatementService
      */
     public function period(?string $from, ?string $to): array
     {
-        $day = function (?string $value): ?CarbonImmutable {
-            $value = Numbers::normalizeDigits(trim((string) $value));
-
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
-                return null;
-            }
-
-            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, config('app.timezone'));
-
-            // createFromFormat rolls "2026-02-30" into March: only a date that reads back the same is real.
-            return $date !== null && $date->format('Y-m-d') === $value ? $date : null;
-        };
-
-        $end = ($day($to) ?? CarbonImmutable::today())->endOfDay();
-        $start = ($day($from) ?? $end->subMonthsNoOverflow(self::DEFAULT_MONTHS)->addDay())->startOfDay();
+        $end = (TypedDate::parse($to) ?? CarbonImmutable::today())->endOfDay();
+        $start = (TypedDate::parse($from) ?? $end->subMonthsNoOverflow(self::DEFAULT_MONTHS)->addDay())->startOfDay();
 
         return $start->gt($end)
             ? ['from' => $end->startOfDay(), 'to' => $start->endOfDay()]
