@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
 use App\Enums\FlourPricingMode;
+use App\Enums\InitiativeDistribution;
 use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
@@ -15,6 +16,7 @@ use App\Enums\QualityRating;
 use App\Enums\SettingKey;
 use App\Models\Customer;
 use App\Models\FlourDeposit;
+use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Order;
@@ -27,6 +29,9 @@ use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\CancellationService;
 use App\Services\FlourService;
+use App\Services\InitiativeBreadService;
+use App\Services\InitiativeReceiptService;
+use App\Services\InitiativeService;
 use App\Services\InstitutionPaymentService;
 use App\Services\MaterialService;
 use App\Services\OrderService;
@@ -62,7 +67,9 @@ use RuntimeException;
  * system worth showing: a discount, a cancelled sale refunded, a shift
  * short in cash, a rejected batch, a customer's flour drawn as bread, a
  * stock count, a payment ahead, an overdue invoice, credit, a transfer
- * waiting for the accountant and one that never arrived.
+ * waiting for the accountant and one that never arrived. And a sponsor's
+ * initiative: its flour baked three nights, its bread given out to two
+ * camps and sold at its subsidized price, a little gone stale.
  *
  * Every account has the password "password". The seeder refuses to run on
  * a real bakery's server: only locally, in tests, or with DEMO_MODE on.
@@ -78,6 +85,9 @@ class DemoSeeder extends Seeder
 
     /** Bread the flour customer takes from his balance, by day of the week: baked for too. */
     private const array WITHDRAWALS = [1 => '40', 4 => '35'];
+
+    /** The initiative's bread on the second, fourth and sixth days. */
+    private const array INITIATIVE_DAYS = [1, 3, 5];
 
     /** The moment the seeder started: nothing is placed after it. */
     private CarbonImmutable $realNow;
@@ -95,6 +105,8 @@ class DemoSeeder extends Seeder
     private array $institutions = [];
 
     private Customer $flourCustomer;
+
+    private Initiative $initiative;
 
     private Product $bread;
 
@@ -227,6 +239,71 @@ class DemoSeeder extends Seeder
         $materials = app(MaterialService::class);
         $this->salt = $materials->create($owner, 'ملح', 'kg', '5');
         $this->yeast = $materials->create($owner, 'خميرة', 'kg', '3');
+
+        $initiatives = app(InitiativeService::class);
+        $this->initiative = $initiatives->save($owner, null, [
+            'sponsor_id' => (string) $initiatives->saveSponsor($owner, null, 'جمعية الإغاثة الإنسانية', 'منسق المشاريع: 0590000007')->id,
+            'name' => 'خبز الشتاء للنازحين',
+            'starts_on' => WorkDay::today()->addDay()->toDateString(),
+            'ends_on' => '',
+            'distribution' => InitiativeDistribution::Mixed->value,
+            'subsidized_price' => '2.50',
+            'per_person_limit_kg' => '',
+        ]);
+    }
+
+    /**
+     * The sponsor's flour and money arrive on the first morning. Every other
+     * night one batch is baked from that flour, before the bakery's own; in
+     * the morning its bread goes to two camps, and in the evening a little is
+     * sold at the subsidized price. Some of it goes stale once.
+     */
+    private function initiativeDay(CarbonImmutable $day, int $index): void
+    {
+        $accountant = $this->users['accountant'];
+        $bread = app(InitiativeBreadService::class);
+
+        if ($index === 0) {
+            $this->at($day->setTime(9, 0), function () use ($accountant): void {
+                $receipts = app(InitiativeReceiptService::class);
+                $receipts->receive($accountant, $this->initiative, Material::flour(), '300', (string) Str::uuid(), 'شاحنة الجمعية، 6 أكياس');
+                $receipts->receive($accountant, $this->initiative, null, '1500', (string) Str::uuid(), 'لأجرة الخَبز والغاز');
+            });
+        }
+
+        if (! in_array($index, self::INITIATIVE_DAYS, true)) {
+            return;
+        }
+
+        $this->at($day->setTime(4, 15), function (): void {
+            $production = app(ProductionService::class);
+            $ratio = app(SettingsService::class)->get(SettingKey::FlourToBreadRatio);
+            $batch = $production->record($this->users['baker'], $this->bread, bcround(bcdiv('61', $ratio, 4), 1), '60', '1', [
+                ['material_id' => $this->salt->id, 'quantity' => '0.8'],
+                ['material_id' => $this->yeast->id, 'quantity' => '0.4'],
+            ], (string) Str::uuid(), $this->initiative);
+            $production->verify($this->users['monitor'], $batch, QualityRating::Good);
+        });
+
+        $this->at($day->setTime(9, 30), function () use ($bread, $accountant): void {
+            $bread->give($accountant, $this->initiative, '25', 'لجنة مخيم النور', 'مخيم النور، خان يونس', 'أبو يوسف', (string) Str::uuid());
+            $bread->give($accountant, $this->initiative, '20', 'شباب الحي', 'مدرسة الزيتون، مأوى النازحين', 'أم علي', (string) Str::uuid());
+        });
+
+        foreach (['15:10' => '2', '16:40' => '3', '18:20' => '2'] as $time => $kg) {
+            [$hour, $minute] = explode(':', $time);
+            $this->at($day->setTime((int) $hour, (int) $minute), fn () => app(SaleService::class)->sellDirect(
+                $this->users['cashier2'],
+                (string) Str::uuid(),
+                $kg,
+                PaymentMethod::Cash,
+                initiative: $this->initiative,
+            ));
+        }
+
+        if ($index === 5) {
+            $this->at($day->setTime(21, 5), fn () => $bread->spoil($accountant, $this->initiative, '2', 'بات من خبز أمس', (string) Str::uuid()));
+        }
     }
 
     /**
@@ -282,6 +359,8 @@ class DemoSeeder extends Seeder
         $this->at($day->setTime(14, 5), fn () => $this->openShift('cashier2'));
         $this->sell('cashier2', $eveningSales, $index);
         $this->at($day->setTime(21, 0), fn () => $this->closeShift('cashier2'));
+
+        $this->initiativeDay($day, $index);
 
         $this->at($day->setTime(21, 15), fn () => $this->countAtClosing($index));
     }
@@ -554,11 +633,12 @@ class DemoSeeder extends Seeder
             3,
         );
 
-        $waste = $index === 4 ? '2.000' : '0.000';
+        // The initiative's stale bread is on the scale too: the monitor counts it with the rest.
+        $waste = bcadd($index === 4 ? '2.000' : '0.000', $preview['initiative_waste'], 3);
         $missing = bcdiv((string) $this->random->getInt(0, 12), '10', 3);
         $actual = bcsub(bcsub($expected, $waste, 3), $missing, 3);
 
-        $this->count(bccomp($actual, '0', 3) > 0 ? $actual : '0', $waste, $index === 4 ? 'خبز بائت من الأمس' : '');
+        $this->count(bccomp($actual, '0', 3) > 0 ? $actual : '0', $waste, bccomp($waste, '0', 3) > 0 ? 'خبز بائت من الأمس' : '');
         $this->leftover = bccomp($actual, '0', 3) > 0 ? $actual : '0.000';
     }
 

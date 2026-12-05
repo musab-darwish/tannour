@@ -10,6 +10,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\ProductionBatchStatus;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Order;
@@ -19,12 +20,16 @@ use App\Models\ProductionBatch;
 use App\Models\Shift;
 use App\Models\StockCount;
 use App\Models\User;
+use App\Services\InitiativeBalanceService;
+use App\Services\InitiativeReportService;
 use App\Services\InstitutionStatementService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\StockService;
+use App\Support\WorkDay;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -90,6 +95,13 @@ class DemoSeederTest extends TestCase
         $school = Customer::query()->where('name', 'مدرسة الشهداء')->sole();
         $this->assertGreaterThan(0, app(OrderService::class)->institutionDebt($shelter)['overdue_invoices']);
         $this->assertSame(1, bccomp(app(PaymentService::class)->credit($school)['free'], '0', 2));
+
+        // The sponsor's initiative: baked three nights, given out, sold, a little stale; its report adds up.
+        $initiative = Initiative::query()->sole();
+        $report = app(InitiativeReportService::class)->report($initiative, null, WorkDay::today());
+        $this->assertSame(['received' => '300.000', 'baked' => '180.000', 'given' => '135.000', 'sold' => '21.000', 'spoiled' => '2.000'], Arr::except($report['moved'], 'used'));
+        $this->assertSame(['flour' => app(InitiativeBalanceService::class)->flourOf($initiative), 'bread' => '22.000'], $report['left']);
+        $this->assertSame('52.50', $report['revenue']);
 
         // No material went below zero.
         foreach (Material::all() as $material) {
