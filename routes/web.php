@@ -33,6 +33,7 @@ use App\Livewire\StockCounts;
 use App\Livewire\Suppliers;
 use App\Livewire\Transfers;
 use App\Livewire\Users;
+use App\Livewire\Workers;
 use App\Models\FlourDeposit;
 use App\Models\Invoice;
 use App\Models\Material;
@@ -94,6 +95,12 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::get('/initiatives/{initiative}/report', InitiativeReportController::class)->name('initiatives.report');
             Route::get('/initiatives/proofs/{exit}', InitiativeProofController::class)->name('initiatives.proof');
             Route::livewire('/initiatives/{initiative}/edit', Initiatives\Editor::class)->name('initiatives.edit');
+        });
+
+        Route::middleware('can:'.Permission::ManagePayroll->value)->group(function (): void {
+            Route::livewire('/workers', Workers\Index::class)->name('workers.index');
+            Route::livewire('/workers/create', Workers\Editor::class)->name('workers.create');
+            Route::livewire('/workers/{worker}/edit', Workers\Editor::class)->name('workers.edit');
         });
 
         Route::livewire('/prices', Prices\Index::class)

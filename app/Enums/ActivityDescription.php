@@ -77,6 +77,10 @@ enum ActivityDescription: string
     case InitiativeBreadSpoiled = 'initiative_bread.spoiled';
     case InitiativeBreadCancelled = 'initiative_bread.cancelled';
 
+    case WorkerCreated = 'worker.created';
+    case WorkerUpdated = 'worker.updated';
+    case WageSet = 'worker.wage_set';
+
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
     case PurchaseRecorded = 'purchase.recorded';
@@ -154,6 +158,9 @@ enum ActivityDescription: string
             self::InitiativeBreadGiven => 'وزّع خبز مبادرة مجاناً',
             self::InitiativeBreadSpoiled => 'سجّل خبزاً تالفاً لمبادرة',
             self::InitiativeBreadCancelled => 'ألغى تسجيل خبز خرج من مبادرة',
+            self::WorkerCreated => 'أضاف عاملاً',
+            self::WorkerUpdated => 'عدّل بيانات عامل',
+            self::WageSet => 'حدّد أجر عامل',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -201,6 +208,7 @@ enum ActivityDescription: string
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
             self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
             self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,
+            self::WorkerCreated, self::WorkerUpdated, self::WageSet => ActivityLogName::Workers,
         };
     }
 }

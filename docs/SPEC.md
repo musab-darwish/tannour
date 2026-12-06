@@ -408,6 +408,8 @@
 
 - الاسم، الجوال، الوظيفة، تاريخ البدء، الحالة (فعّال أو متوقف).
 - **نوع الأجر:** يومي، أسبوعي، شهري، أو بالساعة، مع قيمته.
+- **الأجر له تاريخ بدء ولا يُعدَّل بعد حفظه**، مثل الأسعار: الزيادة أو تصحيح الخطأ أجر جديد من يوم محدد، فيبقى ما قبله على الأجر القديم، ولا يتغيّر مسير حُسب سابقاً. أجران من اليوم نفسه: المُدخل أخيراً هو المعتمد. أول أجر يبدأ من يوم بدء العمل.
+- العامل لا يُحذف، بل يُوقف ويُعاد. ويديره من يملك صلاحية "إدارة الرواتب".
 - **دورية الصرف:** يومياً، أسبوعياً، أو شهرياً.
 
 ### الحضور
@@ -503,7 +505,8 @@
 | المبادرات | `initiative_receipts` | initiative\_id, material\_id?, quantity?, amount?, notes?, received\_by, request\_token (unique), cancelled\_at/by/reason — مادة بكمية، أو مبلغ مالي؛ لا يُعدَّل ولا يُحذف |
 | المبادرات | `initiative_bread_exits` | initiative\_id, bread\_kg, (organization, location, receiver, proof\_path?) أو waste\_reason, recorded\_by, request\_token (unique), cancelled\_at/by/reason — توزيع مجاني أو تالف؛ لا يُعدَّل ولا يُحذف |
 | المبادرات | `subsidized_claims` | invoice\_id (unique), id\_hash, created\_at — تُحذف بعد أسبوع |
-| العمال | `workers` | name, phone, job, wage\_type, wage\_amount, pay\_cycle, is\_active |
+| العمال | `workers` | name (unique), phone?, job, started\_on, pay\_frequency, is\_active — لا يُحذف |
+| العمال | `worker_wages` | worker\_id, type, amount, starts\_on, created\_by — للإضافة فقط |
 | العمال | `attendances` | worker\_id, date, status, hours, recorded\_by |
 | العمال | `advances` | worker\_id, amount, installments, remaining |
 | العمال | `payrolls`, `payroll_items` | period\_from, period\_to, status / worker\_id, gross, deductions, bonuses, net |

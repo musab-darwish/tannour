@@ -9,12 +9,14 @@ use App\Enums\DefaultRole;
 use App\Enums\DrawerDirection;
 use App\Enums\InitiativeDistribution;
 use App\Enums\OrderStatus;
+use App\Enums\PayFrequency;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
 use App\Enums\QualityRating;
 use App\Enums\SettingKey;
 use App\Enums\Unit;
+use App\Enums\WageType;
 use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\FlourDeposit;
@@ -34,6 +36,7 @@ use App\Models\StockCount;
 use App\Models\Supplier;
 use App\Models\TransferMethod;
 use App\Models\User;
+use App\Models\Worker;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use LogicException;
@@ -133,6 +136,12 @@ class ActivityEntry
         'distribution' => 'طريقة التوزيع',
         'subsidized_price' => 'سعر الكيلو المدعوم',
         'per_person_limit_kg' => 'حد الشخص في اليوم',
+        'job' => 'الوظيفة',
+        'started_on' => 'تاريخ البدء',
+        'pay_frequency' => 'دورية الصرف',
+        'wage_type' => 'نوع الأجر',
+        'wage' => 'الأجر',
+        'wage_from' => 'يبدأ من',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -236,7 +245,7 @@ class ActivityEntry
         }
 
         if ($subject instanceof TransferMethod || $subject instanceof Customer || $subject instanceof Material || $subject instanceof Supplier
-            || $subject instanceof Sponsor || $subject instanceof Initiative) {
+            || $subject instanceof Sponsor || $subject instanceof Initiative || $subject instanceof Worker) {
             return $subject->name;
         }
 
@@ -374,7 +383,10 @@ class ActivityEntry
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
             'weight_kg', 'delivered_kg', 'per_person_limit_kg' => Numbers::trimDecimal((string) $value).' كغ',
-            'due_date' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
+            'due_date', 'started_on', 'wage_from' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
+            'wage' => Money::display((string) $value),
+            'wage_type' => WageType::tryFrom((string) $value)?->label() ?? (string) $value,
+            'pay_frequency' => PayFrequency::tryFrom((string) $value)?->label() ?? (string) $value,
             'status' => OrderStatus::tryFrom((string) $value)?->label() ?? (string) $value,
             // Stored by the model in UTC (ISO 8601); shown in the bakery's time.
             'deliver_at' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y، H:i'),
