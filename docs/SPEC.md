@@ -414,7 +414,11 @@
 
 ### الحضور
 
-- تسجيل يومي: حاضر، غائب، إجازة، نصف يوم، مع ساعات العمل عند الحاجة.
+- تسجيل يومي: حاضر، غائب، إجازة، نصف يوم، مع ساعات العمل لمن أجره بالساعة (للحاضر ونصف اليوم).
+- **الإجازة مدفوعة، والغياب غير مدفوع**، ونصف اليوم نصف أجر. ما سوى ذلك خصومات ومكافآت يدوية.
+- ورقة واحدة لكل يوم، والكل "حاضر" حتى يُغيَّر. اليوم الذي لم يُسجَّل لا يُحسب في الراتب، والمسير ينبّه إليه.
+- يُسجَّل أي يوم ماضٍ ويُصحَّح (لا يوم قادم)، وكل حفظ سطر في سجل النشاطات بما تغيّر قبله وبعده. يُغلق اليوم بعد اعتماد مسير يشمله.
+- هل يُخصم غياب صاحب الأجر الأسبوعي أو الشهري؟ يُقرَّر مع مسير الرواتب.
 - بصلاحية "تسجيل الحضور"، تُمنح للمراقب أو المحاسب أو غيرهما.
 
 ### السُّلَف والخصومات والمكافآت
@@ -507,7 +511,7 @@
 | المبادرات | `subsidized_claims` | invoice\_id (unique), id\_hash, created\_at — تُحذف بعد أسبوع |
 | العمال | `workers` | name (unique), phone?, job, started\_on, pay\_frequency, is\_active — لا يُحذف |
 | العمال | `worker_wages` | worker\_id, type, amount, starts\_on, created\_by — للإضافة فقط |
-| العمال | `attendances` | worker\_id, date, status, hours, recorded\_by |
+| العمال | `attendances` | worker\_id, work\_day, status, hours?, recorded\_by — سطر واحد لكل عامل في اليوم |
 | العمال | `advances` | worker\_id, amount, installments, remaining |
 | العمال | `payrolls`, `payroll_items` | period\_from, period\_to, status / worker\_id, gross, deductions, bonuses, net |
 | المصاريف | `expense_categories`, `expenses` | name / category\_id, amount, method, shift\_id?, payroll\_id? |

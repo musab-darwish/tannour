@@ -80,6 +80,7 @@ enum ActivityDescription: string
     case WorkerCreated = 'worker.created';
     case WorkerUpdated = 'worker.updated';
     case WageSet = 'worker.wage_set';
+    case AttendanceRecorded = 'attendance.recorded';
 
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
@@ -161,6 +162,7 @@ enum ActivityDescription: string
             self::WorkerCreated => 'أضاف عاملاً',
             self::WorkerUpdated => 'عدّل بيانات عامل',
             self::WageSet => 'حدّد أجر عامل',
+            self::AttendanceRecorded => 'سجّل الحضور',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -208,7 +210,7 @@ enum ActivityDescription: string
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
             self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
             self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,
-            self::WorkerCreated, self::WorkerUpdated, self::WageSet => ActivityLogName::Workers,
+            self::WorkerCreated, self::WorkerUpdated, self::WageSet, self::AttendanceRecorded => ActivityLogName::Workers,
         };
     }
 }

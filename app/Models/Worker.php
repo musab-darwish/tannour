@@ -92,6 +92,14 @@ class Worker extends Model
         return $this->hasMany(WorkerWage::class);
     }
 
+    /**
+     * @return HasMany<Attendance, $this>
+     */
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(Attendance::class);
+    }
+
     /** The wage on a day: the latest to start by then; for the same day, the one entered last. */
     public function wageOn(CarbonInterface $day): ?WorkerWage
     {

@@ -11,6 +11,7 @@ use App\Http\Controllers\InvoicePrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Livewire\Activity;
+use App\Livewire\Attendance;
 use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Customers;
@@ -102,6 +103,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/workers/create', Workers\Editor::class)->name('workers.create');
             Route::livewire('/workers/{worker}/edit', Workers\Editor::class)->name('workers.edit');
         });
+
+        Route::livewire('/attendance', Attendance\Sheet::class)
+            ->middleware('can:'.Permission::RecordAttendance->value)
+            ->name('attendance');
 
         Route::livewire('/prices', Prices\Index::class)
             ->middleware('can:'.Permission::ManagePrices->value)

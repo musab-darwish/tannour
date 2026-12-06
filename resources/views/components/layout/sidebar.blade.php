@@ -123,6 +123,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can(\App\Enums\Permission::RecordAttendance->value)
+            <x-layout.nav-link :href="route('attendance')" :active="request()->routeIs('attendance')">
+                الحضور
+            </x-layout.nav-link>
+        @endcan
+
         @can('viewAny', \App\Models\Invoice::class)
             <x-layout.nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
                 الفواتير

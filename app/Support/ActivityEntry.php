@@ -142,6 +142,7 @@ class ActivityEntry
         'wage_type' => 'نوع الأجر',
         'wage' => 'الأجر',
         'wage_from' => 'يبدأ من',
+        'work_day' => 'يوم العمل',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -383,7 +384,7 @@ class ActivityEntry
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
             'weight_kg', 'delivered_kg', 'per_person_limit_kg' => Numbers::trimDecimal((string) $value).' كغ',
-            'due_date', 'started_on', 'wage_from' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
+            'due_date', 'started_on', 'wage_from', 'work_day' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'wage' => Money::display((string) $value),
             'wage_type' => WageType::tryFrom((string) $value)?->label() ?? (string) $value,
             'pay_frequency' => PayFrequency::tryFrom((string) $value)?->label() ?? (string) $value,
