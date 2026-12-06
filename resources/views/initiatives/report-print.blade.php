@@ -59,6 +59,43 @@
         </section>
     @endforeach
 
+    @php
+        $money = $report['money'];
+        $hasMoney = fn (string $value): bool => bccomp($value, '0', 2) !== 0;
+    @endphp
+
+    @if ($hasMoney($money['before']) || $hasMoney($money['received']) || $hasMoney($money['spent']))
+        <section>
+            <h2>المال</h2>
+            <table>
+                <tbody>
+                    @if ($hasMoney($money['before']))
+                        <tr>
+                            <td style="width: 50%">كان قبل الفترة</td>
+                            <td>{{ Money::format($money['before']) }} شيكل</td>
+                        </tr>
+                    @endif
+                    @if ($hasMoney($money['received']))
+                        <tr>
+                            <td style="width: 50%">استلمناه</td>
+                            <td>{{ Money::format($money['received']) }} شيكل</td>
+                        </tr>
+                    @endif
+                    @foreach ($report['spending'] as $spending)
+                        <tr>
+                            <td style="width: 50%">صُرف على {{ $spending->category }}</td>
+                            <td>{{ Money::format((string) $spending->amount) }} شيكل</td>
+                        </tr>
+                    @endforeach
+                    <tr class="closing">
+                        <td>المتبقي</td>
+                        <td>{{ Money::format($money['left']) }} شيكل</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+    @endif
+
     @if ($hasAny($moved['sold']))
         <section>
             <h2>البيع المدعوم</h2>

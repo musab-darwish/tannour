@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\InvoiceStatus;
+use App\Models\Expense;
 use App\Models\Initiative;
 use App\Models\InitiativeBreadExit;
 use App\Models\InitiativeReceipt;
@@ -42,7 +43,10 @@ class InitiativeReportService
     /**
      * Each balance adds up: what was there before, in, out, and what is left.
      *
-     * @return array{receipts: Collection<int, InitiativeReceipt>, deliveries: Collection<int, InitiativeBreadExit>, revenue: string, before: array{flour: string, bread: string}, moved: array{received: string, used: string, baked: string, given: string, sold: string, spoiled: string}, left: array{flour: string, bread: string}}
+     * The money adds up the same way: what the sponsor gave in cash, less the
+     * expenses paid from it (by the day each was spent).
+     *
+     * @return array{receipts: Collection<int, InitiativeReceipt>, deliveries: Collection<int, InitiativeBreadExit>, spending: Collection<int, Expense>, money: array{before: string, received: string, spent: string, left: string}, revenue: string, before: array{flour: string, bread: string}, moved: array{received: string, used: string, baked: string, given: string, sold: string, spoiled: string}, left: array{flour: string, bread: string}}
      */
     public function report(Initiative $initiative, ?CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -52,6 +56,12 @@ class InitiativeReportService
         $moved = $this->moved($initiative, $start, $end);
         $before = $start !== null ? $this->left($this->moved($initiative, null, $start)) : ['flour' => '0.000', 'bread' => '0.000'];
         $change = $this->left($moved);
+
+        $cash = fn (?CarbonImmutable $since, CarbonImmutable $until): string => bcadd((string) $this->within($this->receipts($initiative), 'created_at', $since, $until)->sum('amount'), '0', 2);
+        $spent = fn (?CarbonImmutable $since, CarbonImmutable $until): string => bcadd((string) $this->spent($initiative, $since, $until)->sum('amount'), '0', 2);
+        $moneyBefore = $start !== null ? bcsub($cash(null, $start), $spent(null, $from), 2) : '0.00';
+        $moneyIn = $cash($start, $end);
+        $moneyOut = $spent($from, $to->addDay());
 
         return [
             'receipts' => $this->within($this->receipts($initiative), 'created_at', $start, $end)
@@ -67,6 +77,18 @@ class InitiativeReportService
                 ->orderBy('organization')
                 ->orderBy('location')
                 ->get(),
+            'spending' => $this->spent($initiative, $from, $to->addDay())
+                ->join('expense_categories', 'expense_categories.id', '=', 'expenses.expense_category_id')
+                ->selectRaw('expense_categories.name AS category, SUM(expenses.amount) AS amount')
+                ->groupBy('expense_categories.name')
+                ->orderBy('expense_categories.name')
+                ->get(),
+            'money' => [
+                'before' => $moneyBefore,
+                'received' => $moneyIn,
+                'spent' => $moneyOut,
+                'left' => bcsub(bcadd($moneyBefore, $moneyIn, 2), $moneyOut, 2),
+            ],
             'revenue' => bcadd((string) $this->within($this->invoices($initiative), 'issued_at', $start, $end)->sum('total'), '0', 2),
             'before' => $before,
             'moved' => $moved,
@@ -127,6 +149,21 @@ class InitiativeReportService
     private function receipts(Initiative $initiative): Builder
     {
         return InitiativeReceipt::query()->standing()->where('initiative_id', $initiative->id);
+    }
+
+    /**
+     * The expenses paid from its money, spent from one day up to (not
+     * including) another: an expense has a day, not a moment.
+     *
+     * @return Builder<Expense>
+     */
+    private function spent(Initiative $initiative, ?CarbonImmutable $from, CarbonImmutable $until): Builder
+    {
+        return Expense::query()
+            ->standing()
+            ->where('expenses.initiative_id', $initiative->id)
+            ->when($from, fn (Builder $query) => $query->where('spent_on', '>=', $from?->toDateString()))
+            ->where('spent_on', '<', $until->toDateString());
     }
 
     /**

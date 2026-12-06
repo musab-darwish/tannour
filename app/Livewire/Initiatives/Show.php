@@ -118,7 +118,7 @@ class Show extends Component
             'initiative' => $initiative,
             'flour' => $balances->flourOf($initiative),
             'bread' => $balances->breadOf($initiative),
-            'money' => $receipts->moneyReceived($initiative),
+            'money' => $balances->moneyOf($initiative),
             'materials' => Material::query()->active()->orderByRaw('code IS NULL')->orderBy('name')->get(),
             'receipts' => InitiativeReceipt::query()
                 ->where('initiative_id', $initiative->id)

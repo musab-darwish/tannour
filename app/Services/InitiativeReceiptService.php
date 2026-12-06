@@ -120,6 +120,10 @@ class InitiativeReceiptService
                 throw ValidationException::withMessages(['reason' => 'خُبز من هذا الطحين، فلا يُلغى استلامه.']);
             }
 
+            if ($receipt->amount !== null && bccomp((string) $receipt->amount, $this->balances->moneyOf($initiative), 2) > 0) {
+                throw ValidationException::withMessages(['reason' => 'صُرف من هذا المال، فلا يُلغى استلامه قبل إلغاء مصاريفه.']);
+            }
+
             if ($receipt->material !== null) {
                 $this->stock->record($receipt->material, StockDirection::Out, (string) $receipt->quantity, StockMovementType::DonationCancelled, $by, $receipt);
             }

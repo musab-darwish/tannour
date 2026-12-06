@@ -11,9 +11,14 @@ use App\Livewire\Expenses\Index;
 use App\Models\Activity;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\Initiative;
+use App\Models\InitiativeReceipt;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\ExpenseService;
+use App\Services\InitiativeBalanceService;
+use App\Services\InitiativeReceiptService;
+use App\Services\InitiativeReportService;
 use App\Services\ShiftService;
 use App\Support\ActivityEntry;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -260,5 +265,134 @@ class ExpenseTest extends TestCase
             ->assertSee('من المسير');
 
         $this->assertTrue($this->category('رواتب')->is_active);
+    }
+
+    public function test_a_wrong_expense_is_cancelled_once_with_its_reason(): void
+    {
+        $drawer = $this->spend(['method' => 'drawer_cash', 'shift_id' => (string) $this->shift->id, 'amount' => '45']);
+        $shifts = app(ShiftService::class);
+        $this->assertSame('155.00', $shifts->expectedCash($this->shift));
+
+        try {
+            $this->expenses->cancel($this->accountant, $drawer, 'خطأ');
+            $this->fail('Cancelled without a real reason.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('reason', $exception->errors());
+        }
+
+        $this->expenses->cancel($this->accountant, $drawer, 'سُجّل مرتين');
+
+        $this->assertSame(['سُجّل مرتين', $this->accountant->id], [$drawer->fresh()?->cancelled_reason, $drawer->fresh()?->cancelled_by]);
+        $this->assertSame('200.00', $shifts->expectedCash($this->shift));
+        $this->assertSame(ActivityLogName::Expenses->value, Activity::where('description', ActivityDescription::ExpenseCancelled->value)->sole()->log_name);
+
+        $this->expectException(ValidationException::class);
+        $this->expenses->cancel($this->accountant, $drawer, 'مرة ثانية');
+    }
+
+    public function test_cash_from_a_closed_shift_is_not_cancelled_and_nothing_else_changes(): void
+    {
+        $drawer = $this->spend(['method' => 'drawer_cash', 'shift_id' => (string) $this->shift->id, 'amount' => '45']);
+        app(ShiftService::class)->close($this->shift, $this->shift->user->assignRole(DefaultRole::Cashier), '155', '155');
+
+        try {
+            $this->expenses->cancel($this->accountant, $drawer, 'سُجّل مرتين');
+            $this->fail('Cancelled cash from a closed shift.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('أُغلقت', $exception->errors()['reason'][0]);
+        }
+
+        // Cancelling is the only change, at the model and in the database.
+        $other = $this->spend();
+        $this->expenses->cancel($this->accountant, $other, 'سُجّل مرتين');
+
+        try {
+            $other->fresh()?->update(['cancelled_reason' => 'سبب آخر']);
+            $this->fail('A cancelled expense changed.');
+        } catch (LogicException) {
+        }
+
+        try {
+            DB::table('expenses')->where('id', $other->id)->update(['cancelled_reason' => 'سبب آخر']);
+            $this->fail('The database changed a cancelled expense.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('only be cancelled once', $exception->getMessage());
+        }
+
+        $this->assertSame('سُجّل مرتين', $other->fresh()?->cancelled_reason);
+    }
+
+    public function test_an_initiative_pays_only_from_the_money_it_has(): void
+    {
+        $initiative = Initiative::factory()->create(['name' => 'خبز الشتاء']);
+        $receipts = app(InitiativeReceiptService::class);
+        $balances = app(InitiativeBalanceService::class);
+        $receipts->receive($this->accountant, $initiative, null, '500', (string) Str::uuid());
+
+        $repair = $this->spend(['category_id' => (string) $this->category('صيانة')->id, 'amount' => '300', 'initiative_id' => (string) $initiative->id]);
+        $this->assertSame('200.00', $balances->moneyOf($initiative));
+
+        try {
+            $this->spend(['amount' => '200.01', 'initiative_id' => (string) $initiative->id]);
+            $this->fail('Spent more than the initiative has.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('200.00', $exception->errors()['initiative_id'][0]);
+        }
+
+        // The money it was paid from cannot be taken back while it is spent.
+        $donation = InitiativeReceipt::query()->where('initiative_id', $initiative->id)->sole();
+
+        try {
+            $receipts->cancel($this->accountant, $donation, 'سُجّل خطأ');
+            $this->fail('Cancelled money already spent.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('reason', $exception->errors());
+        }
+
+        $this->expenses->cancel($this->accountant, $repair, 'دفعها المخبز');
+        $this->assertSame('500.00', $balances->moneyOf($initiative));
+        $receipts->cancel($this->accountant, $donation->fresh() ?? $donation, 'سُجّل خطأ');
+        $this->assertSame('0.00', $balances->moneyOf($initiative));
+    }
+
+    public function test_the_initiative_report_shows_what_its_money_was_spent_on(): void
+    {
+        $initiative = Initiative::factory()->create();
+        $this->travelTo('2026-12-01 10:00');
+        app(InitiativeReceiptService::class)->receive($this->accountant, $initiative, null, '1000', (string) Str::uuid());
+        $this->travelTo('2026-12-06 10:00');
+        $this->spend(['category_id' => (string) $this->category('صيانة')->id, 'amount' => '150', 'spent_on' => '2026-12-02', 'initiative_id' => (string) $initiative->id]);
+        $this->spend(['category_id' => (string) $this->category('غاز ووقود')->id, 'amount' => '100', 'spent_on' => '2026-12-04', 'initiative_id' => (string) $initiative->id]);
+        $this->expenses->cancel($this->accountant, $this->spend(['amount' => '99', 'initiative_id' => (string) $initiative->id]), 'سُجّل مرتين');
+
+        $reports = app(InitiativeReportService::class);
+        $whole = $reports->report($initiative, null, now()->toImmutable()->startOfDay());
+        $this->assertSame(['before' => '0.00', 'received' => '1000.00', 'spent' => '250.00', 'left' => '750.00'], $whole['money']);
+        $this->assertSame([['صيانة', '150.00'], ['غاز ووقود', '100.00']], $whole['spending']->map(fn ($line): array => [$line->category, (string) $line->amount])->all());
+
+        $lastDays = $reports->report($initiative, now()->toImmutable()->setDate(2026, 12, 3)->startOfDay(), now()->toImmutable()->startOfDay());
+        $this->assertSame(['before' => '850.00', 'received' => '0.00', 'spent' => '100.00', 'left' => '750.00'], $lastDays['money']);
+
+        $this->actingAs($this->accountant)->get(route('initiatives.report', $initiative))
+            ->assertOk()
+            ->assertSee(['استلمناه', '1,000.00 شيكل', 'صُرف على صيانة', '150.00 شيكل', '750.00 شيكل']);
+    }
+
+    public function test_the_screen_cancels_with_a_reason(): void
+    {
+        $expense = $this->spend(['note' => 'فاتورة']);
+
+        Livewire::actingAs($this->accountant)->test(Index::class)
+            ->call('startCancelling', $expense->id)
+            ->set('cancelReason', '')
+            ->call('cancel')
+            ->assertHasErrors('cancelReason')
+            ->set('cancelReason', 'سُجّل مرتين')
+            ->call('cancel')
+            ->assertHasNoErrors()
+            ->assertSee('ملغى: سُجّل مرتين')
+            ->assertSee('0.00');
+
+        $this->assertTrue($expense->fresh()?->isCancelled());
     }
 }

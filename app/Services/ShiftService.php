@@ -143,8 +143,9 @@ class ShiftService
             ->where('method', SupplierPaymentMethod::DrawerCash)
             ->sum('amount'), '0', 2);
 
-        // Expenses paid in cash out of this drawer.
+        // Expenses paid in cash out of this drawer (a cancelled one put it back).
         $expenses = bcadd((string) Expense::query()
+            ->standing()
             ->where('shift_id', $shift->id)
             ->where('method', SupplierPaymentMethod::DrawerCash)
             ->sum('amount'), '0', 2);

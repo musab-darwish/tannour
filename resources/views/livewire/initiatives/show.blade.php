@@ -23,7 +23,7 @@
                 <dd class="text-2xl font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($bread) }}</span> كغ</dd>
             </div>
             <div>
-                <dt class="text-sm text-ink-muted">المال المستلم</dt>
+                <dt class="text-sm text-ink-muted">المال المتبقي</dt>
                 <dd class="text-2xl font-bold"><x-money :amount="$money" /></dd>
             </div>
         </dl>

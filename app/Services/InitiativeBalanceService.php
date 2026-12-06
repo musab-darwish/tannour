@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\InitiativeDistribution;
 use App\Enums\InvoiceStatus;
 use App\Enums\ProductionBatchStatus;
+use App\Models\Expense;
 use App\Models\Initiative;
 use App\Models\InitiativeBreadExit;
 use App\Models\InitiativeReceipt;
@@ -21,6 +22,8 @@ use Illuminate\Database\Eloquent\Collection;
  * - flour: what arrived, less what its batches used.
  * - bread: what its batches gave (good bread), less what was given out for
  *   free, spoiled, or sold at its subsidized price.
+ * - money: what the sponsor gave in cash, less the expenses paid from it.
+ *   What the subsidized bread sells for is the bakery's, like any sale.
  *
  * A batch counts from the moment it is recorded, so its bread can be given
  * out fresh; rejected or cancelled, it counts in neither. Whoever spends
@@ -55,6 +58,14 @@ class InitiativeBalanceService
     public function flourOf(Initiative $initiative): string
     {
         return $this->flour()[$initiative->id] ?? '0.000';
+    }
+
+    public function moneyOf(Initiative $initiative): string
+    {
+        $received = (string) InitiativeReceipt::query()->standing()->where('initiative_id', $initiative->id)->sum('amount');
+        $spent = (string) Expense::query()->standing()->where('initiative_id', $initiative->id)->sum('amount');
+
+        return bcsub($received, $spent, 2);
     }
 
     public function breadOf(Initiative $initiative): string

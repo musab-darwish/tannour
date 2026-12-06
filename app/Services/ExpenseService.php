@@ -7,9 +7,11 @@ use App\Enums\Permission;
 use App\Enums\SupplierPaymentMethod;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\Initiative;
 use App\Models\Shift;
 use App\Models\User;
 use App\Support\ActivityLog;
+use App\Support\Money;
 use App\Support\Numbers;
 use App\Support\WorkDay;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -29,11 +31,19 @@ use Illuminate\Validation\ValidationException;
  * Cash from outside the drawer or a transfer may be recorded for an
  * earlier day (a bill paid last week); never for a day not come yet.
  *
+ * An expense may be paid from an initiative's money, never more than is
+ * left of it. A wrong expense is cancelled with its reason; one paid from
+ * a drawer only while that shift is open, since a closed shift's count is
+ * final.
+ *
  * The request token works as in a sale: the same request twice records once.
  */
 class ExpenseService
 {
-    public function __construct(private readonly ShiftService $shifts) {}
+    public function __construct(
+        private readonly ShiftService $shifts,
+        private readonly InitiativeBalanceService $balances,
+    ) {}
 
     public function saveCategory(User $by, ?ExpenseCategory $category, string $name): ExpenseCategory
     {
@@ -76,7 +86,7 @@ class ExpenseService
     }
 
     /**
-     * @param  array<string, string>  $input  as typed: category_id, amount, spent_on, method, shift_id, reference, note
+     * @param  array<string, string>  $input  as typed: category_id, amount, spent_on, method, shift_id, reference, initiative_id, note
      */
     public function record(User $by, array $input, string $requestToken): Expense
     {
@@ -98,6 +108,16 @@ class ExpenseService
             return DB::transaction(function () use ($by, $attributes, $input, $requestToken): Expense {
                 $method = SupplierPaymentMethod::from($attributes['method']);
 
+                // The initiative first, as every spending from its balances does.
+                if ($attributes['initiative_id'] !== null) {
+                    $initiative = Initiative::query()->lockForUpdate()->findOrFail($attributes['initiative_id']);
+                    $left = $this->balances->moneyOf($initiative);
+
+                    if (bccomp($attributes['amount'], $left, 2) > 0) {
+                        throw ValidationException::withMessages(['initiative_id' => 'بقي من مال '.$initiative->name.' '.Money::display($left).' فقط.']);
+                    }
+                }
+
                 $shift = null;
 
                 if ($method === SupplierPaymentMethod::DrawerCash) {
@@ -113,6 +133,7 @@ class ExpenseService
                         'amount' => $expense->amount,
                         'spent_on' => $expense->spent_on->toDateString(),
                         'supplier_method' => $expense->methodLabel(),
+                        'initiative' => $expense->initiative?->name,
                         'note' => $expense->note,
                     ],
                 ], causer: $by);
@@ -127,8 +148,45 @@ class ExpenseService
     }
 
     /**
+     * A wrong expense, cancelled with its reason: it counts nowhere any more.
+     * Cash from a drawer goes back into it, so only while that shift is open.
+     */
+    public function cancel(User $by, Expense $expense, string $reason): Expense
+    {
+        Gate::forUser($by)->authorize(Permission::ManageExpenses->value);
+
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب الإلغاء (من 5 أحرف حتى 500).']);
+        }
+
+        return DB::transaction(function () use ($by, $expense, $reason): Expense {
+            // The shift first, as payments out of a drawer lock it: its closing waits.
+            $shift = $expense->shift_id !== null ? Shift::query()->lockForUpdate()->find($expense->shift_id) : null;
+            $expense = Expense::query()->lockForUpdate()->findOrFail($expense->id);
+
+            if ($expense->isCancelled()) {
+                throw ValidationException::withMessages(['reason' => 'أُلغي هذا المصروف من قبل.']);
+            }
+
+            if ($shift !== null && ! $shift->isOpen()) {
+                throw ValidationException::withMessages(['reason' => 'صُرف من درج وردية أُغلقت، وعدّها نهائي، فلا يُلغى.']);
+            }
+
+            $expense->update(['cancelled_at' => now(), 'cancelled_by' => $by->id, 'cancelled_reason' => $reason]);
+
+            ActivityLog::record(ActivityDescription::ExpenseCancelled, $expense, [
+                'attributes' => ['amount' => $expense->amount, 'spent_on' => $expense->spent_on->toDateString(), 'note' => $reason],
+            ], causer: $by);
+
+            return $expense;
+        });
+    }
+
+    /**
      * @param  array<string, string>  $input
-     * @return array{expense_category_id: string, amount: string, spent_on: string, method: string, reference: ?string, note: ?string}
+     * @return array{expense_category_id: string, amount: string, spent_on: string, method: string, reference: ?string, initiative_id: ?string, note: ?string}
      */
     private function validated(array $input): array
     {
@@ -143,6 +201,7 @@ class ExpenseService
             'spent_on' => $method === SupplierPaymentMethod::DrawerCash ? $today : Numbers::normalizeDigits(trim($input['spent_on'] ?? '')),
             'method' => $input['method'] ?? '',
             'reference' => $method === SupplierPaymentMethod::Transfer ? PaymentService::normalizeReference($input['reference'] ?? '') : null,
+            'initiative_id' => ($input['initiative_id'] ?? '') === '' ? null : $input['initiative_id'],
             'note' => $note === '' ? null : $note,
         ];
 
@@ -152,6 +211,7 @@ class ExpenseService
             'spent_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$today],
             'method' => ['required', Rule::enum(SupplierPaymentMethod::class)],
             'reference' => [$method === SupplierPaymentMethod::Transfer ? 'required' : 'nullable', 'string', 'max:60'],
+            'initiative_id' => ['nullable', 'integer', Rule::exists('initiatives', 'id')],
             'note' => ['nullable', 'string', 'max:200'],
         ], [
             'expense_category_id.*' => 'اختر التصنيف.',
@@ -159,6 +219,7 @@ class ExpenseService
             'spent_on.before_or_equal' => 'لا يُسجَّل مصروف ليوم لم يأتِ بعد.',
             'method.*' => 'اختر من أين صُرف.',
             'reference.*' => 'اكتب رقم الحوالة (حتى 60 حرفاً).',
+            'initiative_id.*' => 'اختر مبادرة من القائمة، أو اتركها فارغة.',
         ], [
             'spent_on' => 'التاريخ',
             'note' => 'الملاحظة',

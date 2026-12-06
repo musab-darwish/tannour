@@ -48,6 +48,15 @@
             @endif
         </div>
 
+        @if ($initiatives->isNotEmpty() || $initiativeId !== '')
+            <x-form.select name="initiativeId" label="من مال مبادرة (اختياري)" wire:model="initiativeId" hint="يظهر في تقرير المبادرة، ولا يتجاوز ما بقي من مالها.">
+                <option value="">لا، من مال المخبز</option>
+                @foreach ($initiatives as ['initiative' => $option, 'left' => $left])
+                    <option value="{{ $option->id }}">{{ $option->name }} (بقي {{ \App\Support\Money::display($left) }})</option>
+                @endforeach
+            </x-form.select>
+        @endif
+
         <x-form.input name="note" label="ملاحظة (اختياري)" autocomplete="off" placeholder="مثلاً: فاتورة كهرباء نوفمبر" />
 
         <x-button type="submit" class="sm:w-fit" wire:loading.attr="disabled" wire:target="save">تسجيل المصروف</x-button>
@@ -85,16 +94,34 @@
                         <th scope="col">التاريخ</th>
                         <th scope="col">من أين</th>
                         <th scope="col">المبلغ</th>
+                        <th scope="col"><span class="sr-only">إجراءات</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($page as $expense)
                         <tr wire:key="expense-{{ $expense->id }}" class="transition-colors md:hover:bg-dough/60">
+                            @if ($cancellingId === $expense->id && ! $expense->isCancelled())
+                                <td colspan="5">
+                                    <form wire:submit="cancel" class="flex w-full animate-fade-in flex-col gap-3" novalidate>
+                                        <x-form.input name="cancelReason" :label="'سبب إلغاء مصروف '.$expense->category->name.' '.\App\Support\Money::display($expense->amount)" autocomplete="off" placeholder="مثلاً: سُجّل مرتين" autofocus compact />
+                                        <div class="flex gap-2 *:flex-1 sm:*:flex-none">
+                                            <x-button type="submit" variant="danger" size="sm" wire:loading.attr="disabled" wire:target="cancel">تأكيد الإلغاء</x-button>
+                                            <x-button variant="secondary" size="sm" wire:click="stopCancelling">تراجع</x-button>
+                                        </div>
+                                    </form>
+                                </td>
+                            @else
                             <td class="cell-title">
                                 <span class="flex flex-col">
-                                    <span>{{ $expense->category->name }}</span>
+                                    <span @class(['text-ink-muted line-through' => $expense->isCancelled()])>{{ $expense->category->name }}</span>
                                     @if ($expense->note)
                                         <span class="text-sm font-normal text-ink-muted">{{ $expense->note }}</span>
+                                    @endif
+                                    @if ($expense->initiative)
+                                        <span class="text-sm font-normal text-ink-muted">من مال {{ $expense->initiative->name }}</span>
+                                    @endif
+                                    @if ($expense->isCancelled())
+                                        <span class="text-sm font-normal text-danger-ink">ملغى: {{ $expense->cancelled_reason }}</span>
                                     @endif
                                 </span>
                             </td>
@@ -103,7 +130,14 @@
                                 {{ $expense->methodLabel() }}
                                 <span class="block text-sm text-ink-muted">سجّله {{ $expense->recordedBy->name }}</span>
                             </td>
-                            <td data-label="المبلغ" class="font-medium"><x-money :amount="$expense->amount" /></td>
+                            <td data-label="المبلغ" @class(['font-medium', 'text-ink-muted line-through' => $expense->isCancelled()])><x-money :amount="$expense->amount" /></td>
+                            <td @class(['cell-actions', 'max-md:hidden' => $expense->isCancelled()])>
+                                {{-- Cash from a drawer goes back into it: only while that shift is open. --}}
+                                @if (! $expense->isCancelled() && ($expense->shift === null || $expense->shift->isOpen()))
+                                    <x-button variant="outline-danger" size="sm" wire:click="startCancelling({{ $expense->id }})">إلغاء</x-button>
+                                @endif
+                            </td>
+                            @endif
                         </tr>
                     @endforeach
                 </tbody>

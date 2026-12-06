@@ -5,13 +5,16 @@ namespace App\Models;
 use App\Enums\SupplierPaymentMethod;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
- * Money spent that is not a purchase of materials. Recorded through
- * ExpenseService; never changed or deleted (also enforced by database
+ * Money spent that is not a purchase of materials, perhaps from an
+ * initiative's money. Recorded through ExpenseService; never deleted, and
+ * never changed except to be cancelled once (also enforced by database
  * triggers).
  *
  * @property int $expense_category_id
@@ -21,14 +24,22 @@ use LogicException;
  * @property ?int $shift_id the drawer it came out of
  * @property ?string $reference the transfer's number
  * @property ?string $note
+ * @property ?int $initiative_id paid from this initiative's money
  * @property int $recorded_by
+ * @property ?CarbonImmutable $cancelled_at
+ * @property ?string $cancelled_reason
  */
-#[Fillable(['expense_category_id', 'amount', 'spent_on', 'method', 'shift_id', 'reference', 'note', 'recorded_by', 'request_token'])]
+#[Fillable(['expense_category_id', 'amount', 'spent_on', 'method', 'shift_id', 'reference', 'note', 'initiative_id', 'recorded_by', 'request_token', 'cancelled_at', 'cancelled_by', 'cancelled_reason'])]
 class Expense extends Model
 {
     protected static function booted(): void
     {
-        static::updating(fn (): never => throw new LogicException('المصروف لا يُعدَّل.'));
+        // Only cancelling, once: nothing else about an expense changes.
+        static::updating(function (self $expense): void {
+            if ($expense->getOriginal('cancelled_at') !== null || array_diff(array_keys($expense->getDirty()), ['cancelled_at', 'cancelled_by', 'cancelled_reason', 'updated_at']) !== []) {
+                throw new LogicException('المصروف لا يُعدَّل: يُلغى بسبب.');
+            }
+        });
         static::deleting(fn (): never => throw new LogicException('المصروف لا يُحذف.'));
     }
 
@@ -41,7 +52,22 @@ class Expense extends Model
             'amount' => 'decimal:2',
             'spent_on' => 'immutable_date',
             'method' => SupplierPaymentMethod::class,
+            'cancelled_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function standing(Builder $query): void
+    {
+        $query->whereNull('cancelled_at');
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
     }
 
     /**
@@ -58,6 +84,14 @@ class Expense extends Model
     public function shift(): BelongsTo
     {
         return $this->belongsTo(Shift::class);
+    }
+
+    /**
+     * @return BelongsTo<Initiative, $this>
+     */
+    public function initiative(): BelongsTo
+    {
+        return $this->belongsTo(Initiative::class);
     }
 
     /**
