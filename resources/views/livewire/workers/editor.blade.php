@@ -84,5 +84,113 @@
                 <x-button type="submit" variant="secondary" class="sm:w-fit" wire:loading.attr="disabled" wire:target="changeWage">حفظ الأجر الجديد</x-button>
             </form>
         </section>
+
+        <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="advances-title">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 id="advances-title" class="text-lg font-bold">السُّلَف</h2>
+                    <p class="text-sm text-ink-muted">مال يأخذه قبل راتبه، ويُخصم من رواتبه القادمة على أقساط.</p>
+                </div>
+                <div class="text-end">
+                    <p class="text-sm text-ink-muted">عليه الآن</p>
+                    <x-money :amount="$outstanding" :class="bccomp($outstanding, '0', 2) > 0 ? 'text-xl font-bold text-warning-ink' : 'text-xl font-bold'" />
+                </div>
+            </div>
+
+            @if ($advances->isNotEmpty())
+                <ol class="flex flex-col divide-y divide-line rounded-md border border-line">
+                    @foreach ($advances as $advance)
+                        <li wire:key="advance-{{ $advance->id }}" class="flex flex-col gap-2 px-3 py-2.5">
+                            @if ($cancellingAdvanceId === $advance->id && ! $advance->isCancelled())
+                                <form wire:submit="cancelAdvance" class="flex animate-fade-in flex-col gap-3" novalidate>
+                                    <x-form.input name="cancelReason" :label="'سبب إلغاء سلفة '.\App\Support\Money::display($advance->amount)" autocomplete="off" placeholder="مثلاً: سُجّلت مرتين" autofocus compact />
+                                    <div class="flex gap-2 *:flex-1 sm:*:flex-none">
+                                        <x-button type="submit" variant="danger" size="sm" wire:loading.attr="disabled" wire:target="cancelAdvance">تأكيد الإلغاء</x-button>
+                                        <x-button variant="secondary" size="sm" wire:click="stopCancelling">تراجع</x-button>
+                                    </div>
+                                </form>
+                            @else
+                                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-money :amount="$advance->amount" :class="$advance->isCancelled() ? 'font-bold text-ink-muted line-through' : 'font-bold'" />
+                                        <span class="text-sm text-ink-muted">
+                                            @if ($advance->installments === 1)
+                                                دفعة واحدة
+                                            @else
+                                                على {{ $advance->installments }} أقساط، القسط {{ \App\Support\Money::display($advance->installmentAmounts()[0]) }}
+                                            @endif
+                                        </span>
+                                        @if ($advance->isCancelled())
+                                            <x-badge tone="danger">ملغاة</x-badge>
+                                        @endif
+                                    </div>
+                                    {{-- Cash from a drawer goes back into it: only while that shift is open. --}}
+                                    @if (! $advance->isCancelled() && ($advance->shift === null || $advance->shift->isOpen()))
+                                        <x-button variant="outline-danger" size="sm" wire:click="startCancelling({{ $advance->id }})">إلغاء</x-button>
+                                    @endif
+                                </div>
+                                <p class="text-sm text-ink-muted">
+                                    {{ $advance->given_on->translatedFormat('j F Y') }}، {{ $advance->methodLabel() }}، سجّلها {{ $advance->recordedBy->name }}
+                                </p>
+                                @if ($advance->note)
+                                    <p class="text-sm text-ink-muted">{{ $advance->note }}</p>
+                                @endif
+                                @if ($advance->isCancelled())
+                                    <p class="text-sm text-danger-ink">ملغاة: {{ $advance->cancelled_reason }}</p>
+                                @endif
+                            @endif
+                        </li>
+                    @endforeach
+                </ol>
+            @endif
+
+            @if ($form->worker->is_active)
+                <form wire:submit="giveAdvance" class="flex flex-col gap-4 border-t border-line pt-5" novalidate>
+                    <h3 class="font-bold">سلفة جديدة</h3>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <x-form.input name="advanceAmount" label="المبلغ" inputmode="decimal" autocomplete="off" ltr />
+                        <x-form.input name="advanceInstallments" label="تُسدَّد على (عدد الرواتب)" inputmode="numeric" autocomplete="off" :hint="'من 1 حتى '.$maxInstallments.'. يُخصم قسط من كل راتب.'" ltr />
+                    </div>
+
+                    <fieldset class="flex flex-col gap-2">
+                        <legend class="mb-1 font-medium">من أين</legend>
+                        <div class="grid gap-2 sm:grid-cols-3">
+                            @foreach ($methods as $option)
+                                <label class="relative flex cursor-pointer items-center justify-center rounded-md border border-line px-3 py-2.5 text-center font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft has-focus-visible:ring-3 has-focus-visible:ring-crust/30">
+                                    <input type="radio" wire:model.live="advanceMethod" value="{{ $option->value }}" class="sr-only">
+                                    {{ $option->label() }}
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('advanceMethod')
+                            <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+                        @enderror
+                    </fieldset>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        @if ($advanceMethod === \App\Enums\SupplierPaymentMethod::DrawerCash->value)
+                            <x-form.select name="advanceShiftId" label="من درج وردية" wire:model="advanceShiftId" hint="تُصرف اليوم، فينقص النقد المتوقع في هذه الوردية.">
+                                <option value="">اختر...</option>
+                                @foreach ($openShifts as $openShift)
+                                    <option value="{{ $openShift->id }}">{{ $openShift->user->name }} (#{{ $openShift->id }})</option>
+                                @endforeach
+                            </x-form.select>
+                        @else
+                            <x-form.input name="advanceGivenOn" label="التاريخ" type="date" :max="$today->toDateString()" ltr />
+                            @if ($advanceMethod === \App\Enums\SupplierPaymentMethod::Transfer->value)
+                                <x-form.input name="advanceReference" label="رقم الحوالة" autocomplete="off" ltr />
+                            @endif
+                        @endif
+                    </div>
+
+                    <x-form.input name="advanceNote" label="ملاحظة (اختياري)" autocomplete="off" placeholder="مثلاً: لعلاج ابنه" />
+
+                    <x-button type="submit" variant="secondary" class="sm:w-fit" wire:loading.attr="disabled" wire:target="giveAdvance">تسجيل السلفة</x-button>
+                </form>
+            @else
+                <p class="border-t border-line pt-5 text-sm text-ink-muted">{{ $form->worker->name }} موقوف عن العمل، فلا يأخذ سلفة جديدة.</p>
+            @endif
+        </section>
     @endif
 </div>

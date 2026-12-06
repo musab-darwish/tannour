@@ -39,6 +39,7 @@ use App\Models\Supplier;
 use App\Models\TransferMethod;
 use App\Models\User;
 use App\Models\Worker;
+use App\Models\WorkerAdvance;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use LogicException;
@@ -147,6 +148,8 @@ class ActivityEntry
         'work_day' => 'يوم العمل',
         'category' => 'التصنيف',
         'spent_on' => 'التاريخ',
+        'installments' => 'عدد الأقساط',
+        'given_on' => 'التاريخ',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -247,6 +250,10 @@ class ActivityEntry
 
         if ($subject instanceof Expense) {
             return "مصروف {$subject->category->name}";
+        }
+
+        if ($subject instanceof WorkerAdvance) {
+            return "سلفة {$subject->worker->name}";
         }
 
         if ($subject instanceof Sequence) {
@@ -392,7 +399,7 @@ class ActivityEntry
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
             'weight_kg', 'delivered_kg', 'per_person_limit_kg' => Numbers::trimDecimal((string) $value).' كغ',
-            'due_date', 'started_on', 'wage_from', 'work_day', 'spent_on' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
+            'due_date', 'started_on', 'wage_from', 'work_day', 'spent_on', 'given_on' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'wage' => Money::display((string) $value),
             'wage_type' => WageType::tryFrom((string) $value)?->label() ?? (string) $value,
             'pay_frequency' => PayFrequency::tryFrom((string) $value)?->label() ?? (string) $value,

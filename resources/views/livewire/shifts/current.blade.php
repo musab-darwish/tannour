@@ -93,6 +93,34 @@
                     </ul>
                 @endif
 
+                @if ($drawerExpenses->isNotEmpty())
+                    <ul class="flex flex-col divide-y divide-line border-t border-line" aria-label="مصاريف من الدرج">
+                        @foreach ($drawerExpenses as $expense)
+                            <li wire:key="drawer-expense-{{ $expense->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                                <p>
+                                    <span class="font-bold text-danger-ink">−{{ \App\Support\Money::display($expense->amount) }}</span>
+                                    <span class="text-ink-muted">مصروف {{ $expense->category->name }}</span>
+                                </p>
+                                <p class="text-sm text-ink-muted">{{ $expense->recordedBy->name }}، <span class="tabular-nums">{{ $expense->created_at->format('H:i') }}</span></p>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+
+                @if ($drawerAdvances->isNotEmpty())
+                    <ul class="flex flex-col divide-y divide-line border-t border-line" aria-label="سُلف للعمال من الدرج">
+                        @foreach ($drawerAdvances as $advance)
+                            <li wire:key="drawer-advance-{{ $advance->id }}" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                                <p>
+                                    <span class="font-bold text-danger-ink">−{{ \App\Support\Money::display($advance->amount) }}</span>
+                                    <span class="text-ink-muted">سلفة {{ $advance->worker->name }}</span>
+                                </p>
+                                <p class="text-sm text-ink-muted">{{ $advance->recordedBy->name }}، <span class="tabular-nums">{{ $advance->created_at->format('H:i') }}</span></p>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+
                 @if ($supplierRefunds->isNotEmpty())
                     <ul class="flex flex-col divide-y divide-line border-t border-line" aria-label="ردّه موردون إلى الدرج">
                         @foreach ($supplierRefunds as $refund)

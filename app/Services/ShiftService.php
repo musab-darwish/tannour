@@ -18,6 +18,7 @@ use App\Models\Shift;
 use App\Models\SupplierPayment;
 use App\Models\SupplierRefund;
 use App\Models\User;
+use App\Models\WorkerAdvance;
 use App\Support\ActivityLog;
 use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -35,7 +36,8 @@ use Illuminate\Validation\ValidationException;
  * The cash expected at closing comes from the cash movements tied to the
  * shift, never from invoices: opening cash + cash received − cash refunded
  * + cash added to the drawer − cash taken out of it − cash paid to
- * suppliers and for expenses out of it + cash suppliers gave back into it.
+ * suppliers, for expenses and as workers' advances out of it + cash
+ * suppliers gave back into it.
  */
 class ShiftService
 {
@@ -110,7 +112,7 @@ class ShiftService
      * The shift in figures: its cash movements, its transfers, and once
      * closed, the count and the difference.
      *
-     * @return array{opening: string, cash_in: string, cash_refunded: string, drawer_in: string, drawer_out: string, suppliers_paid: string, suppliers_refunded: string, expenses: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
+     * @return array{opening: string, cash_in: string, cash_refunded: string, drawer_in: string, drawer_out: string, suppliers_paid: string, suppliers_refunded: string, expenses: string, advances: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
      */
     public function summary(Shift $shift): array
     {
@@ -150,6 +152,13 @@ class ShiftService
             ->where('method', SupplierPaymentMethod::DrawerCash)
             ->sum('amount'), '0', 2);
 
+        // Advances given to workers in cash out of this drawer (a cancelled one put it back).
+        $advances = bcadd((string) WorkerAdvance::query()
+            ->standing()
+            ->where('shift_id', $shift->id)
+            ->where('method', SupplierPaymentMethod::DrawerCash)
+            ->sum('amount'), '0', 2);
+
         $expected = bcsub(bcadd(bcsub(bcadd($shift->opening_cash, $cashIn, 2), $cashRefunded, 2), $drawerIn, 2), $drawerOut, 2);
 
         return [
@@ -161,7 +170,8 @@ class ShiftService
             'suppliers_paid' => $suppliersPaid,
             'suppliers_refunded' => $suppliersRefunded,
             'expenses' => $expenses,
-            'expected' => bcsub(bcadd(bcsub($expected, $suppliersPaid, 2), $suppliersRefunded, 2), $expenses, 2),
+            'advances' => $advances,
+            'expected' => bcsub(bcsub(bcadd(bcsub($expected, $suppliersPaid, 2), $suppliersRefunded, 2), $expenses, 2), $advances, 2),
             'transfers_total' => bcsub(
                 $sum(PaymentMethod::Transfer, PaymentKind::Payment),
                 $sum(PaymentMethod::Transfer, PaymentKind::Refund),

@@ -423,7 +423,10 @@
 
 ### السُّلَف والخصومات والمكافآت
 
-- السلفة: المبلغ، التاريخ، وطريقة الخصم (دفعة واحدة أو على أقساط).
+- السلفة: المبلغ، والتاريخ، وعدد الأقساط (1 دفعة واحدة، حتى 24). القسط = المبلغ ÷ العدد، والقسط الأخير يأخذ فرق التقريب (100 على 3: 33.33 و33.33 و33.34)، ويُخصم من كل مسير قسط.
+- السلفة مال يخرج فعلاً، بالطرق الثلاث كالمصروف: من درج وردية مفتوحة اليوم (ينقص النقد المتوقع فيها، وتظهر في شاشة الوردية وإغلاقها)، أو نقداً من خارج الدرج، أو تحويل برقمه. **ليست مصروفاً**: دين على العامل يعود من راتبه.
+- تُسجَّل من صفحة العامل بصلاحية "إدارة الرواتب"، وبجانب النموذج ما عليه من سلف لم تُسدَّد. لا سقف لها. لا تُعطى لعامل موقوف، ولا بتاريخ قبل بدء عمله أو ليوم قادم.
+- لا تُعدَّل ولا تُحذف: تُلغى بسبب مرة واحدة، ولا تُلغى سلفة من درج وردية أُغلقت (ولا سلفة خُصم منها شيء، بعد 8.5). كل إعطاء وإلغاء في سجل النشاطات.
 - خصومات ومكافآت يدوية مع السبب.
 
 ### مسير الرواتب
@@ -516,7 +519,7 @@
 | العمال | `workers` | name (unique), phone?, job, started\_on, pay\_frequency, is\_active — لا يُحذف |
 | العمال | `worker_wages` | worker\_id, type, amount, starts\_on, created\_by — للإضافة فقط |
 | العمال | `attendances` | worker\_id, work\_day, status, hours?, recorded\_by — سطر واحد لكل عامل في اليوم |
-| العمال | `advances` | worker\_id, amount, installments, remaining |
+| العمال | `worker_advances` | worker\_id, amount, installments, given\_on, method, shift\_id?, reference?, note?, recorded\_by, request\_token (unique), cancelled\_at/by/reason — لا يُعدَّل إلا بالإلغاء مرة، ولا يُحذف |
 | العمال | `payrolls`, `payroll_items` | period\_from, period\_to, status / worker\_id, gross, deductions, bonuses, net |
 | المصاريف | `expense_categories`, `expenses` | name (unique), is\_payroll, is\_active / expense\_category\_id, amount, spent\_on, method, shift\_id?, reference?, note?, recorded\_by, request\_token (unique), payroll\_id? (8.5), initiative\_id? (8.3ب) — لا يُعدَّل ولا يُحذف |
 

@@ -5,9 +5,11 @@ namespace App\Livewire\Shifts;
 use App\Enums\DrawerDirection;
 use App\Enums\Permission;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Expense;
 use App\Models\Shift;
 use App\Models\SupplierPayment;
 use App\Models\SupplierRefund;
+use App\Models\WorkerAdvance;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
@@ -108,6 +110,13 @@ class Current extends Component
             // And cash a supplier gave back into it, for a cancelled purchase.
             'supplierRefunds' => $shift !== null
                 ? SupplierRefund::query()->where('shift_id', $shift->id)->with(['supplier', 'purchase'])->latest('id')->get()
+                : collect(),
+            // Expenses and workers' advances paid out of this drawer (cancelled ones put the cash back).
+            'drawerExpenses' => $shift !== null
+                ? Expense::query()->standing()->where('shift_id', $shift->id)->with(['category', 'recordedBy'])->latest('id')->get()
+                : collect(),
+            'drawerAdvances' => $shift !== null
+                ? WorkerAdvance::query()->standing()->where('shift_id', $shift->id)->with(['worker', 'recordedBy'])->latest('id')->get()
                 : collect(),
             // Colleagues' open shifts, for whoever may close them (a forgotten one).
             'othersOpen' => auth()->user()->can(Permission::CloseOthersShifts->value)
