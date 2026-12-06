@@ -11,6 +11,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\Permission;
 use App\Enums\SupplierPaymentMethod;
 use App\Models\DrawerMovement;
+use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Shift;
@@ -33,8 +34,8 @@ use Illuminate\Validation\ValidationException;
  *
  * The cash expected at closing comes from the cash movements tied to the
  * shift, never from invoices: opening cash + cash received − cash refunded
- * + cash added to the drawer − cash taken out of it (− cash paid out for
- * expenses and daily purchases, once they exist).
+ * + cash added to the drawer − cash taken out of it − cash paid to
+ * suppliers and for expenses out of it + cash suppliers gave back into it.
  */
 class ShiftService
 {
@@ -109,7 +110,7 @@ class ShiftService
      * The shift in figures: its cash movements, its transfers, and once
      * closed, the count and the difference.
      *
-     * @return array{opening: string, cash_in: string, cash_refunded: string, drawer_in: string, drawer_out: string, suppliers_paid: string, suppliers_refunded: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
+     * @return array{opening: string, cash_in: string, cash_refunded: string, drawer_in: string, drawer_out: string, suppliers_paid: string, suppliers_refunded: string, expenses: string, expected: string, transfers_total: string, transfers_count: int, sales_count: int, counted: ?string, difference: ?string, cash_left: ?string}
      */
     public function summary(Shift $shift): array
     {
@@ -142,6 +143,12 @@ class ShiftService
             ->where('method', SupplierPaymentMethod::DrawerCash)
             ->sum('amount'), '0', 2);
 
+        // Expenses paid in cash out of this drawer.
+        $expenses = bcadd((string) Expense::query()
+            ->where('shift_id', $shift->id)
+            ->where('method', SupplierPaymentMethod::DrawerCash)
+            ->sum('amount'), '0', 2);
+
         $expected = bcsub(bcadd(bcsub(bcadd($shift->opening_cash, $cashIn, 2), $cashRefunded, 2), $drawerIn, 2), $drawerOut, 2);
 
         return [
@@ -152,7 +159,8 @@ class ShiftService
             'drawer_out' => $drawerOut,
             'suppliers_paid' => $suppliersPaid,
             'suppliers_refunded' => $suppliersRefunded,
-            'expected' => bcadd(bcsub($expected, $suppliersPaid, 2), $suppliersRefunded, 2),
+            'expenses' => $expenses,
+            'expected' => bcsub(bcadd(bcsub($expected, $suppliersPaid, 2), $suppliersRefunded, 2), $expenses, 2),
             'transfers_total' => bcsub(
                 $sum(PaymentMethod::Transfer, PaymentKind::Payment),
                 $sum(PaymentMethod::Transfer, PaymentKind::Refund),
@@ -165,6 +173,32 @@ class ShiftService
             'difference' => $shift->difference,
             'cash_left' => $shift->cash_left,
         ];
+    }
+
+    /**
+     * The drawer that money is paid out of: an open shift of today, locked
+     * so its closing waits for the payment, holding at least this much.
+     * Call it inside the transaction that records the payment.
+     */
+    public function drawerFor(?Shift $shift, string $amount): Shift
+    {
+        $shift = $shift !== null ? Shift::query()->lockForUpdate()->find($shift->id) : null;
+
+        if ($shift === null || ! $shift->isOpen()) {
+            throw ValidationException::withMessages(['shift' => 'يُدفع النقد من درج وردية مفتوحة. اختر وردية، أو اختر طريقة أخرى.']);
+        }
+
+        if ($shift->isLeftOver()) {
+            throw ValidationException::withMessages(['shift' => 'هذه الوردية مفتوحة منذ يوم سابق، ولا يُصرف من درجها قبل إغلاقها.']);
+        }
+
+        $inDrawer = $this->expectedCash($shift);
+
+        if (bccomp($amount, $inDrawer, 2) > 0) {
+            throw ValidationException::withMessages(['shift' => 'في درج هذه الوردية '.Money::display($inDrawer).' فقط.']);
+        }
+
+        return $shift;
     }
 
     /**

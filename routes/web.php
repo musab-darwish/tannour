@@ -15,6 +15,7 @@ use App\Livewire\Attendance;
 use App\Livewire\Auth\ChangePassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Customers;
+use App\Livewire\Expenses;
 use App\Livewire\Flour;
 use App\Livewire\Home;
 use App\Livewire\Initiatives;
@@ -102,6 +103,11 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/workers', Workers\Index::class)->name('workers.index');
             Route::livewire('/workers/create', Workers\Editor::class)->name('workers.create');
             Route::livewire('/workers/{worker}/edit', Workers\Editor::class)->name('workers.edit');
+        });
+
+        Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {
+            Route::livewire('/expenses', Expenses\Index::class)->name('expenses.index');
+            Route::livewire('/expenses/categories', Expenses\Categories::class)->name('expenses.categories');
         });
 
         Route::livewire('/attendance', Attendance\Sheet::class)

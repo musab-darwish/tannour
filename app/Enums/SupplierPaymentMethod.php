@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Where the money paid to a supplier came from.
+ * Where money paid out came from: to a supplier, or for an expense.
  */
 enum SupplierPaymentMethod: string
 {

@@ -82,6 +82,10 @@ enum ActivityDescription: string
     case WageSet = 'worker.wage_set';
     case AttendanceRecorded = 'attendance.recorded';
 
+    case ExpenseCategoryCreated = 'expense_category.created';
+    case ExpenseCategoryUpdated = 'expense_category.updated';
+    case ExpenseRecorded = 'expense.recorded';
+
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
     case PurchaseRecorded = 'purchase.recorded';
@@ -163,6 +167,9 @@ enum ActivityDescription: string
             self::WorkerUpdated => 'عدّل بيانات عامل',
             self::WageSet => 'حدّد أجر عامل',
             self::AttendanceRecorded => 'سجّل الحضور',
+            self::ExpenseCategoryCreated => 'أضاف تصنيف مصاريف',
+            self::ExpenseCategoryUpdated => 'عدّل تصنيف مصاريف',
+            self::ExpenseRecorded => 'سجّل مصروفاً',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -211,6 +218,7 @@ enum ActivityDescription: string
             self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
             self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,
             self::WorkerCreated, self::WorkerUpdated, self::WageSet, self::AttendanceRecorded => ActivityLogName::Workers,
+            self::ExpenseCategoryCreated, self::ExpenseCategoryUpdated, self::ExpenseRecorded => ActivityLogName::Expenses,
         };
     }
 }

@@ -19,6 +19,8 @@ use App\Enums\Unit;
 use App\Enums\WageType;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\FlourDeposit;
 use App\Models\Initiative;
 use App\Models\Invoice;
@@ -143,6 +145,8 @@ class ActivityEntry
         'wage' => 'الأجر',
         'wage_from' => 'يبدأ من',
         'work_day' => 'يوم العمل',
+        'category' => 'التصنيف',
+        'spent_on' => 'التاريخ',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -241,12 +245,16 @@ class ActivityEntry
             return "مشتريات {$subject->number}";
         }
 
+        if ($subject instanceof Expense) {
+            return "مصروف {$subject->category->name}";
+        }
+
         if ($subject instanceof Sequence) {
             return $subject->name->label();
         }
 
         if ($subject instanceof TransferMethod || $subject instanceof Customer || $subject instanceof Material || $subject instanceof Supplier
-            || $subject instanceof Sponsor || $subject instanceof Initiative || $subject instanceof Worker) {
+            || $subject instanceof Sponsor || $subject instanceof Initiative || $subject instanceof Worker || $subject instanceof ExpenseCategory) {
             return $subject->name;
         }
 
@@ -384,7 +392,7 @@ class ActivityEntry
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
             'weight_kg', 'delivered_kg', 'per_person_limit_kg' => Numbers::trimDecimal((string) $value).' كغ',
-            'due_date', 'started_on', 'wage_from', 'work_day' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
+            'due_date', 'started_on', 'wage_from', 'work_day', 'spent_on' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'wage' => Money::display((string) $value),
             'wage_type' => WageType::tryFrom((string) $value)?->label() ?? (string) $value,
             'pay_frequency' => PayFrequency::tryFrom((string) $value)?->label() ?? (string) $value,

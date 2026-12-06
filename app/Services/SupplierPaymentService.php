@@ -141,7 +141,7 @@ class SupplierPaymentService
                 ]);
             }
 
-            $drawer = $method === SupplierPaymentMethod::DrawerCash ? $this->drawerShift($shift, $amount) : null;
+            $drawer = $method === SupplierPaymentMethod::DrawerCash ? $this->shifts->drawerFor($shift, $amount) : null;
 
             $payment = SupplierPayment::create([
                 'supplier_id' => $supplier->id,
@@ -309,30 +309,5 @@ class SupplierPaymentService
         }
 
         return $owed;
-    }
-
-    /**
-     * The drawer cash comes out of: an open shift of today, locked so its
-     * closing waits for the payment, holding at least this much.
-     */
-    private function drawerShift(?Shift $shift, string $amount): Shift
-    {
-        $shift = $shift !== null ? Shift::query()->lockForUpdate()->find($shift->id) : null;
-
-        if ($shift === null || ! $shift->isOpen()) {
-            throw ValidationException::withMessages(['shift' => 'يُدفع النقد من درج وردية مفتوحة. اختر وردية، أو اختر طريقة أخرى.']);
-        }
-
-        if ($shift->isLeftOver()) {
-            throw ValidationException::withMessages(['shift' => 'هذه الوردية مفتوحة منذ يوم سابق، ولا يُصرف من درجها قبل إغلاقها.']);
-        }
-
-        $inDrawer = $this->shifts->expectedCash($shift);
-
-        if (bccomp($amount, $inDrawer, 2) > 0) {
-            throw ValidationException::withMessages(['shift' => 'في درج هذه الوردية '.Money::display($inDrawer).' فقط.']);
-        }
-
-        return $shift;
     }
 }

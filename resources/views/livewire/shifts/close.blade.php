@@ -30,6 +30,7 @@
                     ['سُحب من الدرج', $summary['drawer_out']],
                     ['دُفع لموردين', $summary['suppliers_paid']],
                     ['ردّه موردون', $summary['suppliers_refunded']],
+                    ['مصاريف من الدرج', $summary['expenses']],
                     ['النقد المتوقع', $summary['expected']],
                     ['النقد المعدود', $summary['counted']],
                     ['المتروك في الدرج', $summary['cash_left']],

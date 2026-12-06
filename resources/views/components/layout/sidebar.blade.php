@@ -117,6 +117,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can(\App\Enums\Permission::ManageExpenses->value)
+            <x-layout.nav-link :href="route('expenses.index')" :active="request()->routeIs('expenses.*')">
+                المصاريف
+            </x-layout.nav-link>
+        @endcan
+
         @can(\App\Enums\Permission::ManagePayroll->value)
             <x-layout.nav-link :href="route('workers.index')" :active="request()->routeIs('workers.*')">
                 العمال

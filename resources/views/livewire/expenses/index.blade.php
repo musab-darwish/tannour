@@ -1,0 +1,115 @@
+<div class="mx-auto flex max-w-4xl flex-col gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-ink-muted">ما يصرفه المخبز غير شراء المواد: إيجار، كهرباء، صيانة... المصروف لا يُعدَّل بعد تسجيله.</p>
+        <x-button-link :href="route('expenses.categories')" variant="secondary" class="max-sm:w-full">التصنيفات</x-button-link>
+    </div>
+
+    <form wire:submit="save" class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" novalidate>
+        <h2 class="text-lg font-bold">مصروف جديد</h2>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+            <x-form.select name="categoryId" label="التصنيف" wire:model="categoryId">
+                <option value="">اختر...</option>
+                @foreach ($categories->filter(fn ($category) => $category->is_active && ! $category->is_payroll) as $option)
+                    <option value="{{ $option->id }}">{{ $option->name }}</option>
+                @endforeach
+            </x-form.select>
+            <x-form.input name="amount" label="المبلغ" inputmode="decimal" autocomplete="off" ltr />
+        </div>
+
+        <fieldset class="flex flex-col gap-2">
+            <legend class="mb-1 font-medium">من أين</legend>
+            <div class="grid gap-2 sm:grid-cols-3">
+                @foreach ($methods as $option)
+                    <label class="relative flex cursor-pointer items-center justify-center rounded-md border border-line px-3 py-2.5 text-center font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft has-focus-visible:ring-3 has-focus-visible:ring-crust/30">
+                        <input type="radio" wire:model.live="method" value="{{ $option->value }}" class="sr-only">
+                        {{ $option->label() }}
+                    </label>
+                @endforeach
+            </div>
+            @error('method')
+                <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+            @enderror
+        </fieldset>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+            @if ($method === \App\Enums\SupplierPaymentMethod::DrawerCash->value)
+                <x-form.select name="shiftId" label="من درج وردية" wire:model="shiftId" hint="يُصرف اليوم، فينقص النقد المتوقع في هذه الوردية.">
+                    <option value="">اختر...</option>
+                    @foreach ($openShifts as $openShift)
+                        <option value="{{ $openShift->id }}">{{ $openShift->user->name }} (#{{ $openShift->id }})</option>
+                    @endforeach
+                </x-form.select>
+            @else
+                <x-form.input name="spentOn" label="التاريخ" type="date" :max="$today" ltr />
+                @if ($method === \App\Enums\SupplierPaymentMethod::Transfer->value)
+                    <x-form.input name="reference" label="رقم الحوالة" autocomplete="off" ltr />
+                @endif
+            @endif
+        </div>
+
+        <x-form.input name="note" label="ملاحظة (اختياري)" autocomplete="off" placeholder="مثلاً: فاتورة كهرباء نوفمبر" />
+
+        <x-button type="submit" class="sm:w-fit" wire:loading.attr="disabled" wire:target="save">تسجيل المصروف</x-button>
+    </form>
+
+    <section class="flex flex-col gap-4" aria-labelledby="spent-title">
+        <div class="grid gap-3 sm:grid-cols-2">
+            <x-form.select name="month" label="الشهر" wire:model.live="month">
+                @foreach ($months as $option)
+                    <option value="{{ $option->format('Y-m') }}">{{ $option->translatedFormat('F Y') }}</option>
+                @endforeach
+            </x-form.select>
+            <x-form.select name="category" label="التصنيف" wire:model.live="category">
+                <option value="">كل التصنيفات</option>
+                @foreach ($categories as $option)
+                    <option value="{{ $option->id }}">{{ $option->name }}</option>
+                @endforeach
+            </x-form.select>
+        </div>
+
+        <div class="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-line bg-surface px-4 py-3">
+            <h2 id="spent-title" class="font-bold">مصاريف {{ $monthLabel }}</h2>
+            <x-money :amount="$total" class="text-xl font-bold" />
+        </div>
+
+        @if ($page->isEmpty())
+            <div class="rounded-lg border border-dashed border-line bg-surface px-4 py-10 text-center text-ink-muted">
+                لا مصاريف مسجلة هنا.
+            </div>
+        @else
+            <x-table>
+                <thead>
+                    <tr>
+                        <th scope="col">التصنيف</th>
+                        <th scope="col">التاريخ</th>
+                        <th scope="col">من أين</th>
+                        <th scope="col">المبلغ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($page as $expense)
+                        <tr wire:key="expense-{{ $expense->id }}" class="transition-colors md:hover:bg-dough/60">
+                            <td class="cell-title">
+                                <span class="flex flex-col">
+                                    <span>{{ $expense->category->name }}</span>
+                                    @if ($expense->note)
+                                        <span class="text-sm font-normal text-ink-muted">{{ $expense->note }}</span>
+                                    @endif
+                                </span>
+                            </td>
+                            <td data-label="التاريخ" class="tabular-nums">{{ $expense->spent_on->translatedFormat('j F') }}</td>
+                            <td data-label="من أين">
+                                {{ $expense->methodLabel() }}
+                                <span class="block text-sm text-ink-muted">سجّله {{ $expense->recordedBy->name }}</span>
+                            </td>
+                            <td data-label="المبلغ" class="font-medium"><x-money :amount="$expense->amount" /></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-table>
+
+            <x-pagination :paginator="$page" />
+        @endif
+    </section>
+</div>
