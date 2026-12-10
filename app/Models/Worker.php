@@ -108,6 +108,14 @@ class Worker extends Model
         return $this->hasMany(WorkerAdvance::class);
     }
 
+    /**
+     * @return HasMany<WorkerAdjustment, $this>
+     */
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(WorkerAdjustment::class);
+    }
+
     /** The wage on a day: the latest to start by then; for the same day, the one entered last. */
     public function wageOn(CarbonInterface $day): ?WorkerWage
     {

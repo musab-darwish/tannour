@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Workers;
 
+use App\Enums\AdjustmentKind;
 use App\Enums\PayFrequency;
 use App\Enums\Permission;
 use App\Enums\SupplierPaymentMethod;
@@ -11,7 +12,9 @@ use App\Livewire\Concerns\ShowsToasts;
 use App\Livewire\Forms\WorkerForm;
 use App\Models\Shift;
 use App\Models\Worker;
+use App\Models\WorkerAdjustment;
 use App\Models\WorkerAdvance;
+use App\Services\AdjustmentService;
 use App\Services\AdvanceService;
 use App\Services\WorkerService;
 use App\Support\Money;
@@ -25,8 +28,8 @@ use Livewire\Component;
 
 /**
  * One screen for adding a worker and editing one. When editing, it also
- * shows the worker's wages and adds a new one (a raise, or a fix), and
- * his advances, with the form to give one.
+ * shows the worker's wages and adds a new one (a raise, or a fix), his
+ * advances, and his deductions and bonuses, with a form for each.
  */
 class Editor extends Component
 {
@@ -62,6 +65,22 @@ class Editor extends Component
     #[Locked]
     public ?int $cancellingAdvanceId = null;
 
+    /** One per deduction or bonus: a double click records once. */
+    #[Locked]
+    public string $adjustmentToken = '';
+
+    public string $adjustmentKind = 'deduction';
+
+    public string $adjustmentAmount = '';
+
+    public string $adjustmentOn = '';
+
+    public string $adjustmentReason = '';
+
+    /** The deduction or bonus being cancelled. Only the server may change it. */
+    #[Locked]
+    public ?int $cancellingAdjustmentId = null;
+
     public string $cancelReason = '';
 
     public function boot(): void
@@ -78,6 +97,7 @@ class Editor extends Component
             $this->form->setWorker($worker);
             $this->newWageType = $worker->wageOn(WorkDay::today())?->type->value ?? 'daily';
             $this->resetAdvanceForm();
+            $this->resetAdjustmentForm();
 
             return;
         }
@@ -153,15 +173,67 @@ class Editor extends Component
 
     public function startCancelling(int $id): void
     {
-        $this->resetValidation();
+        $this->stopCancelling();
         $this->cancellingAdvanceId = $id;
-        $this->cancelReason = '';
+    }
+
+    public function startCancellingAdjustment(int $id): void
+    {
+        $this->stopCancelling();
+        $this->cancellingAdjustmentId = $id;
     }
 
     public function stopCancelling(): void
     {
         $this->resetValidation();
-        $this->reset('cancellingAdvanceId', 'cancelReason');
+        $this->reset('cancellingAdvanceId', 'cancellingAdjustmentId', 'cancelReason');
+    }
+
+    public function recordAdjustment(AdjustmentService $adjustments): void
+    {
+        $worker = $this->form->worker;
+
+        if ($worker === null) {
+            return;
+        }
+
+        $this->resetValidation();
+
+        try {
+            $adjustment = $adjustments->record(auth()->user(), $worker, [
+                'kind' => $this->adjustmentKind,
+                'amount' => $this->adjustmentAmount,
+                'applies_on' => $this->adjustmentOn,
+                'reason' => $this->adjustmentReason,
+            ], $this->adjustmentToken);
+        } catch (ValidationException $exception) {
+            throw $this->onFields($exception, [
+                'kind' => 'adjustmentKind',
+                'amount' => 'adjustmentAmount',
+                'applies_on' => 'adjustmentOn',
+                'reason' => 'adjustmentReason',
+            ], 'adjustmentAmount');
+        }
+
+        $this->resetAdjustmentForm();
+        $this->toast($adjustment->kind->label()." لـ{$worker->name}: ".Money::display($adjustment->amount).'.');
+    }
+
+    public function cancelAdjustment(AdjustmentService $adjustments): void
+    {
+        // Only this worker's: the id comes back from the browser.
+        $adjustment = WorkerAdjustment::query()
+            ->where('worker_id', $this->form->worker?->id)
+            ->findOrFail($this->cancellingAdjustmentId);
+
+        try {
+            $adjustments->cancel(auth()->user(), $adjustment, $this->cancelReason);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['cancelReason' => $exception->validator->errors()->first()]);
+        }
+
+        $this->stopCancelling();
+        $this->toast('أُلغي '.$adjustment->kind->label().' '.Money::display($adjustment->amount).'.', ToastType::Warning);
     }
 
     public function cancelAdvance(AdvanceService $advances): void
@@ -196,6 +268,8 @@ class Editor extends Component
             'methods' => SupplierPaymentMethod::cases(),
             'openShifts' => $worker !== null ? Shift::query()->usable()->with('user')->orderBy('opened_at')->get() : collect(),
             'maxInstallments' => AdvanceService::MAX_INSTALLMENTS,
+            'adjustments' => $worker?->adjustments()->with('recordedBy')->latest('applies_on')->latest('id')->get(),
+            'adjustmentKinds' => AdjustmentKind::cases(),
         ])->title($worker ? 'تعديل بيانات عامل' : 'عامل جديد');
     }
 
@@ -209,6 +283,13 @@ class Editor extends Component
         $ownShift = Shift::query()->usable()->where('user_id', auth()->id())->first();
         $this->advanceMethod = $ownShift !== null ? SupplierPaymentMethod::DrawerCash->value : SupplierPaymentMethod::OtherCash->value;
         $this->advanceShiftId = (string) ($ownShift->id ?? Shift::query()->usable()->orderBy('opened_at')->value('id') ?? '');
+    }
+
+    private function resetAdjustmentForm(): void
+    {
+        $this->reset('adjustmentAmount', 'adjustmentReason');
+        $this->adjustmentToken = (string) Str::uuid();
+        $this->adjustmentOn = WorkDay::today()->toDateString();
     }
 
     /**

@@ -88,6 +88,8 @@ enum ActivityDescription: string
     case ExpenseCancelled = 'expense.cancelled';
     case AdvanceGiven = 'advance.given';
     case AdvanceCancelled = 'advance.cancelled';
+    case AdjustmentRecorded = 'adjustment.recorded';
+    case AdjustmentCancelled = 'adjustment.cancelled';
 
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
@@ -176,6 +178,8 @@ enum ActivityDescription: string
             self::ExpenseCancelled => 'ألغى مصروفاً',
             self::AdvanceGiven => 'أعطى سلفة',
             self::AdvanceCancelled => 'ألغى سلفة',
+            self::AdjustmentRecorded => 'سجّل خصماً أو مكافأة',
+            self::AdjustmentCancelled => 'ألغى خصماً أو مكافأة',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -223,7 +227,8 @@ enum ActivityDescription: string
             self::SupplierCreated, self::SupplierUpdated, self::PurchaseRecorded, self::SupplierPaid, self::PurchaseCancelled => ActivityLogName::Purchases,
             self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
             self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,
-            self::WorkerCreated, self::WorkerUpdated, self::WageSet, self::AttendanceRecorded, self::AdvanceGiven, self::AdvanceCancelled => ActivityLogName::Workers,
+            self::WorkerCreated, self::WorkerUpdated, self::WageSet, self::AttendanceRecorded, self::AdvanceGiven, self::AdvanceCancelled,
+            self::AdjustmentRecorded, self::AdjustmentCancelled => ActivityLogName::Workers,
             self::ExpenseCategoryCreated, self::ExpenseCategoryUpdated, self::ExpenseRecorded, self::ExpenseCancelled => ActivityLogName::Expenses,
         };
     }

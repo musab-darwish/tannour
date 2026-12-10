@@ -192,5 +192,80 @@
                 <p class="border-t border-line pt-5 text-sm text-ink-muted">{{ $form->worker->name }} موقوف عن العمل، فلا يأخذ سلفة جديدة.</p>
             @endif
         </section>
+
+        <section class="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="adjustments-title">
+            <div>
+                <h2 id="adjustments-title" class="text-lg font-bold">الخصومات والمكافآت</h2>
+                <p class="text-sm text-ink-muted">تُطبَّق في المسير الذي يشمل تاريخها. الغياب يُخصم من الحضور تلقائياً، فلا تسجّله هنا.</p>
+            </div>
+
+            @if ($adjustments->isNotEmpty())
+                <ol class="flex flex-col divide-y divide-line rounded-md border border-line">
+                    @foreach ($adjustments as $adjustment)
+                        <li wire:key="adjustment-{{ $adjustment->id }}" class="flex flex-col gap-2 px-3 py-2.5">
+                            @if ($cancellingAdjustmentId === $adjustment->id && ! $adjustment->isCancelled())
+                                <form wire:submit="cancelAdjustment" class="flex animate-fade-in flex-col gap-3" novalidate>
+                                    <x-form.input name="cancelReason" :label="'سبب إلغاء '.$adjustment->kind->label().' '.\App\Support\Money::display($adjustment->amount)" autocomplete="off" placeholder="مثلاً: سُجّل للعامل الخطأ" autofocus compact />
+                                    <div class="flex gap-2 *:flex-1 sm:*:flex-none">
+                                        <x-button type="submit" variant="danger" size="sm" wire:loading.attr="disabled" wire:target="cancelAdjustment">تأكيد الإلغاء</x-button>
+                                        <x-button variant="secondary" size="sm" wire:click="stopCancelling">تراجع</x-button>
+                                    </div>
+                                </form>
+                            @else
+                                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-badge :tone="$adjustment->isCancelled() ? 'neutral' : ($adjustment->kind === \App\Enums\AdjustmentKind::Bonus ? 'success' : 'warning')">{{ $adjustment->kind->label() }}</x-badge>
+                                        <x-money :amount="$adjustment->amount" :class="$adjustment->isCancelled() ? 'font-bold text-ink-muted line-through' : 'font-bold'" />
+                                        @if ($adjustment->isCancelled())
+                                            <x-badge tone="danger">ملغى</x-badge>
+                                        @endif
+                                    </div>
+                                    @unless ($adjustment->isCancelled())
+                                        <x-button variant="outline-danger" size="sm" wire:click="startCancellingAdjustment({{ $adjustment->id }})">إلغاء</x-button>
+                                    @endunless
+                                </div>
+                                <p class="text-sm">{{ $adjustment->reason }}</p>
+                                <p class="text-sm text-ink-muted">{{ $adjustment->applies_on->translatedFormat('j F Y') }}، سجّله {{ $adjustment->recordedBy->name }}</p>
+                                @if ($adjustment->isCancelled())
+                                    <p class="text-sm text-danger-ink">ملغى: {{ $adjustment->cancelled_reason }}</p>
+                                @endif
+                            @endif
+                        </li>
+                    @endforeach
+                </ol>
+            @endif
+
+            @if ($form->worker->is_active)
+                <form wire:submit="recordAdjustment" class="flex flex-col gap-4 border-t border-line pt-5" novalidate>
+                    <h3 class="font-bold">خصم أو مكافأة</h3>
+
+                    <fieldset class="flex flex-col gap-2">
+                        <legend class="sr-only">النوع</legend>
+                        <div class="grid grid-cols-2 gap-2 sm:w-80">
+                            @foreach ($adjustmentKinds as $option)
+                                <label class="relative flex cursor-pointer items-center justify-center rounded-md border border-line px-3 py-2.5 text-center font-medium transition-colors has-checked:border-crust has-checked:bg-wheat-soft has-focus-visible:ring-3 has-focus-visible:ring-crust/30">
+                                    <input type="radio" wire:model="adjustmentKind" value="{{ $option->value }}" class="sr-only">
+                                    {{ $option->label() }}
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('adjustmentKind')
+                            <p class="animate-fade-in text-sm font-medium text-danger-ink">{{ $message }}</p>
+                        @enderror
+                    </fieldset>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <x-form.input name="adjustmentAmount" label="المبلغ" inputmode="decimal" autocomplete="off" ltr />
+                        <x-form.input name="adjustmentOn" label="التاريخ" type="date" :max="$today->toDateString()" hint="يحدد المسير الذي يُطبَّق فيه." ltr />
+                    </div>
+
+                    <x-form.input name="adjustmentReason" label="السبب" autocomplete="off" placeholder="مثلاً: كسر صينية، أو مكافأة العيد" />
+
+                    <x-button type="submit" variant="secondary" class="sm:w-fit" wire:loading.attr="disabled" wire:target="recordAdjustment">تسجيل</x-button>
+                </form>
+            @else
+                <p class="border-t border-line pt-5 text-sm text-ink-muted">{{ $form->worker->name }} موقوف عن العمل، فلا يُسجَّل له خصم ولا مكافأة.</p>
+            @endif
+        </section>
     @endif
 </div>
