@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Enums\ActivityDescription;
+use App\Enums\PayrollStatus;
 use App\Enums\Permission;
 use App\Enums\SupplierPaymentMethod;
+use App\Models\PayrollAdvanceDeduction;
 use App\Models\Shift;
 use App\Models\User;
 use App\Models\Worker;
@@ -12,6 +14,7 @@ use App\Models\WorkerAdvance;
 use App\Support\ActivityLog;
 use App\Support\Numbers;
 use App\Support\WorkDay;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -41,12 +44,19 @@ class AdvanceService
     public function __construct(private readonly ShiftService $shifts) {}
 
     /**
-     * What the worker still owes from his advances. Nothing is paid back
-     * before payrolls exist, so for now: every standing advance in full.
+     * What the worker still owes from his advances: the standing advances
+     * less what payrolls (approved, not cancelled) took back from them.
      */
     public function outstandingOf(Worker $worker): string
     {
-        return bcadd((string) $worker->advances()->standing()->sum('amount'), '0', 2);
+        $given = (string) $worker->advances()->standing()->sum('amount');
+
+        $taken = (string) PayrollAdvanceDeduction::query()
+            ->whereHas('advance', fn (Builder $advance) => $advance->where('worker_id', $worker->id)->whereNull('cancelled_at'))
+            ->whereHas('item.payroll', fn (Builder $payroll) => $payroll->where('status', '!=', PayrollStatus::Cancelled))
+            ->sum('amount');
+
+        return bcsub($given, $taken, 2);
     }
 
     /**

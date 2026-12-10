@@ -442,6 +442,9 @@
    - يدخل المسير كل من يعمل بتلك الدورية، والموقوف الذي له حضور أو خصم أو مكافأة في الفترة (آخر أجر له).
    - المسودة تُحسب من جديد كلما فُتحت (`/payroll`)، ولا تُحفظ.
 3. يُراجَع ثم يُعتمد ويُصرف.
+   - **الاعتماد** بصلاحية "اعتماد مسير الرواتب وإلغاؤه" (حساسة، لصاحب المخبز افتراضياً، تُمنح لغيره من الأدوار أو للمستخدم). يُعاد الحساب لحظة الاعتماد تحت قفل على عمال الدورية، ويُجمَّد: سطر لكل عامل بأيامه وأرقامه، والخصومات والمكافآت التي دخلته، وما أُخذ من كل سلفة (حتى صفر إن لم يتسع الأجر، فيُحسب المسير ويُستحق القسط الفائت مع التالي). لا يُحسب المعتمد من جديد أبداً.
+   - يُرفض الاعتماد قبل انتهاء الفترة، أو إن كان صافي أحد سالباً، أو إن كان عامل في مسير معتمد آخر يغطي يوماً منها. التنبيهات لا تمنعه وتظهر في نافذة التأكيد.
+   - ما على العامل من سلف = السلف القائمة − ما أخذته المسيرات المعتمدة منها.
 4. يُسجَّل الصرف تلقائياً كمصروف رواتب، ويُطبع قسيمة لكل عامل.
 
 ## المصاريف والتنبيهات والتقارير
@@ -529,7 +532,9 @@
 | العمال | `attendances` | worker\_id, work\_day, status, hours?, recorded\_by — سطر واحد لكل عامل في اليوم |
 | العمال | `worker_advances` | worker\_id, amount, installments, given\_on, method, shift\_id?, reference?, note?, recorded\_by, request\_token (unique), cancelled\_at/by/reason — لا يُعدَّل إلا بالإلغاء مرة، ولا يُحذف |
 | العمال | `worker_adjustments` | worker\_id, kind (deduction/bonus), amount, applies\_on, reason, recorded\_by, request\_token (unique), cancelled\_at/by/reason — لا يُعدَّل إلا بالإلغاء مرة، ولا يُحذف |
-| العمال | `payrolls`, `payroll_items` | period\_from, period\_to, status / worker\_id, gross, deductions, bonuses, net |
+| العمال | `payrolls` | frequency, period\_from, period\_to, status (approved/cancelled)، total\_net, approved\_by, approved\_at, request\_token (unique), cancelled\_at/by/reason — لا يُعدَّل إلا بالإلغاء مرة، ولا يُحذف |
+| العمال | `payroll_items` | payroll\_id, worker\_id (unique معاً), days\_present/half/leave/absent/unrecorded, hours, wage, bonuses, deductions, advances, net — للإضافة فقط |
+| العمال | `payroll_item_adjustments`, `payroll_advance_deductions` | payroll\_item\_id, worker\_adjustment\_id / payroll\_item\_id, worker\_advance\_id, due, amount — للإضافة فقط |
 | المصاريف | `expense_categories`, `expenses` | name (unique), is\_payroll, is\_active / expense\_category\_id, amount, spent\_on, method, shift\_id?, reference?, note?, recorded\_by, request\_token (unique), payroll\_id? (8.5), initiative\_id? (8.3ب) — لا يُعدَّل ولا يُحذف |
 
 ## التقنيات ومراحل البناء

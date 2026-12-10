@@ -54,6 +54,34 @@
             <p class="text-sm font-medium text-warning-ink">{{ $warnings }} من العمال عندهم ما يُراجَع قبل الاعتماد (مبيّن تحت أسمائهم).</p>
         @endif
 
+        @if ($covering)
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/40 bg-success-soft px-4 py-3">
+                <p class="font-medium text-success-ink">اعتُمد مسير لأيام من هذه الفترة: {{ $covering->label() }}. الأرقام هنا مسودة، والمعتمد لا يتغير.</p>
+                <x-button-link :href="route('payroll.show', $covering)" variant="secondary" size="sm">عرض المسير</x-button-link>
+            </div>
+        @elseif ($lines !== [] && $canApprove)
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+                @if ($notEnded)
+                    <p class="text-sm text-ink-muted">يُعتمد المسير بعد آخر يوم في الفترة.</p>
+                @elseif ($hasNegative)
+                    <p class="text-sm font-medium text-danger-ink">لا يُعتمد: عند أحد العمال خصومات أكبر من أجره.</p>
+                @else
+                    <p class="text-sm text-ink-muted">بعد الاعتماد تُجمَّد الأرقام، ويُحسب ما خُصم من السلف.</p>
+                    <x-confirm
+                        title="اعتماد المسير؟"
+                        :message="'الصافي للصرف '.Money::display($totals['net']).' ('.count($lines).' عمال).'.($warnings > 0 ? ' عند '.$warnings.' منهم ما يُراجَع (مبيّن تحت أسمائهم).' : '').' الأرقام لا تتغير بعد الاعتماد.'"
+                        confirm-label="اعتماد"
+                        tone="primary"
+                        wire:click="approve"
+                    >
+                        <x-slot:trigger>
+                            <x-button class="max-sm:w-full">اعتماد المسير</x-button>
+                        </x-slot:trigger>
+                    </x-confirm>
+                @endif
+            </div>
+        @endif
+
         @if ($lines === [])
             <div class="rounded-lg border border-dashed border-line bg-surface px-4 py-10 text-center text-ink-muted">
                 لا عمال بهذه الدورية في هذه الفترة.
@@ -112,4 +140,42 @@
             </x-table>
         @endif
     @endif
+
+    <section class="flex flex-col gap-3" aria-labelledby="approved-title">
+        <h2 id="approved-title" class="text-lg font-bold">المسيرات المعتمدة</h2>
+
+        @if ($payrolls->isEmpty())
+            <div class="rounded-lg border border-dashed border-line bg-surface px-4 py-8 text-center text-ink-muted">
+                لم يُعتمد مسير بعد.
+            </div>
+        @else
+            <x-table>
+                <thead>
+                    <tr>
+                        <th scope="col">المسير</th>
+                        <th scope="col">العمال</th>
+                        <th scope="col">الصافي</th>
+                        <th scope="col">الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($payrolls as $payroll)
+                        <tr wire:key="approved-{{ $payroll->id }}">
+                            <td class="cell-title">
+                                <span class="flex flex-col">
+                                    <a href="{{ route('payroll.show', $payroll) }}" wire:navigate class="text-crust hover:underline">{{ $payroll->label() }}</a>
+                                    <span class="text-sm font-normal text-ink-muted">اعتمده {{ $payroll->approvedBy->name }}</span>
+                                </span>
+                            </td>
+                            <td data-label="العمال" class="tabular-nums">{{ $payroll->items_count }}</td>
+                            <td data-label="الصافي" @class(['font-medium', 'text-ink-muted line-through' => $payroll->status === \App\Enums\PayrollStatus::Cancelled])><x-money :amount="$payroll->total_net" /></td>
+                            <td data-label="الحالة"><x-badge :tone="$payroll->status === \App\Enums\PayrollStatus::Cancelled ? 'danger' : 'success'">{{ $payroll->status->label() }}</x-badge></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-table>
+
+            <x-pagination :paginator="$payrolls" />
+        @endif
+    </section>
 </div>

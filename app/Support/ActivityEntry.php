@@ -27,6 +27,7 @@ use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Payroll;
 use App\Models\Price;
 use App\Models\ProductCount;
 use App\Models\ProductionBatch;
@@ -153,6 +154,9 @@ class ActivityEntry
         'given_on' => 'التاريخ',
         'adjustment_kind' => 'النوع',
         'applies_on' => 'التاريخ',
+        'period_from' => 'من',
+        'period_to' => 'إلى',
+        'workers' => 'عدد العمال',
     ];
 
     public function __construct(public readonly Activity $activity) {}
@@ -257,6 +261,10 @@ class ActivityEntry
 
         if ($subject instanceof WorkerAdvance) {
             return "سلفة {$subject->worker->name}";
+        }
+
+        if ($subject instanceof Payroll) {
+            return "مسير {$subject->label()}";
         }
 
         if ($subject instanceof WorkerAdjustment) {
@@ -406,7 +414,7 @@ class ActivityEntry
             'max_discount_percent' => $value.'%',
             'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
             'weight_kg', 'delivered_kg', 'per_person_limit_kg' => Numbers::trimDecimal((string) $value).' كغ',
-            'due_date', 'started_on', 'wage_from', 'work_day', 'spent_on', 'given_on', 'applies_on' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
+            'due_date', 'started_on', 'wage_from', 'work_day', 'spent_on', 'given_on', 'applies_on', 'period_from', 'period_to' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'wage' => Money::display((string) $value),
             'wage_type' => WageType::tryFrom((string) $value)?->label() ?? (string) $value,
             'pay_frequency' => PayFrequency::tryFrom((string) $value)?->label() ?? (string) $value,

@@ -105,6 +105,7 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/workers/create', Workers\Editor::class)->name('workers.create');
             Route::livewire('/workers/{worker}/edit', Workers\Editor::class)->name('workers.edit');
             Route::livewire('/payroll', Payroll\Draft::class)->name('payroll.draft');
+            Route::livewire('/payroll/{payroll}', Payroll\Show::class)->whereNumber('payroll')->name('payroll.show');
         });
 
         Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {

@@ -3,27 +3,43 @@
 namespace App\Livewire\Payroll;
 
 use App\Enums\PayFrequency;
+use App\Enums\PayrollStatus;
 use App\Enums\Permission;
+use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Payroll;
 use App\Services\PayrollCalculator;
+use App\Services\PayrollService;
 use App\Support\PayrollLine;
 use App\Support\TypedDate;
 use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /**
  * A draft payroll: what each worker paid at one frequency is owed for a
- * period, worked out again on every look. The frequency and the period
- * live in the address bar.
+ * period, worked out again on every look, and approved from here. Below
+ * it, the payrolls approved so far. The frequency and the period live in
+ * the address bar.
  */
 #[Title('الرواتب')]
 class Draft extends Component
 {
+    use ShowsToasts, WithPagination;
+
+    public const int PER_PAGE = 10;
+
+    /** One per approval: a double click approves once. */
+    #[Locked]
+    public string $token = '';
+
     #[Url]
     public string $frequency = 'weekly';
 
@@ -44,6 +60,8 @@ class Draft extends Component
 
     public function mount(PayrollCalculator $calculator): void
     {
+        $this->token = (string) Str::uuid();
+
         if (PayFrequency::tryFrom($this->frequency) === null) {
             $this->frequency = PayFrequency::Weekly->value;
         }
@@ -78,6 +96,20 @@ class Draft extends Component
         $this->setPeriod($calculator->periodAround($this->frequency(), $day));
     }
 
+    public function approve(PayrollService $payrolls): void
+    {
+        $payroll = null;
+
+        if (! $this->attempt(function () use ($payrolls, &$payroll): void {
+            $payroll = $payrolls->approve(auth()->user(), $this->frequency, $this->from, $this->to, $this->token);
+        }) || $payroll === null) {
+            return;
+        }
+
+        $this->toastAfterRedirect('اعتُمد مسير '.$payroll->label().'.');
+        $this->redirectRoute('payroll.show', $payroll, navigate: true);
+    }
+
     public function render(PayrollCalculator $calculator): View
     {
         $from = TypedDate::parse($this->from);
@@ -95,6 +127,16 @@ class Draft extends Component
             }
         }
 
+        // A payroll (approved, not cancelled) already covering some of these days.
+        $covering = $from !== null && $to !== null
+            ? Payroll::query()
+                ->where('status', '!=', PayrollStatus::Cancelled)
+                ->where('frequency', $this->frequency())
+                ->where('period_from', '<=', $to->toDateString())
+                ->where('period_to', '>=', $from->toDateString())
+                ->first()
+            : null;
+
         $total = fn (string $field): string => array_reduce($lines, fn (string $sum, PayrollLine $line): string => bcadd($sum, $line->{$field}, 2), '0.00');
 
         return view('livewire.payroll.draft', [
@@ -104,6 +146,12 @@ class Draft extends Component
             'totals' => ['wage' => $total('wage'), 'net' => $total('net'), 'advances' => $total('advancesTaken')],
             'notEnded' => $to !== null && $to->isAfter(WorkDay::today()),
             'warnings' => count(array_filter($lines, fn (PayrollLine $line): bool => $line->warnings !== [] || $line->unrecorded !== [])),
+            'covering' => $covering,
+            'canApprove' => auth()->user()->can(Permission::ApprovePayroll->value),
+            'hasNegative' => array_filter($lines, fn (PayrollLine $line): bool => $line->isNegative()) !== [],
+            'payrolls' => Payroll::query()->with('approvedBy')->withCount('items')
+                ->latest('period_to')->latest('id')
+                ->paginate(self::PER_PAGE),
         ]);
     }
 

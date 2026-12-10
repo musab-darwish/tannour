@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\AdjustmentKind;
 use App\Enums\PayFrequency;
+use App\Enums\PayrollStatus;
 use App\Enums\WageType;
 use App\Models\Attendance;
+use App\Models\PayrollAdvanceDeduction;
 use App\Models\Worker;
 use App\Models\WorkerAdjustment;
 use App\Models\WorkerAdvance;
@@ -219,13 +221,21 @@ class PayrollCalculator
     }
 
     /**
-     * How many approved payrolls an advance was in, and what they took.
-     * None yet: approving payrolls comes next (8.5b), and fills this in.
+     * How many payrolls (approved, not cancelled) an advance was in, and
+     * what they took from it.
      *
      * @return array{payrolls: int, taken: string}
      */
     private function advanceHistory(WorkerAdvance $advance): array
     {
-        return ['payrolls' => 0, 'taken' => '0.00'];
+        $deductions = PayrollAdvanceDeduction::query()
+            ->where('worker_advance_id', $advance->id)
+            ->whereHas('item.payroll', fn (Builder $payroll) => $payroll->where('status', '!=', PayrollStatus::Cancelled))
+            ->pluck('amount');
+
+        return [
+            'payrolls' => $deductions->count(),
+            'taken' => $deductions->reduce(fn (string $total, string $amount): string => bcadd($total, $amount, 2), '0.00'),
+        ];
     }
 }
