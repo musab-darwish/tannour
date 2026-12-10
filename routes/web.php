@@ -23,6 +23,7 @@ use App\Livewire\Institutions;
 use App\Livewire\Invoices;
 use App\Livewire\Materials;
 use App\Livewire\Orders;
+use App\Livewire\Payroll;
 use App\Livewire\Prices;
 use App\Livewire\ProductCounts;
 use App\Livewire\Production;
@@ -103,6 +104,7 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/workers', Workers\Index::class)->name('workers.index');
             Route::livewire('/workers/create', Workers\Editor::class)->name('workers.create');
             Route::livewire('/workers/{worker}/edit', Workers\Editor::class)->name('workers.edit');
+            Route::livewire('/payroll', Payroll\Draft::class)->name('payroll.draft');
         });
 
         Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {

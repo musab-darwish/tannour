@@ -127,6 +127,9 @@
             <x-layout.nav-link :href="route('workers.index')" :active="request()->routeIs('workers.*')">
                 العمال
             </x-layout.nav-link>
+            <x-layout.nav-link :href="route('payroll.draft')" :active="request()->routeIs('payroll.*')">
+                الرواتب
+            </x-layout.nav-link>
         @endcan
 
         @can(\App\Enums\Permission::RecordAttendance->value)
