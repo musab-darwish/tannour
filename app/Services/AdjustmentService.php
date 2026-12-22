@@ -11,6 +11,7 @@ use App\Models\WorkerAdjustment;
 use App\Support\ActivityLog;
 use App\Support\Numbers;
 use App\Support\WorkDay;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -28,9 +29,14 @@ use Illuminate\Validation\ValidationException;
  *
  * A wrong one is cancelled with its reason. The request token works as in
  * a sale: the same request twice records once.
+ *
+ * None is recorded on a day inside an approved payroll, and one that a
+ * payroll took in is not cancelled: cancel the payroll first.
  */
 class AdjustmentService
 {
+    public function __construct(private readonly PayrollLocks $locks) {}
+
     /**
      * @param  array<string, string>  $input  as typed: kind, amount, applies_on, reason
      */
@@ -59,6 +65,15 @@ class AdjustmentService
 
         try {
             return DB::transaction(function () use ($by, $worker, $attributes, $requestToken): WorkerAdjustment {
+                $this->locks->lockWorkers([$worker->id]);
+                $payroll = $this->locks->covering($worker->id, CarbonImmutable::parse($attributes['applies_on']));
+
+                if ($payroll !== null) {
+                    throw ValidationException::withMessages([
+                        'applies_on' => 'هذا اليوم في مسير معتمد ('.$payroll->label().'): سجّله بتاريخ بعد '.$payroll->period_to->translatedFormat('j F').'.',
+                    ]);
+                }
+
                 $adjustment = $worker->adjustments()->create([...$attributes, 'recorded_by' => $by->id, 'request_token' => $requestToken]);
 
                 ActivityLog::record(ActivityDescription::AdjustmentRecorded, $adjustment, [
@@ -91,10 +106,15 @@ class AdjustmentService
         }
 
         return DB::transaction(function () use ($by, $adjustment, $reason): WorkerAdjustment {
+            $this->locks->lockWorkers([$adjustment->worker_id]);
             $adjustment = WorkerAdjustment::query()->lockForUpdate()->findOrFail($adjustment->id);
 
             if ($adjustment->isCancelled()) {
                 throw ValidationException::withMessages(['reason' => 'أُلغي من قبل.']);
+            }
+
+            if ($adjustment->inPayroll()) {
+                throw ValidationException::withMessages(['reason' => 'دخل مسيراً معتمداً، فلا يُلغى إلا بإلغاء المسير.']);
             }
 
             $adjustment->update(['cancelled_at' => now(), 'cancelled_by' => $by->id, 'cancelled_reason' => $reason]);

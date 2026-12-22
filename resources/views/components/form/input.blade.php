@@ -37,6 +37,7 @@
             // A soft ring replaces the outline on focus: visible, but calmer inside forms.
             'focus:ring-3 focus:outline-none focus-visible:outline-none',
             'text-end tabular-nums' => $ltr,
+            'disabled:cursor-not-allowed disabled:bg-dough disabled:text-ink-muted',
             'border-danger focus:ring-danger/20' => $hasError,
             'border-line hover:border-ink-muted/40 focus:border-crust focus:ring-crust/20' => ! $hasError,
         ]) }}

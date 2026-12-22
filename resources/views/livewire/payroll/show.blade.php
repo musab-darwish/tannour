@@ -16,8 +16,36 @@
                 الأرقام كما كانت عند الاعتماد، ولا تتغير.
             </p>
         </div>
-        <x-button-link :href="route('payroll.draft')" variant="secondary" class="max-sm:w-full">الرواتب</x-button-link>
+        <div class="flex gap-2 max-sm:w-full max-sm:*:flex-1">
+            @if ($canCancel && ! $cancelling)
+                <x-button variant="outline-danger" wire:click="startCancelling">إلغاء المسير</x-button>
+            @endif
+            <x-button-link :href="route('payroll.draft')" variant="secondary">الرواتب</x-button-link>
+        </div>
     </div>
+
+    @if ($payroll->isCancelled())
+        <div class="rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger-ink">
+            ألغاه {{ $payroll->cancelledBy?->name }} في {{ $payroll->cancelled_at->timezone(config('app.timezone'))->translatedFormat('j F Y، H:i') }}.
+            السبب: {{ $payroll->cancelled_reason }}
+            <span class="block">لا يُصرف، وأيامه مفتوحة للتصحيح، وما أخذه من السلف عاد ديناً.</span>
+        </div>
+    @endif
+
+    {{-- Cancelling: folded away until asked for. --}}
+    @if ($canCancel && $cancelling)
+        <form wire:submit="cancel" class="flex animate-fade-in flex-col gap-3 rounded-lg border border-danger/40 bg-surface p-4 sm:p-5" novalidate>
+            <div class="flex flex-col gap-1">
+                <h3 class="font-bold">إلغاء المسير</h3>
+                <p class="text-sm text-ink-muted">يبقى ظاهراً بأنه ملغى، وتنفتح أيامه لتصحيح الحضور والخصومات، وتعود أقساطه ديناً على العمال. بعدها يُعتمد مسير جديد للفترة.</p>
+            </div>
+            <x-form.input name="cancelReason" label="سبب الإلغاء" autocomplete="off" placeholder="مثلاً: حضور يوم سُجّل خطأ" autofocus />
+            <div class="flex gap-2 *:flex-1 sm:*:flex-none">
+                <x-button type="submit" variant="danger" wire:loading.attr="disabled" wire:target="cancel">تأكيد الإلغاء</x-button>
+                <x-button variant="secondary" wire:click="stopCancelling">تراجع</x-button>
+            </div>
+        </form>
+    @endif
 
     <div class="grid gap-3 sm:grid-cols-3">
         <div class="rounded-lg border border-line bg-surface px-4 py-3">

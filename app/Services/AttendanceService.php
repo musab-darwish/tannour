@@ -29,9 +29,14 @@ use Illuminate\Validation\ValidationException;
  *
  * Each save is one entry in the activity log: the lines it changed, old
  * and new, so a correction shows what it replaced.
+ *
+ * A worker's day inside an approved payroll no longer changes: his line
+ * may come back as it was saved, never different.
  */
 class AttendanceService
 {
+    public function __construct(private readonly PayrollLocks $locks) {}
+
     /**
      * Who is on a day's sheet: those working who had started by then, and
      * anyone already recorded that day (stopped since, still shown).
@@ -82,17 +87,27 @@ class AttendanceService
     private function write(User $by, CarbonImmutable $date, array $entries): int
     {
         $workers = $this->workersOn($date)->keyBy('id');
+        // As approving does: the workers first, so an approval and this wait for each other.
+        $this->locks->lockWorkers($workers->keys()->all());
+        $locked = $this->locks->lockedOn($date, $workers->keys()->all());
         $existing = Attendance::query()->where('work_day', $date->toDateString())->lockForUpdate()->get()->keyBy('worker_id');
 
         $lines = $this->validated($workers, $date, $entries);
 
         $old = [];
         $new = [];
+        $refused = [];
 
         foreach ($lines as $workerId => ['status' => $status, 'hours' => $hours]) {
             $line = $existing->get($workerId);
 
             if ($line && $line->status === $status && $this->sameHours($line->hours, $hours)) {
+                continue;
+            }
+
+            if (in_array($workerId, $locked, true)) {
+                $refused["entries.{$workerId}.status"] = 'هذا اليوم في مسير معتمد، فلا يتغير حضوره.';
+
                 continue;
             }
 
@@ -106,6 +121,11 @@ class AttendanceService
             }
 
             $new[$name] = $line->label();
+        }
+
+        // Nothing is saved when one line is refused: the sheet is one save.
+        if ($refused !== []) {
+            throw ValidationException::withMessages($refused);
         }
 
         if ($new !== []) {

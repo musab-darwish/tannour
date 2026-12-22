@@ -8,6 +8,7 @@ use App\Enums\WageType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Attendance;
 use App\Services\AttendanceService;
+use App\Services\PayrollLocks;
 use App\Support\Numbers;
 use App\Support\TypedDate;
 use App\Support\WorkDay;
@@ -21,6 +22,8 @@ use Livewire\Component;
 /**
  * The day's attendance on one sheet. Everyone starts as present, so only
  * the exceptions need a tap; a day already recorded opens as it was saved.
+ * A worker whose day is in an approved payroll shows as saved, not to be
+ * changed, and is left out of what the sheet sends.
  */
 #[Title('الحضور')]
 class Sheet extends Component
@@ -65,17 +68,22 @@ class Sheet extends Component
         $this->toast($changed === 0 ? 'لا تغيير في حضور هذا اليوم.' : "حُفظ حضور {$this->date()->translatedFormat('l j F')}.");
     }
 
-    public function render(AttendanceService $attendance): View
+    public function render(AttendanceService $attendance, PayrollLocks $locks): View
     {
         $date = $this->date();
-        $saved = Attendance::query()->with('recordedBy')->where('work_day', $date->toDateString())->latest('updated_at')->first();
+        $lines = Attendance::query()->with('recordedBy')->where('work_day', $date->toDateString())->latest('updated_at')->get();
+        $workers = $attendance->workersOn($date);
+        $locked = $locks->lockedOn($date, $workers->modelKeys());
 
         return view('livewire.attendance.sheet', [
-            'workers' => $attendance->workersOn($date),
+            'workers' => $workers,
+            'locked' => $locked,
+            'lines' => $lines->keyBy('worker_id'),
+            'allLocked' => $workers->isNotEmpty() && count($locked) === $workers->count(),
             'statuses' => AttendanceStatus::cases(),
             'date' => $date,
             'isToday' => $date->isSameDay(WorkDay::today()),
-            'lastSaved' => $saved,
+            'lastSaved' => $lines->first(),
             'hourly' => WageType::Hourly,
         ]);
     }
@@ -95,10 +103,16 @@ class Sheet extends Component
         $this->day = $date->toDateString();
 
         $saved = Attendance::query()->where('work_day', $this->day)->get()->keyBy('worker_id');
+        $workers = $attendance->workersOn($date);
+        $locked = app(PayrollLocks::class)->lockedOn($date, $workers->modelKeys());
 
         $this->entries = [];
 
-        foreach ($attendance->workersOn($date) as $worker) {
+        foreach ($workers as $worker) {
+            if (in_array($worker->id, $locked, true)) {
+                continue;
+            }
+
             $line = $saved->get($worker->id);
 
             $this->entries[$worker->id] = [

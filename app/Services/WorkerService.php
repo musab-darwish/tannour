@@ -27,9 +27,15 @@ use Illuminate\Validation\ValidationException;
  * A wage is never changed: a raise, or a mistake fixed, is a new wage from
  * a day on, so a payroll already worked out reads the same wage again.
  * Two wages from the same day: the one entered last counts.
+ *
+ * Once a worker is in an approved payroll, a new wage starts after its
+ * last day, and the day he started no longer moves: either would change
+ * what the payroll worked out.
  */
 class WorkerService
 {
+    public function __construct(private readonly PayrollLocks $locks) {}
+
     private const array ATTRIBUTES = [
         'name' => 'اسم العامل',
         'phone' => 'الجوال',
@@ -81,11 +87,17 @@ class WorkerService
             ]);
         }
 
-        return $this->guardingDuplicates(function () use ($worker, $attributes): Worker {
+        return $this->guardingDuplicates(fn (): Worker => DB::transaction(function () use ($worker, $attributes): Worker {
+            $this->locks->lockWorkers([$worker->id]);
+
+            if ($attributes['started_on'] !== $worker->started_on->toDateString() && $this->locks->lastLockedDay($worker->id) !== null) {
+                throw ValidationException::withMessages(['started_on' => 'له مسير معتمد، فلا يتغير يوم بدئه.']);
+            }
+
             $worker->update($attributes);
 
             return $worker;
-        });
+        }));
     }
 
     /** A stopped worker leaves attendance and new payrolls; their history stays. */
@@ -107,7 +119,18 @@ class WorkerService
 
         $wage = $this->validatedWage($type, $amount, Numbers::normalizeDigits(trim($startsOn)));
 
-        return DB::transaction(fn (): WorkerWage => $this->addWage($by, $worker, $wage));
+        return DB::transaction(function () use ($by, $worker, $wage): WorkerWage {
+            $this->locks->lockWorkers([$worker->id]);
+            $last = $this->locks->lastLockedDay($worker->id);
+
+            if ($last !== null && $wage['starts_on'] <= $last->toDateString()) {
+                throw ValidationException::withMessages([
+                    'wage_from' => 'له مسير معتمد حتى '.$last->translatedFormat('j F Y').': الأجر الجديد يبدأ بعده.',
+                ]);
+            }
+
+            return $this->addWage($by, $worker, $wage);
+        });
     }
 
     /**

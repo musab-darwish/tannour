@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PayrollStatus;
 use App\Enums\SupplierPaymentMethod;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 /**
@@ -82,6 +84,22 @@ class WorkerAdvance extends Model
         $last = bcsub($this->amount, bcmul($each, (string) ($this->installments - 1), 2), 2);
 
         return [...array_fill(0, $this->installments - 1, $each), $last];
+    }
+
+    /**
+     * What payroll lines took from it.
+     *
+     * @return HasMany<PayrollAdvanceDeduction, $this>
+     */
+    public function payrollDeductions(): HasMany
+    {
+        return $this->hasMany(PayrollAdvanceDeduction::class);
+    }
+
+    /** A payroll that stands (approved, not cancelled) took from it, perhaps nothing. */
+    public function inPayroll(): bool
+    {
+        return $this->payrollDeductions()->whereHas('item.payroll', fn (Builder $payroll) => $payroll->where('status', '!=', PayrollStatus::Cancelled))->exists();
     }
 
     /**

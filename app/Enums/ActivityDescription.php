@@ -91,6 +91,7 @@ enum ActivityDescription: string
     case AdjustmentRecorded = 'adjustment.recorded';
     case AdjustmentCancelled = 'adjustment.cancelled';
     case PayrollApproved = 'payroll.approved';
+    case PayrollCancelled = 'payroll.cancelled';
 
     case SupplierCreated = 'supplier.created';
     case SupplierUpdated = 'supplier.updated';
@@ -182,6 +183,7 @@ enum ActivityDescription: string
             self::AdjustmentRecorded => 'سجّل خصماً أو مكافأة',
             self::AdjustmentCancelled => 'ألغى خصماً أو مكافأة',
             self::PayrollApproved => 'اعتمد مسير رواتب',
+            self::PayrollCancelled => 'ألغى مسير رواتب',
             self::SupplierCreated => 'أضاف مورداً',
             self::SupplierUpdated => 'عدّل بيانات مورد',
             self::PurchaseRecorded => 'سجّل فاتورة شراء',
@@ -230,7 +232,7 @@ enum ActivityDescription: string
             self::OrderCreated, self::OrderUpdated, self::OrderStatusChanged, self::OrderCancelled,
             self::OrderDelivered, self::OrderReopened => ActivityLogName::Institutions,
             self::WorkerCreated, self::WorkerUpdated, self::WageSet, self::AttendanceRecorded, self::AdvanceGiven, self::AdvanceCancelled,
-            self::AdjustmentRecorded, self::AdjustmentCancelled, self::PayrollApproved => ActivityLogName::Workers,
+            self::AdjustmentRecorded, self::AdjustmentCancelled, self::PayrollApproved, self::PayrollCancelled => ActivityLogName::Workers,
             self::ExpenseCategoryCreated, self::ExpenseCategoryUpdated, self::ExpenseRecorded, self::ExpenseCancelled => ActivityLogName::Expenses,
         };
     }

@@ -31,6 +31,10 @@ use Illuminate\Validation\ValidationException;
  * installment the pay could not take) do not stop it: they were shown.
  *
  * The request token works as in a sale: the same request twice approves once.
+ *
+ * An approved payroll is cancelled with its reason, by the same people:
+ * its days open again for corrections, and what it took from advances is
+ * owed again. It stays, marked cancelled, and a new one can be approved.
  */
 class PayrollService
 {
@@ -115,6 +119,46 @@ class PayrollService
 
             return $done !== null && $done->approved_by === $by->id ? $done : throw $exception;
         }
+    }
+
+    public function cancel(User $by, Payroll $payroll, string $reason): Payroll
+    {
+        Gate::forUser($by)->authorize(Permission::ApprovePayroll->value);
+
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'اكتب سبب الإلغاء (من 5 أحرف حتى 500).']);
+        }
+
+        return DB::transaction(function () use ($by, $payroll, $reason): Payroll {
+            // The workers first, as approving and every correction does.
+            Worker::query()->whereKey($payroll->items()->pluck('worker_id'))->orderBy('id')->lockForUpdate()->get();
+            $payroll = Payroll::query()->lockForUpdate()->findOrFail($payroll->id);
+
+            if ($payroll->status === PayrollStatus::Cancelled) {
+                throw ValidationException::withMessages(['reason' => 'أُلغي هذا المسير من قبل.']);
+            }
+
+            $payroll->update([
+                'status' => PayrollStatus::Cancelled,
+                'cancelled_at' => now(),
+                'cancelled_by' => $by->id,
+                'cancelled_reason' => $reason,
+            ]);
+
+            ActivityLog::record(ActivityDescription::PayrollCancelled, $payroll, [
+                'attributes' => [
+                    'pay_frequency' => $payroll->frequency->value,
+                    'period_from' => $payroll->period_from->toDateString(),
+                    'period_to' => $payroll->period_to->toDateString(),
+                    'total' => $payroll->total_net,
+                    'note' => $reason,
+                ],
+            ], causer: $by);
+
+            return $payroll;
+        });
     }
 
     /**

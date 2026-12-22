@@ -33,7 +33,8 @@ use Illuminate\Validation\ValidationException;
  * the worker started nor for a day not come yet.
  *
  * A wrong advance is cancelled with its reason; one from a drawer only
- * while that shift is open, since a closed shift's count is final.
+ * while that shift is open, since a closed shift's count is final, and
+ * none that an approved payroll took from (cancel the payroll first).
  *
  * The request token works as in a sale: the same request twice records once.
  */
@@ -137,6 +138,8 @@ class AdvanceService
         return DB::transaction(function () use ($by, $advance, $reason): WorkerAdvance {
             // The shift first, as payments out of a drawer lock it: its closing waits.
             $shift = $advance->shift_id !== null ? Shift::query()->lockForUpdate()->find($advance->shift_id) : null;
+            // Then the worker, as approving a payroll does: an approval taking from it waits.
+            Worker::query()->lockForUpdate()->find($advance->worker_id);
             $advance = WorkerAdvance::query()->lockForUpdate()->findOrFail($advance->id);
 
             if ($advance->isCancelled()) {
@@ -145,6 +148,10 @@ class AdvanceService
 
             if ($shift !== null && ! $shift->isOpen()) {
                 throw ValidationException::withMessages(['reason' => 'صُرفت من درج وردية أُغلقت، وعدّها نهائي، فلا تُلغى.']);
+            }
+
+            if ($advance->inPayroll()) {
+                throw ValidationException::withMessages(['reason' => 'دخلت مسيراً معتمداً، فلا تُلغى إلا بإلغاء المسير.']);
             }
 
             $advance->update(['cancelled_at' => now(), 'cancelled_by' => $by->id, 'cancelled_reason' => $reason]);

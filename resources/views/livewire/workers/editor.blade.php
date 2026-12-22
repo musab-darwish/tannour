@@ -8,7 +8,7 @@
 
             <div class="grid gap-5 sm:grid-cols-2">
                 <x-form.input name="form.phone" label="الجوال (اختياري)" type="tel" inputmode="numeric" autocomplete="off" ltr />
-                <x-form.input name="form.started_on" label="بدأ العمل في" type="date" ltr />
+                <x-form.input name="form.started_on" label="بدأ العمل في" type="date" :disabled="$lastLockedDay !== null" :hint="$lastLockedDay ? 'له مسير معتمد، فلا يتغير.' : null" ltr />
             </div>
 
             <x-form.select name="form.pay_frequency" label="يُصرف أجره" wire:model="form.pay_frequency">
@@ -78,7 +78,7 @@
                         @endforeach
                     </x-form.select>
                     <x-form.input name="newWage" label="المبلغ" inputmode="decimal" autocomplete="off" ltr />
-                    <x-form.input name="newWageFrom" label="يبدأ من" type="date" ltr />
+                    <x-form.input name="newWageFrom" label="يبدأ من" type="date" :min="$lastLockedDay?->addDay()->toDateString()" :hint="$lastLockedDay ? 'بعد آخر مسير معتمد ('.$lastLockedDay->translatedFormat('j F').').' : null" ltr />
                 </div>
 
                 <x-button type="submit" variant="secondary" class="sm:w-fit" wire:loading.attr="disabled" wire:target="changeWage">حفظ الأجر الجديد</x-button>
@@ -125,7 +125,9 @@
                                         @endif
                                     </div>
                                     {{-- Cash from a drawer goes back into it: only while that shift is open. --}}
-                                    @if (! $advance->isCancelled() && ($advance->shift === null || $advance->shift->isOpen()))
+                                    @if (in_array($advance->id, $advancesInPayroll, true))
+                                        <x-badge tone="neutral">في مسير معتمد</x-badge>
+                                    @elseif (! $advance->isCancelled() && ($advance->shift === null || $advance->shift->isOpen()))
                                         <x-button variant="outline-danger" size="sm" wire:click="startCancelling({{ $advance->id }})">إلغاء</x-button>
                                     @endif
                                 </div>
@@ -220,9 +222,11 @@
                                             <x-badge tone="danger">ملغى</x-badge>
                                         @endif
                                     </div>
-                                    @unless ($adjustment->isCancelled())
+                                    @if (in_array($adjustment->id, $adjustmentsInPayroll, true))
+                                        <x-badge tone="neutral">في مسير معتمد</x-badge>
+                                    @elseif (! $adjustment->isCancelled())
                                         <x-button variant="outline-danger" size="sm" wire:click="startCancellingAdjustment({{ $adjustment->id }})">إلغاء</x-button>
-                                    @endunless
+                                    @endif
                                 </div>
                                 <p class="text-sm">{{ $adjustment->reason }}</p>
                                 <p class="text-sm text-ink-muted">{{ $adjustment->applies_on->translatedFormat('j F Y') }}، سجّله {{ $adjustment->recordedBy->name }}</p>

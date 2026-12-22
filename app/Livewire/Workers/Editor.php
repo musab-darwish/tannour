@@ -4,6 +4,7 @@ namespace App\Livewire\Workers;
 
 use App\Enums\AdjustmentKind;
 use App\Enums\PayFrequency;
+use App\Enums\PayrollStatus;
 use App\Enums\Permission;
 use App\Enums\SupplierPaymentMethod;
 use App\Enums\ToastType;
@@ -16,10 +17,12 @@ use App\Models\WorkerAdjustment;
 use App\Models\WorkerAdvance;
 use App\Services\AdjustmentService;
 use App\Services\AdvanceService;
+use App\Services\PayrollLocks;
 use App\Services\WorkerService;
 use App\Support\Money;
 use App\Support\WorkDay;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -253,9 +256,10 @@ class Editor extends Component
         $this->toast('أُلغيت سلفة '.Money::display($advance->amount).'.', ToastType::Warning);
     }
 
-    public function render(AdvanceService $advances): View
+    public function render(AdvanceService $advances, PayrollLocks $locks): View
     {
         $worker = $this->form->worker;
+        $standing = fn (Builder $payroll) => $payroll->where('status', '!=', PayrollStatus::Cancelled);
 
         return view('livewire.workers.editor', [
             'frequencies' => PayFrequency::cases(),
@@ -270,6 +274,10 @@ class Editor extends Component
             'maxInstallments' => AdvanceService::MAX_INSTALLMENTS,
             'adjustments' => $worker?->adjustments()->with('recordedBy')->latest('applies_on')->latest('id')->get(),
             'adjustmentKinds' => AdjustmentKind::cases(),
+            // What an approved payroll took in is not cancelled here: cancel the payroll first.
+            'advancesInPayroll' => $worker?->advances()->whereHas('payrollDeductions.item.payroll', $standing)->pluck('id')->all() ?? [],
+            'adjustmentsInPayroll' => $worker?->adjustments()->whereHas('payrollItems.payroll', $standing)->pluck('worker_adjustments.id')->all() ?? [],
+            'lastLockedDay' => $worker !== null ? $locks->lastLockedDay($worker->id) : null,
         ])->title($worker ? 'تعديل بيانات عامل' : 'عامل جديد');
     }
 

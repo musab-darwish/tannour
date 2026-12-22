@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Enums\AdjustmentKind;
+use App\Enums\PayrollStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use LogicException;
 
 /**
@@ -65,6 +67,22 @@ class WorkerAdjustment extends Model
     public function isCancelled(): bool
     {
         return $this->cancelled_at !== null;
+    }
+
+    /**
+     * The payroll lines that took it in.
+     *
+     * @return BelongsToMany<PayrollItem, $this>
+     */
+    public function payrollItems(): BelongsToMany
+    {
+        return $this->belongsToMany(PayrollItem::class, 'payroll_item_adjustments')->withTimestamps();
+    }
+
+    /** Taken in by a payroll that stands (approved, not cancelled). */
+    public function inPayroll(): bool
+    {
+        return $this->payrollItems()->whereHas('payroll', fn (Builder $payroll) => $payroll->where('status', '!=', PayrollStatus::Cancelled))->exists();
     }
 
     /**

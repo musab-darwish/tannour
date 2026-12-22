@@ -104,4 +104,17 @@ class Payroll extends Model
     {
         return $this->belongsTo(User::class, 'approved_by');
     }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === PayrollStatus::Cancelled;
+    }
 }
