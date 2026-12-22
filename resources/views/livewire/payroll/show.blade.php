@@ -27,6 +27,9 @@
                     <x-button variant="outline-danger" wire:click="startUndoingPayment">إلغاء الصرف</x-button>
                 @endif
             @endif
+            @unless ($payroll->isCancelled())
+                <a href="{{ route('payroll.payslips', $payroll) }}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-5 py-3 font-medium text-ink transition-[background-color,color,transform] duration-150 hover:bg-wheat-soft active:scale-[0.98]">طباعة القسائم</a>
+            @endunless
             <x-button-link :href="route('payroll.draft')" variant="secondary">الرواتب</x-button-link>
         </div>
     </div>
@@ -188,6 +191,9 @@
                             @if ($item->days_unrecorded > 0)
                                 <span class="text-sm font-normal text-ink-muted">{{ $item->days_unrecorded }} أيام بلا حضور مسجل</span>
                             @endif
+                            @unless ($payroll->isCancelled())
+                                <a href="{{ route('payroll.payslips', ['payroll' => $payroll, 'worker' => $item->worker_id]) }}" target="_blank" rel="noopener" class="w-fit text-sm font-normal text-crust hover:underline">طباعة قسيمته</a>
+                            @endunless
                         </span>
                     </td>
                     <td data-label="الأيام" class="text-sm">

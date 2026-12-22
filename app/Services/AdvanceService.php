@@ -6,6 +6,7 @@ use App\Enums\ActivityDescription;
 use App\Enums\PayrollStatus;
 use App\Enums\Permission;
 use App\Enums\SupplierPaymentMethod;
+use App\Models\Payroll;
 use App\Models\PayrollAdvanceDeduction;
 use App\Models\Shift;
 use App\Models\User;
@@ -55,6 +56,26 @@ class AdvanceService
         $taken = (string) PayrollAdvanceDeduction::query()
             ->whereHas('advance', fn (Builder $advance) => $advance->where('worker_id', $worker->id)->whereNull('cancelled_at'))
             ->whereHas('item.payroll', fn (Builder $payroll) => $payroll->where('status', '!=', PayrollStatus::Cancelled))
+            ->sum('amount');
+
+        return bcsub($given, $taken, 2);
+    }
+
+    /**
+     * What the worker owed once this payroll took its installments, as it
+     * stood at the end of its period: the advances given by then, less what
+     * that payroll and the ones before it took back. An advance given after
+     * does not change it, so a payslip printed again reads the same.
+     */
+    public function outstandingAfter(Worker $worker, Payroll $payroll): string
+    {
+        $end = $payroll->period_to->toDateString();
+
+        $given = (string) $worker->advances()->standing()->where('given_on', '<=', $end)->sum('amount');
+
+        $taken = (string) PayrollAdvanceDeduction::query()
+            ->whereHas('advance', fn (Builder $advance) => $advance->where('worker_id', $worker->id)->whereNull('cancelled_at')->where('given_on', '<=', $end))
+            ->whereHas('item.payroll', fn (Builder $other) => $other->where('status', '!=', PayrollStatus::Cancelled)->where('period_to', '<=', $end))
             ->sum('amount');
 
         return bcsub($given, $taken, 2);

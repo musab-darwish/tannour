@@ -1,6 +1,6 @@
-@props(['title', 'bakery', 'hasLogo'])
+@props(['title', 'bakery', 'hasLogo', 'headed' => true])
 
-{{-- A document on A4 that prints itself: the bakery's name and logo, then the content. --}}
+{{-- A document on A4 that prints itself: the bakery's name and logo, then the content. Not headed: the content brings its own (payslips, each cut apart). --}}
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
     <head>
@@ -47,24 +47,26 @@
     </head>
     <body class="font-sans">
         <main class="sheet">
-            <header>
-                <div>
-                    {{ $heading }}
-                    <p class="muted">طُبع {{ now()->translatedFormat('j F Y، H:i') }}</p>
-                </div>
-                <div style="text-align: end">
-                    @if ($hasLogo)
-                        <img src="{{ route('branding.logo') }}" alt="">
-                    @endif
-                    <p style="font-weight: 700">{{ $bakery['bakery_name'] }}</p>
-                    @if ($bakery['bakery_address'])
-                        <p>{{ $bakery['bakery_address'] }}</p>
-                    @endif
-                    @if ($bakery['bakery_phone'])
-                        <p class="ltr">{{ $bakery['bakery_phone'] }}</p>
-                    @endif
-                </div>
-            </header>
+            @if ($headed)
+                <header>
+                    <div>
+                        {{ $heading }}
+                        <p class="muted">طُبع {{ now()->translatedFormat('j F Y، H:i') }}</p>
+                    </div>
+                    <div style="text-align: end">
+                        @if ($hasLogo)
+                            <img src="{{ route('branding.logo') }}" alt="">
+                        @endif
+                        <p style="font-weight: 700">{{ $bakery['bakery_name'] }}</p>
+                        @if ($bakery['bakery_address'])
+                            <p>{{ $bakery['bakery_address'] }}</p>
+                        @endif
+                        @if ($bakery['bakery_phone'])
+                            <p class="ltr">{{ $bakery['bakery_phone'] }}</p>
+                        @endif
+                    </div>
+                </header>
+            @endif
 
             {{ $slot }}
         </main>

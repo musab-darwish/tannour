@@ -8,6 +8,7 @@ use App\Http\Controllers\InitiativeProofController;
 use App\Http\Controllers\InitiativeReportController;
 use App\Http\Controllers\InstitutionStatementPrintController;
 use App\Http\Controllers\InvoicePrintController;
+use App\Http\Controllers\PayrollPayslipsPrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Livewire\Activity;
@@ -106,6 +107,7 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/workers/{worker}/edit', Workers\Editor::class)->name('workers.edit');
             Route::livewire('/payroll', Payroll\Draft::class)->name('payroll.draft');
             Route::livewire('/payroll/{payroll}', Payroll\Show::class)->whereNumber('payroll')->name('payroll.show');
+            Route::get('/payroll/{payroll}/payslips', PayrollPayslipsPrintController::class)->whereNumber('payroll')->name('payroll.payslips');
         });
 
         Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {
