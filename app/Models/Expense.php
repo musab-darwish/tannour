@@ -25,11 +25,12 @@ use LogicException;
  * @property ?string $reference the transfer's number
  * @property ?string $note
  * @property ?int $initiative_id paid from this initiative's money
+ * @property ?int $payroll_id the payroll it paid (payroll category only)
  * @property int $recorded_by
  * @property ?CarbonImmutable $cancelled_at
  * @property ?string $cancelled_reason
  */
-#[Fillable(['expense_category_id', 'amount', 'spent_on', 'method', 'shift_id', 'reference', 'note', 'initiative_id', 'recorded_by', 'request_token', 'cancelled_at', 'cancelled_by', 'cancelled_reason'])]
+#[Fillable(['expense_category_id', 'amount', 'spent_on', 'method', 'shift_id', 'reference', 'note', 'initiative_id', 'payroll_id', 'recorded_by', 'request_token', 'cancelled_at', 'cancelled_by', 'cancelled_reason'])]
 class Expense extends Model
 {
     protected static function booted(): void
@@ -92,6 +93,14 @@ class Expense extends Model
     public function initiative(): BelongsTo
     {
         return $this->belongsTo(Initiative::class);
+    }
+
+    /**
+     * @return BelongsTo<Payroll, $this>
+     */
+    public function payroll(): BelongsTo
+    {
+        return $this->belongsTo(Payroll::class);
     }
 
     /**

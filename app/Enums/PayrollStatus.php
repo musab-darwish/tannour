@@ -9,13 +9,25 @@ namespace App\Enums;
 enum PayrollStatus: string
 {
     case Approved = 'approved';
+    case Paid = 'paid';
     case Cancelled = 'cancelled';
 
     public function label(): string
     {
         return match ($this) {
             self::Approved => 'معتمد',
+            self::Paid => 'مصروف',
             self::Cancelled => 'ملغى',
+        };
+    }
+
+    /** Badge tone: approved waits to be paid. */
+    public function tone(): string
+    {
+        return match ($this) {
+            self::Approved => 'warning',
+            self::Paid => 'success',
+            self::Cancelled => 'danger',
         };
     }
 }

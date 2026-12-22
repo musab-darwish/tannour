@@ -170,6 +170,10 @@ class ExpenseService
                 throw ValidationException::withMessages(['reason' => 'أُلغي هذا المصروف من قبل.']);
             }
 
+            if ($expense->payroll_id !== null) {
+                throw ValidationException::withMessages(['reason' => 'هذا صرف مسير رواتب: يُلغى من صفحة المسير.']);
+            }
+
             if ($shift !== null && ! $shift->isOpen()) {
                 throw ValidationException::withMessages(['reason' => 'صُرف من درج وردية أُغلقت، وعدّها نهائي، فلا يُلغى.']);
             }

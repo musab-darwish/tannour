@@ -169,7 +169,7 @@
                             </td>
                             <td data-label="العمال" class="tabular-nums">{{ $payroll->items_count }}</td>
                             <td data-label="الصافي" @class(['font-medium', 'text-ink-muted line-through' => $payroll->status === \App\Enums\PayrollStatus::Cancelled])><x-money :amount="$payroll->total_net" /></td>
-                            <td data-label="الحالة"><x-badge :tone="$payroll->status === \App\Enums\PayrollStatus::Cancelled ? 'danger' : 'success'">{{ $payroll->status->label() }}</x-badge></td>
+                            <td data-label="الحالة"><x-badge :tone="$payroll->status->tone()">{{ $payroll->status->label() }}</x-badge></td>
                         </tr>
                     @endforeach
                 </tbody>

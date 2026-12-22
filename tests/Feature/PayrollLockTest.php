@@ -205,7 +205,7 @@ class PayrollLockTest extends TestCase
             ->set('cancelReason', 'حضور سُجّل خطأ')
             ->call('cancel')
             ->assertHasNoErrors()
-            ->assertSet('cancelling', false)
+            ->assertSet('form', '')
             ->assertSee('السبب: حضور سُجّل خطأ')
             ->assertDontSee('تأكيد الإلغاء');
 

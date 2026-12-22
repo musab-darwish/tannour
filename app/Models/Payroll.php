@@ -15,8 +15,9 @@ use LogicException;
 
 /**
  * An approved payroll, frozen as it was approved. Made through
- * PayrollService; never deleted, and never changed except to be cancelled
- * once (also enforced by database triggers).
+ * PayrollService; never deleted, and never changed except to be paid, to
+ * have a wrong payment undone, or to be cancelled once before it is paid
+ * (also enforced by database triggers).
  *
  * @property PayFrequency $frequency
  * @property CarbonImmutable $period_from
@@ -25,19 +26,25 @@ use LogicException;
  * @property string $total_net
  * @property int $approved_by
  * @property CarbonImmutable $approved_at
+ * @property ?CarbonImmutable $paid_at when the payment was recorded
+ * @property ?int $paid_by
  * @property ?CarbonImmutable $cancelled_at
+ * @property ?int $cancelled_by
  * @property ?string $cancelled_reason
  */
-#[Fillable(['frequency', 'period_from', 'period_to', 'status', 'total_net', 'approved_by', 'approved_at', 'request_token', 'cancelled_at', 'cancelled_by', 'cancelled_reason'])]
+#[Fillable(['frequency', 'period_from', 'period_to', 'status', 'total_net', 'approved_by', 'approved_at', 'request_token', 'paid_at', 'paid_by', 'cancelled_at', 'cancelled_by', 'cancelled_reason'])]
 class Payroll extends Model
 {
     protected static function booted(): void
     {
         static::updating(function (self $payroll): void {
-            // Only an approved payroll is cancelled, once: nothing else about it changes.
-            if ($payroll->getOriginal('status') !== PayrollStatus::Approved
-                || array_diff(array_keys($payroll->getDirty()), ['status', 'cancelled_at', 'cancelled_by', 'cancelled_reason', 'updated_at']) !== []) {
-                throw new LogicException('المسير المعتمد لا يُعدَّل: يُلغى بسبب.');
+            // Approved → paid or cancelled, paid → approved (a payment undone): nothing else.
+            $from = $payroll->getOriginal('status');
+            $moves = ($from === PayrollStatus::Approved && $payroll->status !== PayrollStatus::Approved)
+                || ($from === PayrollStatus::Paid && $payroll->status === PayrollStatus::Approved);
+
+            if (! $moves || array_diff(array_keys($payroll->getDirty()), ['status', 'paid_at', 'paid_by', 'cancelled_at', 'cancelled_by', 'cancelled_reason', 'updated_at']) !== []) {
+                throw new LogicException('المسير المعتمد لا يُعدَّل: يُصرف، أو يُلغى بسبب.');
             }
         });
         static::deleting(fn (): never => throw new LogicException('المسير لا يُحذف.'));
@@ -55,12 +62,13 @@ class Payroll extends Model
             'status' => PayrollStatus::class,
             'total_net' => 'decimal:2',
             'approved_at' => 'immutable_datetime',
+            'paid_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
         ];
     }
 
     /**
-     * Payrolls that count: approved (and, later, paid), not cancelled.
+     * Payrolls that count: approved or paid, not cancelled.
      *
      * @param  Builder<self>  $query
      */
@@ -111,6 +119,30 @@ class Payroll extends Model
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function paidBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'paid_by');
+    }
+
+    /**
+     * The expenses that paid it: one standing at most, and those cancelled
+     * when a wrong payment was undone.
+     *
+     * @return HasMany<Expense, $this>
+     */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
+
+    public function isPaid(): bool
+    {
+        return $this->status === PayrollStatus::Paid;
     }
 
     public function isCancelled(): bool

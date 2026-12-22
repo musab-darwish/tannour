@@ -114,7 +114,9 @@
                             <td class="cell-title">
                                 <span class="flex flex-col">
                                     <span @class(['text-ink-muted line-through' => $expense->isCancelled()])>{{ $expense->category->name }}</span>
-                                    @if ($expense->note)
+                                    @if ($expense->payroll_id !== null)
+                                        <a href="{{ route('payroll.show', $expense->payroll_id) }}" wire:navigate class="text-sm font-normal text-crust hover:underline">{{ $expense->note }}</a>
+                                    @elseif ($expense->note)
                                         <span class="text-sm font-normal text-ink-muted">{{ $expense->note }}</span>
                                     @endif
                                     @if ($expense->initiative)
@@ -131,9 +133,9 @@
                                 <span class="block text-sm text-ink-muted">سجّله {{ $expense->recordedBy->name }}</span>
                             </td>
                             <td data-label="المبلغ" @class(['font-medium', 'text-ink-muted line-through' => $expense->isCancelled()])><x-money :amount="$expense->amount" /></td>
-                            <td @class(['cell-actions', 'max-md:hidden' => $expense->isCancelled()])>
-                                {{-- Cash from a drawer goes back into it: only while that shift is open. --}}
-                                @if (! $expense->isCancelled() && ($expense->shift === null || $expense->shift->isOpen()))
+                            <td @class(['cell-actions', 'max-md:hidden' => $expense->isCancelled() || $expense->payroll_id !== null])>
+                                {{-- Cash from a drawer goes back into it: only while that shift is open. A payroll's payment is undone from the payroll. --}}
+                                @if (! $expense->isCancelled() && $expense->payroll_id === null && ($expense->shift === null || $expense->shift->isOpen()))
                                     <x-button variant="outline-danger" size="sm" wire:click="startCancelling({{ $expense->id }})">إلغاء</x-button>
                                 @endif
                             </td>

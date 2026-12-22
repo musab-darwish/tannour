@@ -294,7 +294,7 @@ class ActivityEntry
         return match ($this->activity->action()) {
             ActivityDescription::LockedOut, ActivityDescription::RoleDeleted, ActivityDescription::BackupFailed => 'danger',
             ActivityDescription::FlourWithdrawalCorrected, ActivityDescription::FlourDepositCancelled, ActivityDescription::StockWrittenOff, ActivityDescription::PurchaseCancelled, ActivityDescription::StockCountCancelled, ActivityDescription::StockCountRejected,
-            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled, ActivityDescription::OrderCancelled, ActivityDescription::OrderReopened, ActivityDescription::PaymentRejected, ActivityDescription::CreditRefunded, ActivityDescription::DonationCancelled, ActivityDescription::PayrollCancelled => 'warning',
+            ActivityDescription::ProductionRejected, ActivityDescription::ProductionCancelled, ActivityDescription::OrderCancelled, ActivityDescription::OrderReopened, ActivityDescription::PaymentRejected, ActivityDescription::CreditRefunded, ActivityDescription::DonationCancelled, ActivityDescription::PayrollCancelled, ActivityDescription::PayrollPaymentCancelled => 'warning',
             ActivityDescription::SignInFailed, ActivityDescription::UserPasswordReset => 'warning',
             ActivityDescription::UserCreated, ActivityDescription::RoleCreated => 'success',
             default => 'neutral',
