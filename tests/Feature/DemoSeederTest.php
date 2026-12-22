@@ -6,25 +6,33 @@ use App\Enums\DefaultRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
+use App\Enums\PayFrequency;
 use App\Enums\PaymentStatus;
+use App\Enums\PayrollStatus;
 use App\Enums\ProductionBatchStatus;
 use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\Expense;
 use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Payroll;
 use App\Models\ProductCount;
 use App\Models\ProductionBatch;
 use App\Models\Shift;
 use App\Models\StockCount;
 use App\Models\User;
+use App\Models\Worker;
+use App\Models\WorkerAdjustment;
+use App\Services\AdvanceService;
 use App\Services\InitiativeBalanceService;
 use App\Services\InitiativeReportService;
 use App\Services\InstitutionStatementService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Services\PayrollCalculator;
 use App\Services\StockService;
 use App\Support\WorkDay;
 use Database\Seeders\DemoSeeder;
@@ -102,6 +110,26 @@ class DemoSeederTest extends TestCase
         $this->assertSame(['received' => '300.000', 'baked' => '180.000', 'given' => '135.000', 'sold' => '21.000', 'spoiled' => '2.000'], Arr::except($report['moved'], 'used'));
         $this->assertSame(['flour' => app(InitiativeBalanceService::class)->flourOf($initiative), 'bread' => '22.000'], $report['left']);
         $this->assertSame('52.50', $report['revenue']);
+
+        // The workers: every kind of wage, weeks of attendance, their payrolls paid but the last week's.
+        $this->assertSame(6, Worker::count());
+        $this->assertSame(['2026-11-14'], Payroll::query()->where('status', PayrollStatus::Approved)->pluck('period_from')->map->toDateString()->all());
+        $this->assertSame(7, Payroll::query()->where('status', PayrollStatus::Paid)->where('frequency', 'weekly')->count());
+        $monthly = Payroll::query()->where('frequency', 'monthly')->sole();
+        $this->assertSame([PayrollStatus::Paid, '2026-10-01', '1800.00'], [$monthly->status, $monthly->period_from->toDateString(), $monthly->total_net]);
+        $this->assertSame(8, Expense::query()->standing()->whereNotNull('payroll_id')->count());
+        $kneader = Worker::query()->where('job', 'عجّان')->sole();
+        $this->assertSame('100.00', app(AdvanceService::class)->outstandingOf($kneader));
+        $this->assertSame(1, WorkerAdjustment::query()->whereNotNull('cancelled_at')->count());
+
+        // The bakery's other spending: one from a drawer, one from the initiative's money, one entered twice.
+        $this->assertSame(1, Expense::query()->standing()->whereNotNull('shift_id')->count());
+        $this->assertSame(1, Expense::query()->standing()->whereNotNull('initiative_id')->count());
+        $this->assertSame(1, Expense::query()->whereNotNull('cancelled_at')->count());
+
+        // This week's draft works out, with the kneader's deduction in it.
+        $draft = collect(app(PayrollCalculator::class)->calculate(PayFrequency::Weekly, Carbon::parse('2026-11-21')->toImmutable(), Carbon::parse('2026-11-27')->toImmutable()));
+        $this->assertSame('20.00', $draft->first(fn ($line) => $line->worker->is($kneader))?->deductions);
 
         // No material went below zero.
         foreach (Material::all() as $material) {

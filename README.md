@@ -75,7 +75,7 @@ You need PHP 8.5, Composer, Node 22 or newer, and MySQL 8.4.
 
 3. In `.env`, set `DB_DATABASE=tannour_demo`, your `DB_PASSWORD`, and `DEMO_MODE=true`.
 
-4. Fill it with a week of a made-up bakery's life, and open <http://localhost:8000>:
+4. Fill it with a week of a made-up bakery's life, and its workers' pay over the weeks before, and open <http://localhost:8000>:
 
    ```bash
    php artisan demo:reset
@@ -86,7 +86,7 @@ Choose who you are in the bakery and walk in; there is no password. The brand fo
 
 ## Status
 
-Six of nine planned phases are done. Still to come: donated bread, workers and wages, and reports. It has not been used in a real bakery yet.
+Eight of nine planned phases are done. Still to come: reports, the owner's dashboard, and alerts. It has not been used in a real bakery yet.
 
 ## License
 

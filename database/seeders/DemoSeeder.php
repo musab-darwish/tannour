@@ -8,6 +8,7 @@ use App\Enums\FlourPricingMode;
 use App\Enums\InitiativeDistribution;
 use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
+use App\Enums\PayFrequency;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\PriceType;
@@ -15,19 +16,28 @@ use App\Enums\ProductionBatchStatus;
 use App\Enums\QualityRating;
 use App\Enums\SettingKey;
 use App\Models\Customer;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\FlourDeposit;
 use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Payroll;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\ProductionBatch;
 use App\Models\Supplier;
 use App\Models\TransferMethod;
 use App\Models\User;
+use App\Models\Worker;
+use App\Models\WorkerAdjustment;
+use App\Services\AdjustmentService;
+use App\Services\AdvanceService;
+use App\Services\AttendanceService;
 use App\Services\CancellationService;
+use App\Services\ExpenseService;
 use App\Services\FlourService;
 use App\Services\InitiativeBreadService;
 use App\Services\InitiativeReceiptService;
@@ -36,6 +46,8 @@ use App\Services\InstitutionPaymentService;
 use App\Services\MaterialService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Services\PayrollCalculator;
+use App\Services\PayrollService;
 use App\Services\ProductCountService;
 use App\Services\ProductionService;
 use App\Services\PurchaseService;
@@ -45,6 +57,7 @@ use App\Services\ShiftService;
 use App\Services\StockCountService;
 use App\Services\StockService;
 use App\Services\SupplierService;
+use App\Services\WorkerService;
 use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -101,6 +114,12 @@ class DemoSeeder extends Seeder
     /** @var array<string, User> */
     private array $users = [];
 
+    /** @var array<string, Worker> by the user they are, or their job */
+    private array $workers = [];
+
+    /** @var array{start: CarbonImmutable, waiting: CarbonImmutable, thisWeek: CarbonImmutable, month: array{from: CarbonImmutable, to: CarbonImmutable}} */
+    private array $calendar;
+
     /** @var array<string, Customer> */
     private array $institutions = [];
 
@@ -136,13 +155,22 @@ class DemoSeeder extends Seeder
         $this->random = new Randomizer(new Mt19937(2026));
         $this->realNow = CarbonImmutable::now();
         $firstDay = WorkDay::today()->subDays(self::DAYS - 1);
+        $this->calendar = $this->payrollCalendar(WorkDay::today());
 
         try {
+            $this->at($this->calendar['start']->subDay()->setTime(12, 0), fn () => $this->hireThePeople());
             $this->at($firstDay->subDay()->setTime(12, 0), fn () => $this->setUpTheBakery());
+
+            // The workers' weeks before the bakery's week: their attendance and pay only.
+            for ($day = $this->calendar['start']; $day->lt($firstDay); $day = $day->addDay()) {
+                $this->workDay($day);
+            }
+
             $this->live();
 
             for ($index = 0; $index < self::DAYS; $index++) {
                 $this->day($firstDay->addDays($index), $index);
+                $this->workDay($firstDay->addDays($index));
                 $this->live();
             }
 
@@ -154,8 +182,11 @@ class DemoSeeder extends Seeder
         }
     }
 
-    /** The day before the week: the people, the bread's price, the institutions, the suppliers. */
-    private function setUpTheBakery(): void
+    /**
+     * Weeks before the bakery's week: the people who use the system, and the
+     * workers on the payroll (most of them the same people).
+     */
+    private function hireThePeople(): void
     {
         $this->call([RolesAndPermissionsSeeder::class, TransferMethodSeeder::class]);
 
@@ -183,6 +214,28 @@ class DemoSeeder extends Seeder
         $this->users['cashier']->update(['max_discount_percent' => '10.00']);
         $this->users['cashier']->givePermissionTo(Permission::GiveDiscount->value);
 
+        // Every kind of wage: by the day, the hour, the week and the month.
+        $started = $this->calendar['start']->subDays(120)->toDateString();
+        $workers = app(WorkerService::class);
+
+        foreach ([
+            'baker' => ['أبو سامي', 'مسؤول الإنتاج', 'weekly', 'daily', '90'],
+            'kneader' => ['محمود العطار', 'عجّان', 'weekly', 'daily', '70'],
+            'cashier' => ['سامي', 'كاشير الصباح', 'weekly', 'daily', '60'],
+            'cashier2' => ['رنا', 'كاشير المساء', 'weekly', 'hourly', '9'],
+            'monitor' => ['أبو أحمد', 'مراقب', 'weekly', 'weekly', '400'],
+            'accountant' => ['منى', 'محاسبة', 'monthly', 'monthly', '1800'],
+        ] as $key => [$name, $job, $frequency, $type, $wage]) {
+            $this->workers[$key] = $workers->create($this->users['owner'], [
+                'name' => $name, 'phone' => '', 'job' => $job, 'started_on' => $started,
+                'pay_frequency' => $frequency, 'wage_type' => $type, 'wage' => $wage,
+            ]);
+        }
+    }
+
+    /** The day before the week: the bread's price, the institutions, the suppliers. */
+    private function setUpTheBakery(): void
+    {
         $owner = $this->users['owner'];
         $settings = app(SettingsService::class);
         $values = [];
@@ -335,6 +388,7 @@ class DemoSeeder extends Seeder
         $this->sell('cashier', $morningSales, $index);
         $this->at($day->setTime(7, 0), fn () => $this->deliver($due));
         $this->extras($day, $index);
+        $this->spend($day, $index);
 
         if ($index < self::DAYS - 1) {
             $this->at($day->setTime(10, 30), fn () => $this->takeOrders($day->addDay()));
@@ -621,6 +675,153 @@ class DemoSeeder extends Seeder
 
             default => null,
         };
+    }
+
+    /**
+     * Where the payroll weeks fall around today: the workers' history starts
+     * on the Saturday before last month began (or two weeks before this one,
+     * if later), so last month is complete for the monthly salary. The last
+     * complete week is approved and waits to be paid; those before are paid.
+     *
+     * @return array{start: CarbonImmutable, waiting: CarbonImmutable, thisWeek: CarbonImmutable, month: array{from: CarbonImmutable, to: CarbonImmutable}}
+     */
+    private function payrollCalendar(CarbonImmutable $today): array
+    {
+        $calculator = app(PayrollCalculator::class);
+        $thisWeek = $calculator->periodAround(PayFrequency::Weekly, $today)['from'];
+        $month = $calculator->periodAround(PayFrequency::Monthly, $today->startOfMonth()->subDay());
+        $earliest = $month['from']->min($thisWeek->subDays(14));
+
+        return [
+            'start' => $calculator->periodAround(PayFrequency::Weekly, $earliest)['from'],
+            'waiting' => $thisWeek->subDays(7),
+            'thisWeek' => $thisWeek,
+            'month' => $month,
+        ];
+    }
+
+    /**
+     * A worker's day: the attendance sheet in the evening, and on the days
+     * they fall, the payrolls (approved on Saturday morning for the week
+     * before, paid at noon), an advance, a bonus and deductions.
+     */
+    private function workDay(CarbonImmutable $day): void
+    {
+        // Planned before anyone is hired: the people are read when each thing happens.
+        $owner = fn (): User => $this->users['owner'];
+        $accountant = fn (): User => $this->users['accountant'];
+        $waiting = $this->calendar['waiting'];
+        $payrolls = app(PayrollService::class);
+
+        // Rana's evening hours change from day to day.
+        $hours = ['6', '7', '5.5', '8', '6.5', '7', '6'][(int) $this->calendar['start']->diffInDays($day) % 7];
+        $exceptions = [
+            'kneader' => $day->eq($waiting->subDays(4)) ? 'leave' : null,
+            'baker' => $day->eq($waiting->addDays(3)) ? 'absent' : null,
+            'cashier' => $day->eq($this->calendar['thisWeek']) ? 'half_day' : null,
+        ];
+
+        $this->at($day->setTime(20, 45), fn () => app(AttendanceService::class)->record($this->users['monitor'], $day->toDateString(), collect($this->workers)
+            ->mapWithKeys(fn (Worker $worker, string $key): array => [$worker->id => [
+                'status' => $exceptions[$key] ?? 'present',
+                'hours' => $key === 'cashier2' ? $hours : '',
+            ]])
+            ->all()));
+
+        if ($day->isSaturday() && $day->gt($this->calendar['start'])) {
+            $from = $day->subDays(7)->toDateString();
+            $to = $day->subDay()->toDateString();
+
+            $this->at($day->setTime(9, 30), fn () => $payrolls->approve($owner(), 'weekly', $from, $to, (string) Str::uuid()));
+
+            if ($day->lt($waiting->addDays(7))) {
+                $this->at($day->setTime(13, 30), fn () => $payrolls->pay($accountant(), Payroll::query()->standing()->where('period_from', $from)->where('frequency', 'weekly')->sole(), [
+                    'method' => 'other_cash',
+                    'paid_on' => $day->toDateString(),
+                ], (string) Str::uuid()));
+            }
+        }
+
+        if ($day->eq($this->calendar['month']['to']->addDay())) {
+            $month = $this->calendar['month'];
+            $this->at($day->setTime(9, 45), fn () => $payrolls->approve($owner(), 'monthly', $month['from']->toDateString(), $month['to']->toDateString(), (string) Str::uuid()));
+            $this->at($day->setTime(12, 0), fn () => $payrolls->pay($accountant(), Payroll::query()->standing()->where('frequency', 'monthly')->sole(), [
+                'method' => 'transfer',
+                'paid_on' => $day->toDateString(),
+                'reference' => 'BOP'.$month['from']->format('ym').'01',
+            ], (string) Str::uuid()));
+        }
+
+        $adjustments = app(AdjustmentService::class);
+        $adjust = fn (string $worker, string $kind, string $amount, string $reason) => $adjustments->record($accountant(), $this->workers[$worker], [
+            'kind' => $kind, 'amount' => $amount, 'applies_on' => $day->toDateString(), 'reason' => $reason,
+        ], (string) Str::uuid());
+
+        // A deduction put on the wrong worker, cancelled the same afternoon.
+        if ($day->eq($waiting->addDays(2))) {
+            $this->at($day->setTime(12, 0), fn () => $adjust('cashier', 'deduction', '15', 'تأخر عن الوردية ساعة'));
+            $this->at($day->setTime(16, 0), fn () => $adjustments->cancel($accountant(), WorkerAdjustment::query()->where('worker_id', $this->workers['cashier']->id)->latest('id')->firstOrFail(), 'سُجّل لغيره بالخطأ'));
+        }
+
+        match (true) {
+            // The kneader borrows for his son's school fees, paid back over three weeks.
+            $day->eq($waiting->subDays(6)) => $this->at($day->setTime(12, 0), fn () => app(AdvanceService::class)->give($accountant(), $this->workers['kneader'], [
+                'amount' => '300', 'installments' => '3', 'given_on' => $day->toDateString(), 'method' => 'other_cash', 'note' => 'رسوم مدرسة ابنه',
+            ], (string) Str::uuid())),
+
+            $day->eq($waiting->addDays(6)) => $this->at($day->setTime(20, 50), fn () => $adjust('baker', 'bonus', '50', 'شغل يوم الجمعة')),
+
+            $day->eq($this->calendar['thisWeek']) => $this->at($day->setTime(15, 0), fn () => $adjust('kneader', 'deduction', '20', 'كسر صينية')),
+
+            default => null,
+        };
+    }
+
+    /**
+     * The bakery's other spending through the week: the month's rent, the
+     * electricity by transfer, gas from a drawer and from the initiative's
+     * money, a small advance from a drawer, and an expense entered twice.
+     */
+    private function spend(CarbonImmutable $day, int $index): void
+    {
+        $accountant = $this->users['accountant'];
+        $drawer = fn (): string => (string) app(ShiftService::class)->openShiftOf($this->users['cashier'])?->id;
+
+        match ($index) {
+            0 => $this->at($day->setTime(10, 0), fn () => $this->expense('إيجار', '1200.00', ['note' => 'إيجار الشهر للمالك'])),
+
+            2 => $this->at($day->setTime(11, 30), fn () => $this->expense('كهرباء', '340.00', ['method' => 'transfer', 'reference' => 'KH2291', 'note' => 'فاتورة المولّد'])),
+
+            3 => $this->at($day->setTime(11, 45), function () use ($accountant, $drawer): void {
+                $this->expense('غاز ووقود', '85.00', ['method' => 'drawer_cash', 'shift_id' => $drawer(), 'note' => 'جرة غاز للفرن']);
+                app(AdvanceService::class)->give($accountant, $this->workers['cashier'], [
+                    'amount' => '100', 'installments' => '1', 'given_on' => '', 'method' => 'drawer_cash', 'shift_id' => $drawer(),
+                ], (string) Str::uuid());
+            }),
+
+            5 => $this->at($day->setTime(10, 30), function () use ($accountant): void {
+                $this->expense('غاز ووقود', '60.00', ['initiative_id' => (string) $this->initiative->id, 'note' => 'غاز ليالي خبز المبادرة']);
+                $this->expense('صيانة', '150.00', ['note' => 'تصليح حزام العجّانة']);
+                $twice = $this->expense('صيانة', '150.00', ['note' => 'تصليح حزام العجّانة']);
+                app(ExpenseService::class)->cancel($accountant, $twice, 'سُجّل مرتين بالخطأ');
+            }),
+
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array<string, string>  $input  method (other cash by default), shift_id, reference, initiative_id, note
+     */
+    private function expense(string $category, string $amount, array $input): Expense
+    {
+        return app(ExpenseService::class)->record($this->users['accountant'], [
+            'category_id' => (string) ExpenseCategory::query()->where('name', $category)->value('id'),
+            'amount' => $amount,
+            'spent_on' => WorkDay::today()->toDateString(),
+            'method' => 'other_cash',
+            ...$input,
+        ], (string) Str::uuid());
     }
 
     /** The monitor weighs what is left; a little missing most days, stale bread thrown away once. */
