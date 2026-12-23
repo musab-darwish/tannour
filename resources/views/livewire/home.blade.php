@@ -45,6 +45,43 @@
         </section>
     @endif
 
+    {{-- What needs attention, worst first; each line leads to where it is put right. --}}
+    <section class="flex flex-col gap-3" aria-labelledby="alerts-title">
+        <h2 id="alerts-title" class="flex items-center gap-2 text-lg font-bold">
+            تنبيهات
+            @if ($alerts !== [])
+                <x-badge :tone="$alerts[0]['tone']">{{ count($alerts) }}</x-badge>
+            @endif
+        </h2>
+
+        @if ($alerts === [])
+            <p class="text-ink-muted">لا تنبيهات الآن.</p>
+        @else
+            <ul class="flex flex-col gap-2">
+                @foreach ($alerts as $alert)
+                    <li wire:key="alert-{{ $alert['key'] }}">
+                        <a
+                            href="{{ $alert['url'] }}"
+                            wire:navigate
+                            @class([
+                                'flex items-center gap-3 rounded-lg border border-s-4 border-line bg-surface px-4 py-3 transition-colors hover:bg-wheat-soft',
+                                'border-s-danger' => $alert['tone'] === 'danger',
+                                'border-s-warning' => $alert['tone'] === 'warning',
+                                'border-s-line' => $alert['tone'] === 'neutral',
+                            ])
+                        >
+                            <span class="min-w-0 flex-1">
+                                <span @class(['block font-bold', 'text-danger-ink' => $alert['tone'] === 'danger', 'text-warning-ink' => $alert['tone'] === 'warning'])>{{ $alert['title'] }}</span>
+                                <span class="mt-0.5 block text-sm text-ink-muted">{{ $alert['detail'] }}</span>
+                            </span>
+                            <svg class="size-5 shrink-0 text-ink-muted rtl:-scale-x-100" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m8 5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
     {{-- The day in figures, for whoever sees them. --}}
     @if ($seesFigures)
         <section class="flex flex-col gap-3" aria-labelledby="today-title">

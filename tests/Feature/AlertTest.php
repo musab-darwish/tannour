@@ -220,6 +220,25 @@ class AlertTest extends TestCase
         $this->assertSame([], $this->keys($this->owner));
     }
 
+    public function test_the_home_page_lists_the_users_alerts_with_their_links(): void
+    {
+        $this->actingAs($this->owner)->get(route('home'))->assertOk()->assertSee('لا تنبيهات الآن.');
+
+        $this->aBadWeek();
+
+        $this->actingAs($this->owner)->get(route('home'))
+            ->assertOk()
+            ->assertSeeInOrder(['تنبيهات', 'رصيد مخزون تحت الصفر', 'فواتير مؤسسات متأخرة', 'تحويلات بانتظار التأكيد', 'طلبات مؤسسات موعدها غداً'])
+            ->assertSee('فاتورتان لمؤسسة واحدة، 24.00 ₪')
+            ->assertSee('href="'.route('transfers.pending').'"', escape: false)
+            ->assertSee('href="'.route('reports.debts').'"', escape: false);
+
+        // The production manager sees only what is theirs.
+        $this->actingAs(User::factory()->create()->assignRole(DefaultRole::ProductionManager))->get(route('home'))
+            ->assertSee('طلبات مؤسسات موعدها غداً')
+            ->assertDontSee('فواتير مؤسسات متأخرة');
+    }
+
     public function test_an_overdue_invoice_paid_stops_alerting(): void
     {
         $invoice = Invoice::factory()->forInstitution()->create(['due_date' => '2026-11-10']);
