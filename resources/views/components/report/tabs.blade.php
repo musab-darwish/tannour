@@ -12,6 +12,7 @@
         'reports.shifts' => 'الورديات',
         'reports.debts' => 'الديون',
         'reports.stock' => 'المخزون',
+        'reports.workers' => 'العمال',
     ];
 @endphp
 
