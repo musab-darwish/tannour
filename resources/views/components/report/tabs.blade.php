@@ -11,6 +11,7 @@
         'reports.production' => 'الإنتاج والهدر',
         'reports.shifts' => 'الورديات',
         'reports.debts' => 'الديون',
+        'reports.stock' => 'المخزون',
     ];
 @endphp
 

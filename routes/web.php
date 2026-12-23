@@ -13,6 +13,7 @@ use App\Http\Controllers\PayrollPayslipsPrintController;
 use App\Http\Controllers\ProductionReportPrintController;
 use App\Http\Controllers\SalesReportPrintController;
 use App\Http\Controllers\ShiftReportPrintController;
+use App\Http\Controllers\StockReportPrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Livewire\Activity;
@@ -124,6 +125,8 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::get('/reports/shifts/print', ShiftReportPrintController::class)->name('reports.shifts.print');
             Route::livewire('/reports/debts', Reports\Debts::class)->name('reports.debts');
             Route::get('/reports/debts/print', DebtReportPrintController::class)->name('reports.debts.print');
+            Route::livewire('/reports/stock', Reports\Stock::class)->name('reports.stock');
+            Route::get('/reports/stock/print', StockReportPrintController::class)->name('reports.stock.print');
         });
 
         Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {
