@@ -138,6 +138,12 @@
             </x-layout.nav-link>
         @endcan
 
+        @can(\App\Enums\Permission::ViewReports->value)
+            <x-layout.nav-link :href="route('reports.sales')" :active="request()->routeIs('reports.*')">
+                التقارير
+            </x-layout.nav-link>
+        @endcan
+
         @can('viewAny', \App\Models\Invoice::class)
             <x-layout.nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
                 الفواتير

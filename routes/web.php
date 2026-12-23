@@ -9,6 +9,7 @@ use App\Http\Controllers\InitiativeReportController;
 use App\Http\Controllers\InstitutionStatementPrintController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\PayrollPayslipsPrintController;
+use App\Http\Controllers\SalesReportPrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Livewire\Activity;
@@ -29,6 +30,7 @@ use App\Livewire\Prices;
 use App\Livewire\ProductCounts;
 use App\Livewire\Production;
 use App\Livewire\Purchases;
+use App\Livewire\Reports;
 use App\Livewire\Roles;
 use App\Livewire\Sales;
 use App\Livewire\Settings;
@@ -108,6 +110,11 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::livewire('/payroll', Payroll\Draft::class)->name('payroll.draft');
             Route::livewire('/payroll/{payroll}', Payroll\Show::class)->whereNumber('payroll')->name('payroll.show');
             Route::get('/payroll/{payroll}/payslips', PayrollPayslipsPrintController::class)->whereNumber('payroll')->name('payroll.payslips');
+        });
+
+        Route::middleware('can:'.Permission::ViewReports->value)->group(function (): void {
+            Route::livewire('/reports/sales', Reports\Sales::class)->name('reports.sales');
+            Route::get('/reports/sales/print', SalesReportPrintController::class)->name('reports.sales.print');
         });
 
         Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {
