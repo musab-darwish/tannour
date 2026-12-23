@@ -183,11 +183,11 @@ class SettingsService
             return bcadd($value, '0', 3);
         }
 
-        if ($key === SettingKey::MaxCashierPurchase) {
+        if (in_array($key, [SettingKey::MaxCashierPurchase, SettingKey::ShiftShortageAlert], true)) {
             return bcadd($value, '0', 2);
         }
 
-        if (in_array($key, [SettingKey::StaleDepositDays, SettingKey::MaxBatchLossPercent, SettingKey::DefaultPaymentTermsDays], true)) {
+        if (in_array($key, [SettingKey::StaleDepositDays, SettingKey::MaxBatchLossPercent, SettingKey::CostRiseAlertPercent, SettingKey::DefaultPaymentTermsDays], true)) {
             return (string) (int) $value;   // "030" is 30
         }
 

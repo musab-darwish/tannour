@@ -33,6 +33,8 @@ enum SettingKey: string
     case StaleDepositDays = 'stale_deposit_days';
     case MaxBreadCountDifferenceKg = 'max_bread_count_difference_kg';
     case MaxBatchLossPercent = 'max_batch_loss_percent';
+    case ShiftShortageAlert = 'shift_shortage_alert';
+    case CostRiseAlertPercent = 'cost_rise_alert_percent';
 
     public const array ROUNDING_STEPS = ['0.01', '0.10', '0.50', '1.00'];
 
@@ -74,6 +76,8 @@ enum SettingKey: string
             self::StaleDepositDays => '30',
             self::MaxBreadCountDifferenceKg => '2.000',
             self::MaxBatchLossPercent => '10',
+            self::ShiftShortageAlert => '5.00',
+            self::CostRiseAlertPercent => '5',
         };
     }
 
@@ -99,6 +103,8 @@ enum SettingKey: string
             self::StaleDepositDays => 'يُعدّ رصيد الإيداع راكداً بعد (يوماً)',
             self::MaxBreadCountDifferenceKg => 'أقصى فرق في مطابقة الخبز (كغ)',
             self::MaxBatchLossPercent => 'هدر دفعة الإنتاج الذي يطلب تأكيداً (%)',
+            self::ShiftShortageAlert => 'عجز الوردية الذي يظهر تنبيهاً (شيكل)',
+            self::CostRiseAlertPercent => 'ارتفاع تكلفة الكيلو الذي يظهر تنبيهاً (%)',
         };
     }
 
@@ -135,6 +141,8 @@ enum SettingKey: string
             self::CurrencyDisplay => ['required', 'string', Rule::in(self::CURRENCY_FORMS)],
             self::StaleDepositDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:365'],
             self::MaxBatchLossPercent => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:100'],
+            self::CostRiseAlertPercent => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:1', 'max:100'],
+            self::ShiftShortageAlert => ['required', 'string', 'regex:/^\d{1,6}(\.\d{1,2})?$/', 'numeric', 'min:0'],
             self::DefaultPaymentTermsDays => ['required', 'string', 'regex:/^\d{1,3}$/', 'integer', 'min:0', 'max:365'],
             self::WhatsappCountryCode => ['required', 'string', 'regex:/^[1-9]\d{0,3}$/'],
             self::MinFlourStockKg, self::MinDepositBalanceKg, self::MaxBreadCountDifferenceKg => [

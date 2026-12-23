@@ -205,6 +205,22 @@
                 hint="دفعة يبتعد خبزها عن المتوقع أكثر من هذه النسبة يُسأل مسجّلها قبل الحفظ، تحسباً لخطأ في الكتابة (800 بدل 80)."
                 ltr
             />
+            <x-form.input
+                name="values.shift_shortage_alert"
+                :label="$key::ShiftShortageAlert->label()"
+                inputmode="decimal"
+                autocomplete="off"
+                hint="وردية أُغلقت بعجز أكبر منه تظهر تنبيهاً. صفر ينبّه على كل عجز."
+                ltr
+            />
+            <x-form.input
+                name="values.cost_rise_alert_percent"
+                :label="$key::CostRiseAlertPercent->label()"
+                inputmode="numeric"
+                autocomplete="off"
+                hint="مقارنة آخر شهر كامل بالشهر الذي قبله."
+                ltr
+            />
         </div>
     </section>
 
