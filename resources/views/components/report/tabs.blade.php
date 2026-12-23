@@ -4,6 +4,8 @@
     The reports, one tab each. Moving to another report keeps the period.
     A new report is one more line in $reports. `current` names the report
     shown: a Livewire update runs on Livewire's own route, not the page's.
+    A report that needs more than seeing reports is listed only to whoever
+    holds it (the cost of a kilo: seeing profits).
 --}}
 @php
     $reports = [
@@ -14,6 +16,10 @@
         'reports.stock' => 'المخزون',
         'reports.workers' => 'العمال',
     ];
+
+    if (auth()->user()?->can(App\Enums\Permission::ViewProfit->value)) {
+        $reports['reports.cost'] = 'التكلفة والربح';
+    }
 @endphp
 
 <nav aria-label="التقارير" class="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
