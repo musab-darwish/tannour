@@ -3,6 +3,7 @@
 use App\Enums\Permission;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\BakeryLogoController;
+use App\Http\Controllers\DebtReportPrintController;
 use App\Http\Controllers\FlourWithdrawalPrintController;
 use App\Http\Controllers\InitiativeProofController;
 use App\Http\Controllers\InitiativeReportController;
@@ -121,6 +122,8 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             Route::get('/reports/production/print', ProductionReportPrintController::class)->name('reports.production.print');
             Route::livewire('/reports/shifts', Reports\Shifts::class)->name('reports.shifts');
             Route::get('/reports/shifts/print', ShiftReportPrintController::class)->name('reports.shifts.print');
+            Route::livewire('/reports/debts', Reports\Debts::class)->name('reports.debts');
+            Route::get('/reports/debts/print', DebtReportPrintController::class)->name('reports.debts.print');
         });
 
         Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {

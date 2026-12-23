@@ -10,6 +10,7 @@
         'reports.sales' => 'المبيعات',
         'reports.production' => 'الإنتاج والهدر',
         'reports.shifts' => 'الورديات',
+        'reports.debts' => 'الديون',
     ];
 @endphp
 
