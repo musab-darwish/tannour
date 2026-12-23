@@ -87,27 +87,73 @@
         <section class="flex flex-col gap-3" aria-labelledby="today-title">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="today-title" class="text-lg font-bold">اليوم</h2>
-                <a href="{{ route('invoices.index', ['day' => today()->toDateString()]) }}" wire:navigate class="text-sm text-crust underline-offset-4 hover:underline">فواتير اليوم</a>
+                <a href="{{ route('invoices.index', ['day' => \App\Support\WorkDay::today()->toDateString()]) }}" wire:navigate class="text-sm text-crust underline-offset-4 hover:underline">فواتير اليوم</a>
             </div>
 
             <dl class="grid grid-cols-2 gap-3 md:grid-cols-4">
+                @php
+                    $invoices = fn (int $count): string => match (true) {
+                        $count === 0 => 'لا فواتير',
+                        $count === 1 => 'فاتورة واحدة',
+                        $count === 2 => 'فاتورتان',
+                        $count <= 10 => $count.' فواتير',
+                        default => $count.' فاتورة',
+                    };
+                @endphp
                 @foreach ([
-                    ['المبيعات', $today['sales_total'], $today['sales_count'].' فاتورة'],
+                    ['المبيعات', $today['sales_total'], $invoices($today['sales_count'])],
                     ['نقداً', $today['cash'], 'بعد المردود'],
                     ['تحويلات', $today['transfers'], 'بعد المردود'],
-                    ['خصومات', $today['discounts_total'], $today['discounts_count'].' فاتورة'],
+                    ['خصومات', $today['discounts_total'], $invoices($today['discounts_count'])],
                 ] as [$label, $amount, $note])
                     <div class="rounded-lg border border-line bg-surface p-4">
                         <dt class="text-sm text-ink-muted">{{ $label }}</dt>
-                        <dd class="mt-1 text-2xl font-bold"><x-money :amount="$amount" /></dd>
+                        <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$amount" /></dd>
                         <dd class="text-sm text-ink-muted">{{ $note }}</dd>
                     </div>
                 @endforeach
             </dl>
 
+            <dl class="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div class="rounded-lg border border-line bg-surface p-4">
+                    <dt class="text-sm text-ink-muted">الخبز المخبوز</dt>
+                    <dd class="mt-1 text-xl font-bold sm:text-2xl">{{ \App\Support\Numbers::ltr(\App\Support\Numbers::trimDecimal($today['bread'])) }} <span class="text-base font-medium">كغ</span></dd>
+                    <dd class="text-sm text-ink-muted">
+                        @if ($today['pending_batches'] > 0)
+                            <span class="text-warning-ink">{{ match (true) { $today['pending_batches'] === 1 => 'دفعة تنتظر', $today['pending_batches'] === 2 => 'دفعتان تنتظران', $today['pending_batches'] <= 10 => $today['pending_batches'].' دفعات تنتظر', default => $today['pending_batches'].' دفعة تنتظر' } }} التأكيد</span>
+                        @else
+                            جيد، بعد الهدر
+                        @endif
+                    </dd>
+                </div>
+                <div class="rounded-lg border border-line bg-surface p-4">
+                    <dt class="text-sm text-ink-muted">هدر الفرن</dt>
+                    <dd class="mt-1 text-xl font-bold sm:text-2xl">{{ \App\Support\Numbers::ltr(\App\Support\Numbers::trimDecimal($today['waste'])) }} <span class="text-base font-medium">كغ</span></dd>
+                    <dd class="text-sm text-ink-muted">{{ $today['waste_percent'] === null ? 'لا خَبز بعد' : \App\Support\Numbers::ltr($today['waste_percent'].'%').' من المتوقع' }}</dd>
+                </div>
+                <div class="rounded-lg border border-line bg-surface p-4">
+                    <dt class="text-sm text-ink-muted">في الأدراج الآن</dt>
+                    <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$inDrawers" /></dd>
+                    <dd class="text-sm text-ink-muted">{{ match ($openShifts->count()) { 0 => 'لا وردية مفتوحة', 1 => 'وردية مفتوحة واحدة', 2 => 'ورديتان مفتوحتان', default => $openShifts->count().' ورديات مفتوحة' } }}</dd>
+                </div>
+                @if ($debts)
+                    <div @class(['rounded-lg border p-4', 'border-line bg-surface' => bccomp($debts['overdue'], '0', 2) === 0, 'border-danger/40 bg-danger-soft' => bccomp($debts['overdue'], '0', 2) > 0])>
+                        <dt class="text-sm text-ink-muted">على المؤسسات</dt>
+                        <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$debts['owed']" /></dd>
+                        <dd class="text-sm">
+                            @if (bccomp($debts['overdue'], '0', 2) > 0)
+                                <a href="{{ route('reports.debts') }}" wire:navigate class="text-danger-ink underline underline-offset-4">منها <x-money :amount="$debts['overdue']" /> متأخر</a>
+                            @else
+                                <span class="text-ink-muted">لا متأخر</span>
+                            @endif
+                        </dd>
+                    </div>
+                @endif
+            </dl>
+
             @if ($today['cancelled_count'] > 0)
                 <p class="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
-                    أُلغيت اليوم {{ $today['cancelled_count'] }} فاتورة.
+                    {{ match ($today['cancelled_count']) { 1 => 'أُلغيت اليوم فاتورة واحدة.', 2 => 'أُلغيت اليوم فاتورتان.', default => 'أُلغيت اليوم '.$today['cancelled_count'].($today['cancelled_count'] <= 10 ? ' فواتير.' : ' فاتورة.') } }}
                     <a href="{{ route('invoices.index', ['status' => 'cancelled']) }}" wire:navigate class="font-medium underline underline-offset-4">عرضها</a>
                 </p>
             @endif

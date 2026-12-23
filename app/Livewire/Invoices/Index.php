@@ -7,6 +7,7 @@ use App\Enums\InvoiceType;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Services\PaymentService;
+use App\Support\WorkDay;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -104,7 +105,7 @@ class Index extends Component
         return Invoice::query()
             ->when(! $viewAll, fn ($query) => $query->where('issued_by', auth()->id()))
             ->when($search !== '', fn ($query) => $this->matching($query, $search))
-            ->when($search === '' && $day !== null, fn ($query) => $query->whereBetween('issued_at', [$day->copy()->startOfDay(), $day->copy()->endOfDay()]))
+            ->when($search === '' && $day !== null, fn ($query) => $query->where('issued_at', '>=', WorkDay::start($day))->where('issued_at', '<', WorkDay::end($day)))
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when($type, fn ($query) => $query->where('type', $type))
             ->when($cashier, fn ($query) => $query->where('issued_by', $cashier))

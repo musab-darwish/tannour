@@ -32,6 +32,7 @@ class Home extends Component
     {
         $user = auth()->user();
         $seesFigures = Gate::allows('viewAll', Invoice::class);
+        $openShifts = $seesFigures ? $dashboard->openShifts() : collect();
 
         return view('livewire.home', [
             'user' => $user,
@@ -42,7 +43,9 @@ class Home extends Component
             'today' => $seesFigures ? $dashboard->today() : null,
             'flourHeld' => $seesFigures ? $flour->flourHeld() : null,
             'seesDeposits' => Gate::allows('viewAny', FlourDeposit::class),
-            'openShifts' => $seesFigures ? $dashboard->openShifts() : collect(),
+            'openShifts' => $openShifts,
+            'inDrawers' => $seesFigures ? $dashboard->inDrawers($openShifts) : null,
+            'debts' => $seesFigures && $user->can(Permission::ViewReports->value) ? $dashboard->debts() : null,
             'canCloseOthers' => $user->can(Permission::CloseOthersShifts->value),
             'alerts' => $alerts->for($user),
             // Whoever runs the system's settings is told whether backups happen.

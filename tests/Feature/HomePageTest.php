@@ -7,6 +7,7 @@ use App\Enums\InvoiceStatus;
 use App\Livewire\Auth\Login;
 use App\Livewire\Home;
 use App\Models\Invoice;
+use App\Models\ProductionBatch;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\DashboardService;
@@ -106,9 +107,47 @@ class HomePageTest extends TestCase
         $this->actingAs($owner)->get(route('home'))
             ->assertSee('اليوم')
             ->assertSee('22.00')
-            ->assertSee('أُلغيت اليوم 1 فاتورة')
+            ->assertSee('أُلغيت اليوم فاتورة واحدة.')
             ->assertSee('الورديات المفتوحة')
             ->assertSee('سامي');
+    }
+
+    public function test_today_is_the_working_day_with_the_baking_the_drawers_and_the_debts(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+        // 3 am on the 18th: still the working day of the 17th (it starts at 4).
+        $this->travelTo('2026-11-18 03:00');
+
+        Invoice::factory()->create(['issued_at' => '2026-11-17 05:00', 'subtotal' => '30.00', 'total' => '30.00', 'paid' => '30.00']);
+        Invoice::factory()->create(['issued_at' => '2026-11-17 03:30']);   // the 16th's working day
+        // 100 kg of flour should give 100 kg of bread: 95 good, 4 burnt.
+        ProductionBatch::factory()->create(['produced_at' => '2026-11-17 04:30', 'flour_kg' => '100.000', 'bread_ratio' => '1.000', 'bread_kg' => '95.000', 'waste_kg' => '4.000']);
+        $shift = Shift::factory()->create(['opened_at' => '2026-11-17 06:00', 'opening_cash' => '150.00']);
+        Invoice::factory()->forInstitution()->create(['issued_at' => '2026-11-01 08:00', 'due_date' => '2026-11-10', 'total' => '80.00', 'subtotal' => '80.00']);
+        Invoice::factory()->forInstitution()->create(['issued_at' => '2026-11-01 08:00', 'due_date' => '2026-12-10', 'total' => '20.00', 'subtotal' => '20.00']);
+
+        $dashboard = app(DashboardService::class);
+        $today = $dashboard->today();
+        $this->assertSame([1, '30.00'], [$today['sales_count'], $today['sales_total']]);
+        $this->assertSame(['95.000', '4.000', '4.0', 1], [$today['bread'], $today['waste'], $today['waste_percent'], $today['pending_batches']]);
+        $this->assertSame('150.00', $dashboard->inDrawers(collect([$shift])));
+        $this->assertSame(['owed' => '100.00', 'overdue' => '80.00'], $dashboard->debts());
+
+        $this->actingAs($owner)->get(route('home'))
+            ->assertSee('الخبز المخبوز')
+            ->assertSee('دفعة تنتظر التأكيد')
+            ->assertSee('في الأدراج الآن')
+            ->assertSee('على المؤسسات')
+            ->assertSee('href="'.route('invoices.index', ['day' => '2026-11-17']).'"', escape: false);
+
+        // Cancelling invoices without seeing reports: no debts.
+        $clerk = User::factory()->create();
+        $clerk->givePermissionTo(Permission::findOrCreate('invoices.cancel'));
+        $this->actingAs($clerk)->get(route('home'))->assertSee('الخبز المخبوز')->assertDontSee('على المؤسسات');
+
+        // The invoice list's day is the working day too.
+        $this->actingAs($owner)->get(route('invoices.index', ['day' => '2026-11-17']))->assertSee('30.00');
     }
 
     public function test_someone_with_no_counter_screens_is_pointed_to_the_menu(): void
