@@ -9,6 +9,7 @@ use App\Http\Controllers\InitiativeReportController;
 use App\Http\Controllers\InstitutionStatementPrintController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\PayrollPayslipsPrintController;
+use App\Http\Controllers\ProductionReportPrintController;
 use App\Http\Controllers\SalesReportPrintController;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -115,6 +116,8 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
         Route::middleware('can:'.Permission::ViewReports->value)->group(function (): void {
             Route::livewire('/reports/sales', Reports\Sales::class)->name('reports.sales');
             Route::get('/reports/sales/print', SalesReportPrintController::class)->name('reports.sales.print');
+            Route::livewire('/reports/production', Reports\Production::class)->name('reports.production');
+            Route::get('/reports/production/print', ProductionReportPrintController::class)->name('reports.production.print');
         });
 
         Route::middleware('can:'.Permission::ManageExpenses->value)->group(function (): void {

@@ -5,6 +5,8 @@
 @endphp
 
 <div class="mx-auto flex max-w-5xl flex-col gap-5">
+    <x-report.tabs current="reports.sales" :from="$from" :to="$to" />
+
     <p class="text-ink-muted">
         المبيعات بتاريخ إصدار الفاتورة، والمقبوض بتاريخ وصول المال: فاتورة المؤسسة الآجلة مبيعات يومها، ومالها يُحسب يوم يصل.
         الفاتورة الملغاة لا تُحسب في المبيعات أبداً.
