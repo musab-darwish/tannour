@@ -6,6 +6,7 @@ use App\Enums\CustomerType;
 use App\Enums\DefaultRole;
 use App\Enums\FlourPricingMode;
 use App\Enums\InitiativeDistribution;
+use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Enums\OrderStatus;
 use App\Enums\PayFrequency;
@@ -15,6 +16,7 @@ use App\Enums\PriceType;
 use App\Enums\ProductionBatchStatus;
 use App\Enums\QualityRating;
 use App\Enums\SettingKey;
+use App\Enums\SupplierPaymentMethod;
 use App\Models\Customer;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
@@ -25,7 +27,6 @@ use App\Models\Material;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Payroll;
-use App\Models\Price;
 use App\Models\Product;
 use App\Models\ProductionBatch;
 use App\Models\Supplier;
@@ -48,6 +49,7 @@ use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\PayrollCalculator;
 use App\Services\PayrollService;
+use App\Services\PriceService;
 use App\Services\ProductCountService;
 use App\Services\ProductionService;
 use App\Services\PurchaseService;
@@ -56,6 +58,7 @@ use App\Services\SettingsService;
 use App\Services\ShiftService;
 use App\Services\StockCountService;
 use App\Services\StockService;
+use App\Services\SupplierPaymentService;
 use App\Services\SupplierService;
 use App\Services\WorkerService;
 use App\Support\WorkDay;
@@ -68,25 +71,33 @@ use Random\Randomizer;
 use RuntimeException;
 
 /**
- * A week in the life of a bakery, for the demo and for anyone who runs the
- * project: the seven working days that end today, built through the same
- * services the screens use, so every rule, trigger and lock applies and the
- * activity log fills in as it would. The clock is moved to each moment in
- * turn; nothing is placed after the real now.
+ * A bakery's last two months and this one, for the demo and for anyone who
+ * runs the project: every working day from the first of the month before
+ * last up to today, built through the same services the screens use, so
+ * every rule, trigger and lock applies and the activity log fills in as it
+ * would. The clock is moved to each moment in turn; nothing is placed after
+ * the real now.
  *
  * Each day: bread is baked before dawn and checked by the monitor, sold in
  * a morning and an evening shift, delivered to institutions that ordered
- * it the day before, and counted at closing. Around it, what makes the
- * system worth showing: a discount, a cancelled sale refunded, a shift
- * short in cash, a rejected batch, a customer's flour drawn as bread, a
- * stock count, a payment ahead, an overdue invoice, credit, a transfer
- * waiting for the accountant and one that never arrived. And a sponsor's
- * initiative: its flour baked three nights, its bread given out to two
- * camps and sold at its subsidized price, a little gone stale.
+ * it the day before, and counted at closing. Around it, the routine: the
+ * mill's delivery every Monday, the institutions' payments on Thursdays,
+ * rent, electricity, gas and the payrolls, and the bread's price raised
+ * once. The weeks before the last seven days are lighter, fewer and bigger
+ * sales, so the charts have their history and seeding stays quick.
+ *
+ * The last seven days hold what makes the system worth showing: a discount,
+ * a cancelled sale refunded, a shift short in cash, a drawer found short at
+ * handover, a shift closed by the owner, a rejected batch, flour lost with
+ * no reason given, a customer's flour drawn as bread, a stock count, a
+ * payment ahead, an overdue invoice, credit, a transfer waiting for the
+ * accountant and one that never arrived. And a sponsor's initiative: its
+ * flour baked three nights, its bread given out to two camps and sold at
+ * its subsidized price, a little gone stale.
  *
  * Every account has the password "password". The seeder refuses to run on
  * a real bakery's server: only locally, in tests, or with DEMO_MODE on.
- * The same random seed gives the same week every time.
+ * The same random seed gives the same months every time.
  *
  * Run on an empty database: php artisan migrate:fresh --seed --seeder=DemoSeeder
  */
@@ -94,6 +105,7 @@ class DemoSeeder extends Seeder
 {
     public const string PASSWORD = 'password';
 
+    /** The last days, lived in full: the days before them are numbered back from -1. */
     public const int DAYS = 7;
 
     /** Bread the flour customer takes from his balance, by day of the week: baked for too. */
@@ -102,8 +114,17 @@ class DemoSeeder extends Seeder
     /** The initiative's bread on the second, fourth and sixth days. */
     private const array INITIATIVE_DAYS = [1, 3, 5];
 
+    /** Days of the week when some flour is lost in the dough, with no reason recorded. */
+    private const array FLOUR_LOST_DAYS = [1, 4];
+
+    /** What the Monday delivery brings each material back up to: a week's use and a little more. */
+    private const array RESTOCK = ['flour' => '3000', 'salt' => '28', 'yeast' => '14'];
+
     /** The moment the seeder started: nothing is placed after it. */
     private CarbonImmutable $realNow;
+
+    /** The bakery's first day in the system: the first of the month before last. */
+    private CarbonImmutable $historyFrom;
 
     /** Its own, not mt_rand(): Faker reseeds that one for everybody whenever PHP frees a Faker object. */
     private Randomizer $random;
@@ -117,7 +138,7 @@ class DemoSeeder extends Seeder
     /** @var array<string, Worker> by the user they are, or their job */
     private array $workers = [];
 
-    /** @var array{start: CarbonImmutable, waiting: CarbonImmutable, thisWeek: CarbonImmutable, month: array{from: CarbonImmutable, to: CarbonImmutable}} */
+    /** @var array{start: CarbonImmutable, waiting: CarbonImmutable, thisWeek: CarbonImmutable, months: list<array{from: CarbonImmutable, to: CarbonImmutable}>} */
     private array $calendar;
 
     /** @var array<string, Customer> */
@@ -140,51 +161,73 @@ class DemoSeeder extends Seeder
     /** Numbers of the transfers customers pay with at the counter, never the same twice. */
     private int $transferNumber = 260100;
 
+    /** Numbers of the bank transfers in the routine weeks: institutions paying, the mill paid. */
+    private int $bankNumber = 6100;
+
+    /** The mill's own invoice numbers: it has other customers, so they jump. */
+    private int $millInvoice = 1024;
+
+    /** @var list<Payment> the institutions' Thursday transfers, until the accountant finds them in the bank */
+    private array $arrived = [];
+
     /** What is left on the shelf at closing, by the records: tomorrow's baking makes up the rest. */
     private string $leftover = '0.000';
 
     public function run(): void
     {
         if (app()->isProduction() && ! config('app.demo')) {
-            throw new RuntimeException('The demo week is for local use, tests and the demo site (DEMO_MODE) only, never a real bakery.');
+            throw new RuntimeException('The demo data is for local use, tests and the demo site (DEMO_MODE) only, never a real bakery.');
         }
 
         $demo = config('app.demo');
         config(['app.demo' => false]);   // it uses the very services the demo refuses to visitors
+        $clock = Carbon::getTestNow();      // a test's frozen clock, given back at the end
 
         $this->random = new Randomizer(new Mt19937(2026));
         $this->realNow = CarbonImmutable::now();
-        $firstDay = WorkDay::today()->subDays(self::DAYS - 1);
-        $this->calendar = $this->payrollCalendar(WorkDay::today());
+        $today = WorkDay::today();
+        $firstDay = $today->subDays(self::DAYS - 1);
+        $this->historyFrom = $today->startOfMonth()->subMonthsNoOverflow(2);
+        $this->calendar = $this->payrollCalendar($today);
+        $lastMonth = $this->calendar['months'][1]['from'];
 
         try {
             $this->at($this->calendar['start']->subDay()->setTime(12, 0), fn () => $this->hireThePeople());
-            $this->at($firstDay->subDay()->setTime(12, 0), fn () => $this->setUpTheBakery());
+            $this->at($this->historyFrom->subDay()->setTime(12, 0), fn () => $this->setUpTheBakery());
+            $this->at($firstDay->subDay()->setTime(12, 30), fn () => $this->setUpTheInitiative());
 
-            // The workers' weeks before the bakery's week: their attendance and pay only.
-            for ($day = $this->calendar['start']; $day->lt($firstDay); $day = $day->addDay()) {
+            // The mill raised its price: the owner announces the bread's new price three days ahead.
+            $this->at($lastMonth->subDays(3)->setTime(13, 0), fn () => app(PriceService::class)->set(
+                PriceType::BreadPerKg,
+                $this->bread,
+                '6.00',
+                WorkDay::start($lastMonth),
+                'ارتفع سعر كيس الطحين من المطحنة',
+                $this->users['owner'],
+            ));
+
+            // The workers' days start on the Saturday before the bakery's; from then on, both.
+            for ($day = $this->calendar['start']; $day->lte($today); $day = $day->addDay()) {
+                if ($day->gte($this->historyFrom)) {
+                    // Rounded: a day across a clock change is an hour short or long.
+                    $this->day($day, (int) round($firstDay->diffInDays($day)));
+                }
+
                 $this->workDay($day);
-            }
-
-            $this->live();
-
-            for ($index = 0; $index < self::DAYS; $index++) {
-                $this->day($firstDay->addDays($index), $index);
-                $this->workDay($firstDay->addDays($index));
-                $this->live();
+                $this->live($day->setTime(23, 59));
             }
 
             $this->at($this->realNow, fn () => $this->upcomingOrders());
             $this->live();
         } finally {
-            Carbon::setTestNow();
+            Carbon::setTestNow($clock);
             config(['app.demo' => $demo]);
         }
     }
 
     /**
-     * Weeks before the bakery's week: the people who use the system, and the
-     * workers on the payroll (most of them the same people).
+     * The day before the workers' first week: the people who use the system,
+     * and the workers on the payroll (most of them the same people).
      */
     private function hireThePeople(): void
     {
@@ -233,7 +276,7 @@ class DemoSeeder extends Seeder
         }
     }
 
-    /** The day before the week: the bread's price, the institutions, the suppliers. */
+    /** The day before the first day: the bread's price, the institutions, the suppliers. */
     private function setUpTheBakery(): void
     {
         $owner = $this->users['owner'];
@@ -258,14 +301,8 @@ class DemoSeeder extends Seeder
 
         $this->bread = Product::query()->orderBy('id')->firstOrFail();
 
-        foreach ([[PriceType::BreadPerKg, '5.50', 40], [PriceType::BreadPerKg, '6.00', 10], [PriceType::BakingFeePerKg, '2.00', 40], [PriceType::BakingFeePerBag, '40.00', 40]] as [$type, $value, $daysAgo]) {
-            Price::create([
-                'type' => $type,
-                'product_id' => $type->belongsToProduct() ? $this->bread->id : null,
-                'value' => $value,
-                'effective_from' => now()->subDays($daysAgo),
-                'created_by' => $owner->id,
-            ]);
+        foreach ([[PriceType::BreadPerKg, '5.50'], [PriceType::BakingFeePerKg, '2.00'], [PriceType::BakingFeePerBag, '40.00']] as [$type, $value]) {
+            app(PriceService::class)->set($type, $type->belongsToProduct() ? $this->bread : null, $value, null, null, $owner);
         }
 
         foreach ([
@@ -292,7 +329,12 @@ class DemoSeeder extends Seeder
         $materials = app(MaterialService::class);
         $this->salt = $materials->create($owner, 'ملح', 'kg', '5');
         $this->yeast = $materials->create($owner, 'خميرة', 'kg', '3');
+    }
 
+    /** The day before the last week: a sponsor's initiative, starting tomorrow. */
+    private function setUpTheInitiative(): void
+    {
+        $owner = $this->users['owner'];
         $initiatives = app(InitiativeService::class);
         $this->initiative = $initiatives->save($owner, null, [
             'sponsor_id' => (string) $initiatives->saveSponsor($owner, null, 'جمعية الإغاثة الإنسانية', 'منسق المشاريع: 0590000007')->id,
@@ -361,13 +403,16 @@ class DemoSeeder extends Seeder
 
     /**
      * Plan one working day, from the oven before dawn to the count at
-     * closing. Planned here in any order; live() runs it by the clock.
+     * closing. Planned here in any order; live() runs it by the clock. The
+     * days before the last week ($index below 0) are the routine only.
      */
     private function day(CarbonImmutable $day, int $index): void
     {
+        $routine = $index < 0;
+
         // Sales planned first, so the night's baking matches the day.
-        $morningSales = $this->plannedSales($day->setTime(6, 15), $day->setTime(13, 40));
-        $eveningSales = $this->plannedSales($day->setTime(14, 15), $day->setTime(20, 30));
+        $morningSales = $this->plannedSales($day->setTime(6, 15), $day->setTime(13, 40), $routine);
+        $eveningSales = $this->plannedSales($day->setTime(14, 15), $day->setTime(20, 30), $routine);
         $due = Order::query()->whereIn('status', OrderStatus::open())->whereBetween('deliver_at', [$day->setTime(4, 0), $day->addDay()->setTime(3, 59)])->get();
 
         $demand = array_reduce(
@@ -376,10 +421,12 @@ class DemoSeeder extends Seeder
             '0',
         );
 
-        if ($index === 0) {
+        if ($day->eq($this->historyFrom)) {
             // The night before: the shelf is empty, the opening count (one count per working day).
             $this->at($day->subDay()->setTime(22, 0), fn () => $this->count('0'));
-            $this->at($day->setTime(3, 0), fn () => $this->firstPurchases($day));
+            $this->at($day->setTime(3, 0), fn () => $this->restock($day));
+        } elseif ($day->isMonday()) {
+            $this->at($day->setTime(10, 0), fn () => $this->restock($day));
         }
 
         $this->bake($day, $demand, $index);
@@ -389,6 +436,17 @@ class DemoSeeder extends Seeder
         $this->at($day->setTime(7, 0), fn () => $this->deliver($due));
         $this->extras($day, $index);
         $this->spend($day, $index);
+
+        if ($day->isThursday()) {
+            $this->at($day->setTime(11, 0), fn () => $this->institutionsPay($routine));
+            $this->at($day->setTime(16, 0), function (): void {
+                foreach ($this->arrived as $payment) {
+                    app(PaymentService::class)->confirm($payment, $this->users['accountant']);
+                }
+
+                $this->arrived = [];
+            });
+        }
 
         if ($index < self::DAYS - 1) {
             $this->at($day->setTime(10, 30), fn () => $this->takeOrders($day->addDay()));
@@ -408,11 +466,16 @@ class DemoSeeder extends Seeder
             ));
         }
 
-        $this->at($day->setTime(14, 0), fn () => $this->closeShift('cashier', $index === 2 ? '3.50' : '0.00'));
+        $this->at($day->setTime(14, 0), fn () => $this->closeShift('cashier', $index === 2 ? '3.50' : $this->slip($routine)));
 
-        $this->at($day->setTime(14, 5), fn () => $this->openShift('cashier2'));
+        // Midweek, the evening cashier counts the drawer at handover and finds ten shekels missing.
+        $this->at($day->setTime(14, 5), fn () => $this->openShift('cashier2', $index === 4 ? '10.00' : '0.00'));
         $this->sell('cashier2', $eveningSales, $index);
-        $this->at($day->setTime(21, 0), fn () => $this->closeShift('cashier2'));
+
+        // Late in the week she leaves early; the owner counts her drawer and closes her shift.
+        $this->at($day->setTime(21, 0), fn () => $index === 5
+            ? $this->closeShift('cashier2', closer: 'owner', note: 'رنا خرجت قبل الإغلاق لظرف عائلي، عددتُ الدرج بنفسي')
+            : $this->closeShift('cashier2', $this->slip($routine)));
 
         $this->initiativeDay($day, $index);
 
@@ -421,43 +484,129 @@ class DemoSeeder extends Seeder
 
     /**
      * Sales between two moments, a few minutes apart, mostly the quick
-     * weights, the odd one weighed.
+     * weights, the odd one weighed. On a routine day, fewer and bigger:
+     * about the same bread, in a quarter of the invoices.
      *
      * @return list<array{at: CarbonImmutable, kg: string}>
      */
-    private function plannedSales(CarbonImmutable $from, CarbonImmutable $until): array
+    private function plannedSales(CarbonImmutable $from, CarbonImmutable $until, bool $routine): array
     {
-        $weights = ['1', '1', '1.5', '1.5', '2', '2', '2', '3', '3', '0.5', '2.5', '4'];
+        $weights = $routine
+            ? ['4', '5', '6', '6', '8', '8', '10', '12']
+            : ['1', '1', '1.5', '1.5', '2', '2', '2', '3', '3', '0.5', '2.5', '4'];
+        [$soonest, $latest] = $routine ? [45, 85] : [9, 22];
         $sales = [];
 
-        for ($moment = $from; $moment->lte($until); $moment = $moment->addMinutes($this->random->getInt(9, 22))) {
+        for ($moment = $from; $moment->lte($until); $moment = $moment->addMinutes($this->random->getInt($soonest, $latest))) {
             $sales[] = ['at' => $moment, 'kg' => $weights[$this->random->getInt(0, count($weights) - 1)]];
         }
 
         return $sales;
     }
 
-    private function firstPurchases(CarbonImmutable $day): void
+    /**
+     * The mill's delivery: flour, salt and yeast back up to a week's use, in
+     * whole bags. What the mill was owed from before is paid by transfer.
+     */
+    private function restock(CarbonImmutable $day): void
     {
-        app(PurchaseService::class)->record($this->users['accountant'], $this->mill, $day->format('Y-m-d'), [
-            ['material_id' => Material::flour()->id, 'quantity' => '1500', 'total' => '3900.00'],
-            ['material_id' => $this->salt->id, 'quantity' => '25', 'total' => '50.00'],
-            ['material_id' => $this->yeast->id, 'quantity' => '10', 'total' => '120.00'],
-        ], (string) Str::uuid(), 'ف-1024');
+        $accountant = $this->users['accountant'];
+        $payments = app(SupplierPaymentService::class);
+        $owed = $payments->due($this->mill);
+
+        if (bccomp($owed, '0', 2) > 0) {
+            $payments->pay($accountant, $this->mill, $owed, SupplierPaymentMethod::Transfer, (string) Str::uuid(), reference: 'BOP'.(++$this->bankNumber));
+        }
+
+        // The mill raised the price of flour at the start of last month.
+        $flourPrice = $day->lt($this->calendar['months'][1]['from']) ? '2.55' : '2.70';
+        $stock = app(StockService::class);
+        $lines = [];
+
+        foreach ([
+            [Material::flour(), self::RESTOCK['flour'], '50', $flourPrice],
+            [$this->salt, self::RESTOCK['salt'], '1', '2.00'],
+            [$this->yeast, self::RESTOCK['yeast'], '1', '12.00'],
+        ] as [$material, $upTo, $bag, $price]) {
+            $missing = bcsub($upTo, $stock->balance($material), 3);
+
+            if (bccomp($missing, '0', 3) <= 0) {
+                continue;
+            }
+
+            $bags = bcdiv($missing, $bag, 0);
+            $bags = bccomp(bcmul($bags, $bag, 3), $missing, 3) < 0 ? bcadd($bags, '1', 0) : $bags;
+            $quantity = bcmul($bags, $bag, 3);
+            $lines[] = ['material_id' => $material->id, 'quantity' => $quantity, 'total' => bcmul($quantity, $price, 2)];
+        }
+
+        if ($lines !== []) {
+            $this->millInvoice += $this->random->getInt(3, 9);
+            app(PurchaseService::class)->record($accountant, $this->mill, $day->format('Y-m-d'), $lines, (string) Str::uuid(), 'ف-'.$this->millInvoice);
+        }
     }
 
-    /** Three or four batches that bake what the day needs, less what is still on the shelf; one rejected midweek. */
+    /**
+     * Thursday: each institution pays by transfer what falls due before next
+     * Thursday, and the accountant finds it in the bank in the afternoon. In
+     * the last week the shelter falls behind: one transfer of its arrives,
+     * one never does.
+     */
+    private function institutionsPay(bool $routine): void
+    {
+        $bank = TransferMethod::query()->where('name', 'بنك فلسطين')->firstOrFail();
+
+        foreach ($this->institutions as $key => $institution) {
+            if ($key === 'shelter' && ! $routine) {
+                continue;
+            }
+
+            $falling = Invoice::query()
+                ->where('customer_id', $institution->id)
+                ->whereIn('status', [InvoiceStatus::Unpaid, InvoiceStatus::PartiallyPaid])
+                ->whereDate('due_date', '<', today()->addDays(7));
+            $amount = bcsub(bcadd((string) (clone $falling)->sum('total'), '0', 2), bcadd((string) $falling->sum('paid'), '0', 2), 2);
+
+            if (bccomp($amount, '0', 2) > 0) {
+                $this->arrived[] = app(InstitutionPaymentService::class)->receive($this->users['cashier'], $institution, $amount, PaymentMethod::Transfer, $bank, 'BOP'.(++$this->bankNumber), null, (string) Str::uuid());
+            }
+        }
+    }
+
+    /** A routine shift's count is now and then a little off: up to two shekels short, or one over. */
+    private function slip(bool $routine): string
+    {
+        if (! $routine) {
+            return '0.00';
+        }
+
+        return match ($this->random->getInt(1, 12)) {
+            1 => bcdiv((string) ($this->random->getInt(1, 4) * 50), '100', 2),
+            2 => '-1.00',
+            default => '0.00',
+        };
+    }
+
+    /**
+     * Three or four batches that bake what the day needs, less what is
+     * still on the shelf; one rejected midweek. Some days a few kilos of
+     * flour go into the last batch and come out as nothing anyone recorded:
+     * the production report's unexplained waste.
+     */
     private function bake(CarbonImmutable $day, string $demand, int $index): void
     {
         $production = app(ProductionService::class);
         $needed = bcsub($demand, $this->leftover, 3);
         $batches = bccomp($needed, '220', 3) > 0 ? 4 : 3;
         $ratio = app(SettingsService::class)->get(SettingKey::FlourToBreadRatio);
+        $lost = in_array($index, self::FLOUR_LOST_DAYS, true) || ($index < 0 && $this->random->getInt(1, 5) === 1)
+            ? (string) $this->random->getInt(3, 6)
+            : '0';
 
         for ($batch = 0; $batch < $batches; $batch++) {
             $bread = bcround(bcdiv($needed, (string) $batches, 4), 1);
             $waste = bcdiv((string) $this->random->getInt(5, 15), '10', 1);
-            $flour = bcround(bcdiv(bcadd($bread, $waste, 1), $ratio, 4), 1);
+            $flour = bcadd(bcround(bcdiv(bcadd($bread, $waste, 1), $ratio, 4), 1), $batch === $batches - 1 ? $lost : '0', 1);
             $record = fn (): ProductionBatch => $production->record($this->users['baker'], $this->bread, $flour, $bread, $waste, [
                 ['material_id' => $this->salt->id, 'quantity' => '0.8'],
                 ['material_id' => $this->yeast->id, 'quantity' => '0.4'],
@@ -485,12 +634,12 @@ class DemoSeeder extends Seeder
         return ProductionBatch::query()->where('status', ProductionBatchStatus::Pending)->orderBy('id')->firstOrFail();
     }
 
-    /** A cashier's shift, opened with what the previous one left in the drawer. */
-    private function openShift(string $cashier): void
+    /** A cashier's shift, opened with what the previous one left in the drawer, less what is missing from it. */
+    private function openShift(string $cashier, string $missing = '0.00'): void
     {
         $shifts = app(ShiftService::class);
 
-        $shifts->open($this->users[$cashier], $shifts->lastClosed()->cash_left ?? '200.00');
+        $shifts->open($this->users[$cashier], bcsub($shifts->lastClosed()->cash_left ?? '200.00', $missing, 2));
     }
 
     /**
@@ -523,15 +672,16 @@ class DemoSeeder extends Seeder
 
     /**
      * Counted at the end of the shift, the cash left for the next one; a
-     * little short once.
+     * little short now and then (over when $shortBy is negative). Closed by
+     * the cashier, or by $closer with the reason.
      */
-    private function closeShift(string $cashier, string $shortBy = '0.00'): void
+    private function closeShift(string $cashier, string $shortBy = '0.00', ?string $closer = null, ?string $note = null): void
     {
         $shifts = app(ShiftService::class);
         $shift = $shifts->openShiftOf($this->users[$cashier]) ?? throw new RuntimeException("{$cashier} has no open shift to close.");
         $counted = bcsub($shifts->expectedCash($shift), $shortBy, 2);
 
-        $shifts->close($shift, $this->users[$cashier], $counted, bccomp($counted, '200.00', 2) < 0 ? $counted : '200.00');
+        $shifts->close($shift, $this->users[$closer ?? $cashier], $counted, bccomp($counted, '200.00', 2) < 0 ? $counted : '200.00', $note);
     }
 
     /** Tomorrow's bread for each institution, ordered by the morning cashier. */
@@ -644,10 +794,12 @@ class DemoSeeder extends Seeder
                 ], (string) Str::uuid());
             }),
 
-            // More bread from the flour balance; the school pays more than it owes (credit); the stock is counted.
+            // More bread from the flour balance; the school settles up and pays ahead, to the next round hundred (credit); the stock is counted.
             4 => $this->at($day->setTime(11, 30), function () use ($flour, $cashier, $owner, $accountant, $institutionPayments, $bank): void {
                 $flour->withdraw(FlourDeposit::query()->where('customer_id', $this->flourCustomer->id)->latest('id')->firstOrFail(), $cashier, self::WITHDRAWALS[4], (string) Str::uuid());
-                $institutionPayments->receive($owner, $this->institutions['school'], '2000', PaymentMethod::Transfer, $bank, 'BOP8890', null, (string) Str::uuid());
+                $owed = app(OrderService::class)->institutionDebt($this->institutions['school'])['owed'];
+                $settled = bcmul(bcadd(bcdiv(bcadd($owed, '200', 2), '100', 0), '1', 0), '100', 2);
+                $institutionPayments->receive($owner, $this->institutions['school'], $settled, PaymentMethod::Transfer, $bank, 'BOP8890', null, (string) Str::uuid());
 
                 $counts = app(StockCountService::class);
                 $count = $counts->start($accountant);
@@ -663,12 +815,8 @@ class DemoSeeder extends Seeder
                 $counts->approve($owner, $count->fresh(), 'فرق الملح مقبول: كيس مثقوب');
             }),
 
-            // More flour bought; a transfer the shelter said it sent never arrived.
-            5 => $this->at($day->setTime(10, 15), function () use ($accountant, $cashier, $institutionPayments, $payments, $bank, $day): void {
-                app(PurchaseService::class)->record($accountant, $this->mill, $day->format('Y-m-d'), [
-                    ['material_id' => Material::flour()->id, 'quantity' => '1000', 'total' => '2650.00'],
-                ], (string) Str::uuid(), 'ف-1088');
-
+            // A transfer the shelter said it sent never arrived.
+            5 => $this->at($day->setTime(10, 15), function () use ($accountant, $cashier, $institutionPayments, $payments, $bank): void {
                 $never = $institutionPayments->receive($cashier, $this->institutions['shelter'], '400', PaymentMethod::Transfer, $bank, 'BOP9001', null, (string) Str::uuid());
                 $payments->reject($never, $accountant, 'لا يوجد تحويل بهذا الرقم في كشف البنك');
             }),
@@ -679,24 +827,26 @@ class DemoSeeder extends Seeder
 
     /**
      * Where the payroll weeks fall around today: the workers' history starts
-     * on the Saturday before last month began (or two weeks before this one,
-     * if later), so last month is complete for the monthly salary. The last
-     * complete week is approved and waits to be paid; those before are paid.
+     * on the Saturday before the bakery's first day, so its first week is
+     * whole, and the two months before this one are complete for the
+     * monthly salary. The last complete week is approved and waits to be
+     * paid; those before are paid.
      *
-     * @return array{start: CarbonImmutable, waiting: CarbonImmutable, thisWeek: CarbonImmutable, month: array{from: CarbonImmutable, to: CarbonImmutable}}
+     * @return array{start: CarbonImmutable, waiting: CarbonImmutable, thisWeek: CarbonImmutable, months: list<array{from: CarbonImmutable, to: CarbonImmutable}>}
      */
     private function payrollCalendar(CarbonImmutable $today): array
     {
         $calculator = app(PayrollCalculator::class);
         $thisWeek = $calculator->periodAround(PayFrequency::Weekly, $today)['from'];
-        $month = $calculator->periodAround(PayFrequency::Monthly, $today->startOfMonth()->subDay());
-        $earliest = $month['from']->min($thisWeek->subDays(14));
 
         return [
-            'start' => $calculator->periodAround(PayFrequency::Weekly, $earliest)['from'],
+            'start' => $calculator->periodAround(PayFrequency::Weekly, $this->historyFrom)['from'],
             'waiting' => $thisWeek->subDays(7),
             'thisWeek' => $thisWeek,
-            'month' => $month,
+            'months' => [
+                $calculator->periodAround(PayFrequency::Monthly, $this->historyFrom),
+                $calculator->periodAround(PayFrequency::Monthly, $today->startOfMonth()->subDay()),
+            ],
         ];
     }
 
@@ -714,7 +864,7 @@ class DemoSeeder extends Seeder
         $payrolls = app(PayrollService::class);
 
         // Rana's evening hours change from day to day.
-        $hours = ['6', '7', '5.5', '8', '6.5', '7', '6'][(int) $this->calendar['start']->diffInDays($day) % 7];
+        $hours = ['6', '7', '5.5', '8', '6.5', '7', '6'][(int) round($this->calendar['start']->diffInDays($day)) % 7];
         $exceptions = [
             'kneader' => $day->eq($waiting->subDays(4)) ? 'leave' : null,
             'baker' => $day->eq($waiting->addDays(3)) ? 'absent' : null,
@@ -742,14 +892,15 @@ class DemoSeeder extends Seeder
             }
         }
 
-        if ($day->eq($this->calendar['month']['to']->addDay())) {
-            $month = $this->calendar['month'];
-            $this->at($day->setTime(9, 45), fn () => $payrolls->approve($owner(), 'monthly', $month['from']->toDateString(), $month['to']->toDateString(), (string) Str::uuid()));
-            $this->at($day->setTime(12, 0), fn () => $payrolls->pay($accountant(), Payroll::query()->standing()->where('frequency', 'monthly')->sole(), [
-                'method' => 'transfer',
-                'paid_on' => $day->toDateString(),
-                'reference' => 'BOP'.$month['from']->format('ym').'01',
-            ], (string) Str::uuid()));
+        foreach ($this->calendar['months'] as $month) {
+            if ($day->eq($month['to']->addDay())) {
+                $this->at($day->setTime(9, 45), fn () => $payrolls->approve($owner(), 'monthly', $month['from']->toDateString(), $month['to']->toDateString(), (string) Str::uuid()));
+                $this->at($day->setTime(12, 0), fn () => $payrolls->pay($accountant(), Payroll::query()->standing()->where('frequency', 'monthly')->where('period_from', $month['from']->toDateString())->sole(), [
+                    'method' => 'transfer',
+                    'paid_on' => $day->toDateString(),
+                    'reference' => 'BOP'.$month['from']->format('ym').'01',
+                ], (string) Str::uuid()));
+            }
         }
 
         $adjustments = app(AdjustmentService::class);
@@ -778,20 +929,30 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * The bakery's other spending through the week: the month's rent, the
-     * electricity by transfer, gas from a drawer and from the initiative's
-     * money, a small advance from a drawer, and an expense entered twice.
+     * The bakery's other spending: the rent on the first of the month, the
+     * electricity on the tenth by transfer, the oven's gas every Sunday. And
+     * in the last week, an extra cylinder from a drawer, gas from the
+     * initiative's money, a small advance from a drawer, and an expense
+     * entered twice.
      */
     private function spend(CarbonImmutable $day, int $index): void
     {
         $accountant = $this->users['accountant'];
         $drawer = fn (): string => (string) app(ShiftService::class)->openShiftOf($this->users['cashier'])?->id;
 
+        if ($day->day === 1) {
+            $this->at($day->setTime(10, 0), fn () => $this->expense('إيجار', '1200.00', ['note' => 'إيجار الشهر للمالك']));
+        }
+
+        if ($day->day === 10) {
+            $this->at($day->setTime(11, 30), fn () => $this->expense('كهرباء', '340.00', ['method' => 'transfer', 'reference' => 'KH'.$day->format('ym'), 'note' => 'فاتورة المولّد']));
+        }
+
+        if ($day->isSunday()) {
+            $this->at($day->setTime(9, 0), fn () => $this->expense('غاز ووقود', '450.00', ['note' => 'غاز الفرن للأسبوع']));
+        }
+
         match ($index) {
-            0 => $this->at($day->setTime(10, 0), fn () => $this->expense('إيجار', '1200.00', ['note' => 'إيجار الشهر للمالك'])),
-
-            2 => $this->at($day->setTime(11, 30), fn () => $this->expense('كهرباء', '340.00', ['method' => 'transfer', 'reference' => 'KH2291', 'note' => 'فاتورة المولّد'])),
-
             3 => $this->at($day->setTime(11, 45), function () use ($accountant, $drawer): void {
                 $this->expense('غاز ووقود', '85.00', ['method' => 'drawer_cash', 'shift_id' => $drawer(), 'note' => 'جرة غاز للفرن']);
                 app(AdvanceService::class)->give($accountant, $this->workers['cashier'], [
@@ -824,7 +985,10 @@ class DemoSeeder extends Seeder
         ], (string) Str::uuid());
     }
 
-    /** The monitor weighs what is left; a little missing most days, stale bread thrown away once. */
+    /**
+     * The monitor weighs what is left; a little missing most days, stale
+     * bread thrown away once in the last week and about weekly before it.
+     */
     private function countAtClosing(int $index): void
     {
         $preview = app(ProductCountService::class)->preview($this->bread);
@@ -834,8 +998,14 @@ class DemoSeeder extends Seeder
             3,
         );
 
+        $stale = match (true) {
+            $index === 4 => '2.000',
+            $index < 0 && $this->random->getInt(1, 7) === 1 => (string) $this->random->getInt(1, 3),
+            default => '0.000',
+        };
+
         // The initiative's stale bread is on the scale too: the monitor counts it with the rest.
-        $waste = bcadd($index === 4 ? '2.000' : '0.000', $preview['initiative_waste'], 3);
+        $waste = bcadd($stale, $preview['initiative_waste'], 3);
         $missing = bcdiv((string) $this->random->getInt(0, 12), '10', 3);
         $actual = bcsub(bcsub($expected, $waste, 3), $missing, 3);
 
@@ -859,22 +1029,31 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Live through the agenda by the clock, so invoice numbers, the log and
-     * every "latest" follow time; what has not come yet does not happen.
+     * Live through the agenda by the clock, up to $until, so invoice
+     * numbers, the log and every "latest" follow time. What is planned
+     * after $until waits for the next call; what has not come yet in the
+     * real world does not happen.
      */
-    private function live(): void
+    private function live(?CarbonImmutable $until = null): void
     {
         usort($this->agenda, fn (array $a, array $b): int => $a['at']->getTimestamp() <=> $b['at']->getTimestamp());
+        $later = [];
 
-        foreach ($this->agenda as ['at' => $moment, 'do' => $action]) {
-            if ($moment->gt($this->realNow)) {
+        foreach ($this->agenda as $event) {
+            if ($event['at']->gt($this->realNow)) {
                 break;
             }
 
-            Carbon::setTestNow($moment);
-            $action();
+            if ($until !== null && $event['at']->gt($until)) {
+                $later[] = $event;
+
+                continue;
+            }
+
+            Carbon::setTestNow($event['at']);
+            ($event['do'])();
         }
 
-        $this->agenda = [];
+        $this->agenda = $later;
     }
 }

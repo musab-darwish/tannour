@@ -9,6 +9,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PayFrequency;
 use App\Enums\PaymentStatus;
 use App\Enums\PayrollStatus;
+use App\Enums\PriceType;
 use App\Enums\ProductionBatchStatus;
 use App\Models\Activity;
 use App\Models\Customer;
@@ -19,22 +20,31 @@ use App\Models\Material;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Payroll;
+use App\Models\Product;
 use App\Models\ProductCount;
 use App\Models\ProductionBatch;
+use App\Models\Purchase;
 use App\Models\Shift;
 use App\Models\StockCount;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Worker;
 use App\Models\WorkerAdjustment;
 use App\Services\AdvanceService;
+use App\Services\DashboardService;
 use App\Services\InitiativeBalanceService;
 use App\Services\InitiativeReportService;
 use App\Services\InstitutionStatementService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\PayrollCalculator;
+use App\Services\PriceService;
+use App\Services\ProductionReportService;
 use App\Services\StockService;
+use App\Services\SupplierPaymentService;
+use App\Support\ReportPeriod;
 use App\Support\WorkDay;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
@@ -45,24 +55,27 @@ use RuntimeException;
 use Tests\TestCase;
 
 /**
- * The demo week: built through the real services, it must leave the
- * bakery consistent, show every case it is meant to show, and never run on
- * a real bakery's server.
+ * The demo's months: built through the real services, they must leave the
+ * bakery consistent, give the charts their history, show every case they
+ * are meant to show, and never run on a real bakery's server.
  */
 class DemoSeederTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function seedTheWeek(): void
+    /** From the first of September, the month before last, to the 21st of November. */
+    private const int DAYS = 82;
+
+    private function seedTheMonths(): void
     {
-        // A fixed evening: the last day is complete, and the week the same on every run.
+        // A fixed evening: the last day is complete, and the months the same on every run.
         $this->travelTo(Carbon::parse('2026-11-21 22:30', 'Asia/Gaza'));
         $this->seed(DemoSeeder::class);
     }
 
-    public function test_the_week_leaves_a_consistent_bakery_with_every_case_to_show(): void
+    public function test_the_months_leave_a_consistent_bakery_with_every_case_to_show(): void
     {
-        $this->seedTheWeek();
+        $this->seedTheMonths();
 
         // An account for every role, with the known password and no forced change.
         foreach (['owner' => DefaultRole::Owner, 'cashier' => DefaultRole::Cashier, 'cashier2' => DefaultRole::Cashier, 'accountant' => DefaultRole::Accountant, 'monitor' => DefaultRole::Monitor, 'baker' => DefaultRole::ProductionManager] as $username => $role) {
@@ -72,14 +85,16 @@ class DemoSeederTest extends TestCase
             $this->assertFalse($user->must_change_password);
         }
 
-        // A busy week, every shift closed and counted.
-        $this->assertGreaterThan(200, Invoice::query()->where('type', InvoiceType::Direct)->count());
+        $owner = User::query()->where('username', 'owner')->sole();
+
+        // Busy days, every shift closed and counted.
+        $this->assertGreaterThan(1000, Invoice::query()->where('type', InvoiceType::Direct)->count());
         $this->assertSame(0, Shift::query()->whereNull('closed_at')->count());
-        $this->assertSame(DemoSeeder::DAYS * 2, Shift::count());
+        $this->assertSame(self::DAYS * 2, Shift::count());
 
         // Counted every night after the opening count, each a little off at most.
         $counts = ProductCount::query()->orderBy('id')->get();
-        $this->assertCount(DemoSeeder::DAYS + 1, $counts);
+        $this->assertCount(self::DAYS + 1, $counts);
         $this->assertTrue($counts->first()->is_opening);
         $counts->each(fn (ProductCount $count) => $this->assertLessThanOrEqual(0, bccomp(ltrim($count->difference_kg, '-'), '1.5', 3), "Count of {$count->work_day->format('Y-m-d')}"));
 
@@ -91,6 +106,17 @@ class DemoSeederTest extends TestCase
         $this->assertSame(1, Payment::query()->where('status', PaymentStatus::Pending)->count());
         $this->assertSame(1, StockCount::count());
         $this->assertSame(1, Invoice::query()->where('type', InvoiceType::FlourService)->count());
+        $this->assertSame(1, Shift::query()->whereColumn('closed_by', '!=', 'user_id')->whereNotNull('close_note')->count());
+        $this->assertSame(['10.00'], $this->handoverShortfalls());
+        $this->assertSame(1, bccomp(app(ProductionReportService::class)->report($owner, ReportPeriod::between(WorkDay::today()->subDays(6), WorkDay::today()))['losses']['unexplained'], '0', 3));
+
+        // The routine weeks: some flour lost and some bread gone stale, as in any month.
+        $october = app(ProductionReportService::class)->report($owner, ReportPeriod::between(CarbonImmutable::parse('2026-10-01'), CarbonImmutable::parse('2026-10-31')))['losses'];
+        $this->assertSame([1, 1], [bccomp($october['unexplained'], '0', 3), bccomp($october['shelf'], '0', 3)]);
+
+        // And now and then a drawer a little off, never enough to raise an alert.
+        $this->assertGreaterThan(5, Shift::query()->where('difference', '!=', 0)->count());
+        $this->assertSame(0, Shift::query()->whereRaw('ABS(difference) > 3.5')->count());
 
         $this->assertSame(1, Payment::query()->whereNotNull('order_id')->count());   // the kitchen's payment ahead
         $this->assertTimeOnlyMovesForward(Carbon::parse('2026-11-21 22:30', 'Asia/Gaza'));
@@ -99,10 +125,33 @@ class DemoSeederTest extends TestCase
         $this->assertSame(6, Order::query()->whereIn('status', OrderStatus::open())->count());
         $this->assertSame(1, Order::query()->where('status', OrderStatus::Preparing)->count());
 
+        // The institutions pay every Thursday; only the shelter fell behind in the last week.
         $shelter = Customer::query()->where('name', 'مركز إيواء الأمل')->sole();
         $school = Customer::query()->where('name', 'مدرسة الشهداء')->sole();
+        $kitchen = Customer::query()->where('name', 'تكية الخير')->sole();
         $this->assertGreaterThan(0, app(OrderService::class)->institutionDebt($shelter)['overdue_invoices']);
+        $this->assertSame(0, app(OrderService::class)->institutionDebt($school)['overdue_invoices']);
+        $this->assertSame(0, app(OrderService::class)->institutionDebt($kitchen)['overdue_invoices']);
         $this->assertSame(1, bccomp(app(PaymentService::class)->credit($school)['free'], '0', 2));
+
+        // The mill is paid each Monday for the week before: only its latest delivery is owed.
+        $mill = Supplier::query()->where('name', 'مطحنة غزة الكبرى')->sole();
+        $this->assertSame(Purchase::query()->where('supplier_id', $mill->id)->latest('id')->value('total'), app(SupplierPaymentService::class)->due($mill));
+
+        // The charts' history: sales on every one of the last 30 days, two whole months of cost, the kilo sold at a profit.
+        $dashboard = app(DashboardService::class);
+        $this->assertSame([], array_values(array_filter($dashboard->salesByDay(30), fn (array $day): bool => $day['count'] === 0)));
+        $months = array_slice($dashboard->costByMonth($owner), -2);
+        $this->assertSame(['سبتمبر 2026', 'أكتوبر 2026'], array_column($months, 'label'));
+
+        foreach ($months as $month) {
+            $this->assertSame(-1, bccomp((string) $month['cost'], (string) $month['price'], 4), "{$month['label']}: the kilo costs more than it sells for");
+        }
+
+        // The bread's price, raised once at the start of last month.
+        $prices = app(PriceService::class);
+        $this->assertSame('5.50', $prices->current(PriceType::BreadPerKg, $this->bread(), Carbon::parse('2026-09-15 12:00'))?->value);
+        $this->assertSame('6.00', $prices->current(PriceType::BreadPerKg, $this->bread())?->value);
 
         // The sponsor's initiative: baked three nights, given out, sold, a little stale; its report adds up.
         $initiative = Initiative::query()->sole();
@@ -114,10 +163,13 @@ class DemoSeederTest extends TestCase
         // The workers: every kind of wage, weeks of attendance, their payrolls paid but the last week's.
         $this->assertSame(6, Worker::count());
         $this->assertSame(['2026-11-14'], Payroll::query()->where('status', PayrollStatus::Approved)->pluck('period_from')->map->toDateString()->all());
-        $this->assertSame(7, Payroll::query()->where('status', PayrollStatus::Paid)->where('frequency', 'weekly')->count());
-        $monthly = Payroll::query()->where('frequency', 'monthly')->sole();
-        $this->assertSame([PayrollStatus::Paid, '2026-10-01', '1800.00'], [$monthly->status, $monthly->period_from->toDateString(), $monthly->total_net]);
-        $this->assertSame(8, Expense::query()->standing()->whereNotNull('payroll_id')->count());
+        $this->assertSame(11, Payroll::query()->where('status', PayrollStatus::Paid)->where('frequency', 'weekly')->count());
+        $monthly = Payroll::query()->where('frequency', 'monthly')->orderBy('period_from')->get();
+        $this->assertSame(
+            [[PayrollStatus::Paid, '2026-09-01', '1800.00'], [PayrollStatus::Paid, '2026-10-01', '1800.00']],
+            $monthly->map(fn (Payroll $payroll): array => [$payroll->status, $payroll->period_from->toDateString(), $payroll->total_net])->all(),
+        );
+        $this->assertSame(13, Expense::query()->standing()->whereNotNull('payroll_id')->count());
         $kneader = Worker::query()->where('job', 'عجّان')->sole();
         $this->assertSame('100.00', app(AdvanceService::class)->outstandingOf($kneader));
         $this->assertSame(1, WorkerAdjustment::query()->whereNotNull('cancelled_at')->count());
@@ -160,6 +212,27 @@ class DemoSeederTest extends TestCase
         $this->assertTimeOnlyMovesForward(Carbon::parse($now, 'Asia/Gaza'));
         $this->assertSame(1, Payment::query()->where('status', PaymentStatus::Pending)->count());
         $this->assertGreaterThan(0, Order::query()->whereIn('status', OrderStatus::open())->count());
+    }
+
+    /**
+     * Each time a cashier counted less than the shift before left in the drawer.
+     *
+     * @return list<string>
+     */
+    private function handoverShortfalls(): array
+    {
+        $shifts = Shift::query()->orderBy('opened_at')->get();
+
+        return $shifts->skip(1)->values()
+            ->map(fn (Shift $shift, int $index): string => bcsub($shifts[$index]->cash_left, $shift->opening_cash, 2))
+            ->reject(fn (string $missing): bool => bccomp($missing, '0', 2) === 0)
+            ->values()
+            ->all();
+    }
+
+    private function bread(): Product
+    {
+        return Product::query()->orderBy('id')->firstOrFail();
     }
 
     private function assertTimeOnlyMovesForward(Carbon $now): void

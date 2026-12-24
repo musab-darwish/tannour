@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * Visitors see the "back shortly" page for the few seconds it takes.
  */
 #[Signature('demo:reset')]
-#[Description('Erase the demo database and build its week again (demo site only)')]
+#[Description('Erase the demo database and build its months again (demo site only)')]
 class ResetDemo extends Command
 {
     public function handle(): int
