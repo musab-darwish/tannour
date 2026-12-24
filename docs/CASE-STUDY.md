@@ -11,10 +11,11 @@ It also turned out to be a harder problem than a shop with a price list:
 - Bread is sold **by weight**, so every sale is a measurement.
 - Some customers bring **their own flour** and take bread for it over several days.
 - Shelters, schools and community kitchens order large amounts and **pay later**, or ahead.
+- Charities **sponsor** flour or bread, and want to see where it went.
 - The working day starts **before dawn**, not at midnight.
 - Many payments are **bank transfers**, which somebody has to find in the bank's app.
 
-## Five problems and what the system does about them
+## Seven problems and what the system does about them
 
 ### 1. Did all the bread go where it should?
 
@@ -28,9 +29,9 @@ The difference is shown before saving, and a large one is marked in red. The fig
 
 ### 2. Whose flour is it?
 
-A customer's flour goes into the same store as the bakery's. The store may say 354 kg while 125 kg of it is owed back as bread. The home page subtracts one from the other, so the owner does not count on flour that is not theirs.
+Customers' flour, and flour from a sponsor, go into the same store as the bakery's. The store may say 1,840 kg while 125 kg of it is owed back to customers as bread and 117 kg belongs to a sponsor. The home page subtracts both, so the owner does not count on flour that is not theirs.
 
-![The owner's home page, with the flour that is really the bakery's](screenshots/home.png)
+![The flour in the store, and how much of it is really the bakery's](screenshots/flour.png)
 
 ### 3. Can the books be changed quietly?
 
@@ -56,6 +57,28 @@ A payment from an institution waits until the accountant finds it in the bank's 
 
 <img src="screenshots/sell-phone.png" alt="Selling on a phone" width="280">
 
+### 6. What does a kilo really cost?
+
+A bakery that only follows the street's price finds out it was losing money when the money runs short. Working out the cost sounds simple, but much of the flour baked here is not the bakery's:
+
+- The cost comes from what was **baked**, not what was bought, at the average price paid for each material.
+- Customers' and sponsors' flour cost the bakery nothing. So flour is divided over **the bakery's own bread** only, while salt, yeast, gas, rent and wages are divided over **all** the good bread, because every loaf used the oven and the hands.
+- Bread burnt in the oven stays inside the cost: it is part of what a good kilo costs.
+
+In the made-up bakery a kilo cost about 4.18 shekels in November and sold for 5.62 on average, across shop, subsidised and institution prices. The month so far, below, looks cheaper only because the monthly wages are paid at its end. So the home page compares whole months: it draws the two figures month by month, and raises an alert when a month's cost rises more than a set percentage over the month before.
+
+![The cost of a kilo, worked out step by step](screenshots/cost.png)
+
+### 7. Bread that someone else paid for
+
+A sponsor may give flour, fuel or money, and wants to know what became of it. Each initiative keeps two balances: its **flour**, which its batches use, and its **bread**, which those batches add and which handouts and subsidised sales take away. With two balances, the same flour is never subtracted twice, once when baked and again when sold.
+
+- Free bread goes to a named receiver, with an optional photo kept where only the initiative's managers can see it.
+- When bread is short, a subsidised initiative can limit each person to a weight per day. The cashier types the person's ID number, but the system keeps only a keyed fingerprint of it (HMAC). The fingerprint includes the initiative and the day, so nobody can follow a person from one day to the next, and it is deleted after a week.
+- The sponsor's report lists places and weights, without the receivers' names or photos.
+
+![An initiative's flour, bread and money](screenshots/initiative.png)
+
 ## Decisions worth explaining
 
 | Decision | Why |
@@ -63,17 +86,22 @@ A payment from an institution waits until the accountant finds it in the bank's 
 | Livewire, no separate API | One application to deploy and secure, for one bakery. |
 | Tests on MySQL, not SQLite | SQLite has no true `decimal`, and here every gram and agora counts. |
 | Stock is the sum of its movements | No balance can be typed over, so every kilo has a reason. |
-| Demo data made through the real services | The demo week obeys every rule of the system, and so tests it too. |
+| Demo data made through the real services | Two months of demo life obey every rule of the system, and so test it too. |
+| A payroll is frozen when approved | A later change to a wage or to attendance cannot change what a worker was paid. A mistake is cancelled with a reason, and the period approved again. |
+| Alerts worked out when the page opens, not stored | An alert goes away by itself once its cause is fixed, and there is nothing to keep in step. |
+| Charts drawn on the server, without a library | Nothing extra to download, the bakery's own colours, and a table of the figures under each chart for screen readers. |
 | A server script tried on an empty Ubuntu | Each change to the deployment is rehearsed in CI before it reaches a server. |
 
 ## Bugs that taught something
 
 - **The demo week that travelled in time.** The first version of the demo data cancelled a sale before it had been issued. Each record was valid alone; only their order was wrong. The week is now an agenda carried out by the clock, and a test checks that time only moves forward.
 - **The test that failed now and then.** The same week used PHP's shared random generator, and the Faker library resets that generator whenever one of its objects is freed. It showed up only when the whole suite ran on a fresh copy of the project. The demo data now has a generator of its own.
+- **The demo that stopped the test's clock.** To play out two months, the demo data moves the clock from one moment to the next, and puts it back when it is done. It put it back to the real time, not to the time the test had frozen, so the rest of that test ran in the present and found no waste in a week that had some. It now puts back whatever clock it found.
 - **The paid invoice that asked for money.** Taking the screenshots for this page showed a fully paid invoice still printing "pay by transfer to...". A school could have paid twice. The rule now lives in one place, used by the paper, the screen and the WhatsApp message.
 
 ## What is missing
 
 - **The internet.** If the connection drops, selling stops. The plan is a paper book for those hours and a way to enter its sales afterwards.
-- **Three more phases:** donated and subsidised bread, workers and wages, and reports.
+- **A ceiling on debt.** An institution can owe without limit. The owner sees what is late in the alerts and all of it in the debts report, but nothing stops the next delivery.
+- **A live demo.** The server scripts are ready and rehearsed in CI on an empty Ubuntu; the site waits for a server.
 - **A real bakery.** The rules come from my understanding of how such bakeries work, and only daily use will show which of them are wrong.

@@ -21,15 +21,24 @@ Baladi bakeries in Gaza sell bread by the kilo, bake flour that customers bring 
 - **Selling:** a sale in two taps, by weight. Cash or transfer, thermal receipts, and shifts that close with a cash count.
 - **Institutions:** orders for a given day, delivery by actual weight, invoices due later, payments ahead, and account statements.
 - **Customers' flour:** it is weighed and checked, baked for a fee, and given back as a bread balance to draw from.
+- **Initiatives:** flour, fuel or money from a sponsor, with balances of their own. The bread is handed out free with proof of delivery, or sold for less, and the sponsor gets a report.
 - **Production:** every batch is recorded by the baker and confirmed by someone else.
 - **The nightly bread count:** what was baked, sold, delivered and thrown away, against what is really on the shelf.
 - **Stock and purchases:** materials, suppliers and their accounts, and stock counts with approval.
+- **Workers and pay:** attendance, advances paid back in instalments, bonuses and deductions, and payrolls that cannot change once approved, with payslips.
+- **Expenses:** rent, electricity, gas and the rest, paid from the drawer or from outside it.
+- **Reports:** sales, production and waste, shifts, debts, stock, workers, and what a kilo of bread really costs, for any run of working days. Each one prints.
+- **The owner's home page:** today's figures, sales over the last 30 days, the cost of a kilo against its price month by month, and alerts for whatever needs someone.
 - **People:** a role for each job, and a log of changes that nobody can edit.
+
+![Sales over the last 30 days, and the cost of a kilo against its selling price](docs/screenshots/charts.png)
 
 | | |
 | --- | --- |
+| ![The owner's home page: alerts and today's figures](docs/screenshots/home.png) **The owner's home page** | ![The day's baking, batch by batch](docs/screenshots/production.png) **The day's baking** |
 | ![Orders from institutions for tomorrow](docs/screenshots/orders.png) **Tomorrow's orders** | ![The bread count: expected against found](docs/screenshots/bread-count.png) **The nightly bread count** |
-| ![An institution's account statement](docs/screenshots/statement.png) **An institution's account** | ![The day's baking, batch by batch](docs/screenshots/production.png) **The day's baking** |
+| ![An institution's account statement](docs/screenshots/statement.png) **An institution's account** | ![The cost of a kilo, worked out step by step](docs/screenshots/cost.png) **What a kilo costs** |
+| ![A weekly payroll, approved and paid](docs/screenshots/payroll.png) **A week's payroll** | ![An initiative's flour, bread and money](docs/screenshots/initiative.png) **A sponsor's initiative** |
 
 <p align="center">
   <img src="docs/screenshots/sell-phone.png" alt="Selling on a phone" width="30%">
@@ -39,12 +48,12 @@ Baladi bakeries in Gaza sell bread by the kilo, bake flour that customers bring 
 
 ## How it is built
 
-Laravel 13, Livewire 4, Tailwind 4 and MySQL 8.4, on PHP 8.5. It uses no outside service or CDN while running.
+Laravel 13, Livewire 4, Tailwind 4 and MySQL 8.4, on PHP 8.5. It uses no outside service or CDN while running, and the charts are drawn on the server without a chart library.
 
 - **Money and weights are exact:** `decimal` columns and BCMath, never floats.
 - **The database guards the books too:** triggers refuse to change prices or the activity log after they are saved, and nothing financial is deleted, only cancelled with a reason.
 - **Two people at once, or one double tap, cannot spend the same balance or sell twice:** row locks and one-time request tokens.
-- **More than 900 tests** run on real MySQL. Every push is also checked by Larastan and Pint, and for known vulnerabilities.
+- **More than 1,100 tests** run on real MySQL. Every push is also checked by Larastan and Pint, and for known vulnerabilities.
 
 The reasons behind these choices are in the [case study](docs/CASE-STUDY.md).
 
@@ -75,7 +84,7 @@ You need PHP 8.5, Composer, Node 22 or newer, and MySQL 8.4.
 
 3. In `.env`, set `DB_DATABASE=tannour_demo`, your `DB_PASSWORD`, and `DEMO_MODE=true`.
 
-4. Fill it with a week of a made-up bakery's life, and its workers' pay over the weeks before, and open <http://localhost:8000>:
+4. Fill it with two months of a made-up bakery's life (it takes about a minute), and open <http://localhost:8000>:
 
    ```bash
    php artisan demo:reset
@@ -86,7 +95,7 @@ Choose who you are in the bakery and walk in; there is no password. The brand fo
 
 ## Status
 
-Eight of nine planned phases are done. Still to come: reports, the owner's dashboard, and alerts. It has not been used in a real bakery yet.
+All nine planned phases are done. It has not been used in a real bakery yet.
 
 ## License
 
@@ -98,7 +107,7 @@ All rights reserved. You may read the code and run it on your own machine to eva
 
 ## بالعربية
 
-**تنّور** نظام لإدارة مخبز بلدي يبيع الخبز بالكيلو: البيع، وطلبات المؤسسات، وخَبز طحين الزبائن، والإنتاج، والمخزون، ومطابقة الخبز كل ليلة.
+**تنّور** نظام لإدارة مخبز بلدي يبيع الخبز بالكيلو: البيع، وطلبات المؤسسات، وخَبز طحين الزبائن، ومبادرات الجهات الداعمة، والإنتاج، والمخزون، ومطابقة الخبز كل ليلة، والعمال ورواتبهم، والمصاريف، والتقارير، وصفحة لصاحب المخبز فيها أرقام اليوم وتكلفة الكيلو والتنبيهات.
 
 اخترت هذه الفكرة لأن المخابز البلدية انتشرت عندنا في غزة بسبب الحرب، وصار الناس يعتمدون عليها. المشروع للتعلّم ولمعرض أعمالي، ولم يُستخدم في مخبز حقيقي بعد.
 
