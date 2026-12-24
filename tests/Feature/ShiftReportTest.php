@@ -128,7 +128,10 @@ class ShiftReportTest extends TestCase
             ->assertSee('حسب الكاشير')
             ->assertSee('سامي')
             ->assertSee('أغلقها أبو خالد: انقطعت الكهرباء')
-            ->assertSee('عجز');
+            ->assertSee('عجز')
+            // Counted in Arabic: not "فرق في 1" nor "0 فاتورة".
+            ->assertSee('فرق في وردية واحدة')
+            ->assertSee('لا فواتير');
 
         $this->actingAs($this->owner)
             ->get(route('reports.shifts.print', ['from' => '2026-11-18', 'to' => '2026-11-18']))

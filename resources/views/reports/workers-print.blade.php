@@ -1,5 +1,6 @@
 @php
     use App\Enums\AdjustmentKind;
+    use App\Support\Arabic;
     use App\Support\Money;
 
     // Printed documents say "شيكل".
@@ -30,7 +31,7 @@
     </dl>
 
     @if ($totals['unpaid_count'] > 0)
-        <p><strong>{{ $totals['unpaid_count'] === 1 ? 'مسير معتمد لم يُصرف بعد، صافيه' : ($totals['unpaid_count'] === 2 ? 'مسيران معتمدان لم يُصرفا بعد، صافيهما' : $totals['unpaid_count'].' مسيرات معتمدة لم تُصرف بعد، صافيها') }}</strong> {{ $amount($totals['unpaid']) }} (من أي فترة).</p>
+        <p><strong>{{ Arabic::count($totals['unpaid_count'], 'مسير معتمد لم يُصرف بعد، صافيه', 'مسيران معتمدان لم يُصرفا بعد، صافيهما', 'مسيرات معتمدة لم تُصرف بعد، صافيها', 'مسيراً معتمداً لم يُصرف بعد، صافيها') }}</strong> {{ $amount($totals['unpaid']) }} (من أي فترة).</p>
     @endif
 
     @if ($report['workers'] !== [])

@@ -177,7 +177,7 @@ class StockCountApprovalTest extends TestCase
         Livewire::actingAs($this->owner)->test(Show::class, ['count' => $count])
             ->assertSee(['الاعتماد', 'خميرة', 'يخرج', 'ملح', 'يدخل', '25'])
             ->call('approve')
-            ->assertSee(['معتمد', 'أبو خالد', 'سُوّيت 2 مواد']);
+            ->assertSee(['معتمد', 'أبو خالد', 'سُوّيت مادتان']);
 
         Livewire::actingAs($this->owner)->test(MaterialShow::class, ['material' => $this->yeast])
             ->assertSee(['تسوية جرد', 'نقص في الجرد', 'الجرد #'.$count->id])

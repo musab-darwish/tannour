@@ -21,6 +21,7 @@ use App\Models\ProductCount;
 use App\Models\ProductionBatch;
 use App\Models\Shift;
 use App\Models\User;
+use App\Support\Arabic;
 use App\Support\Money;
 use App\Support\Numbers;
 use App\Support\WorkDay;
@@ -118,13 +119,13 @@ class AlertService
         }
 
         $institutions = (int) $overdue->institutions;
-        $to = $institutions === 1 ? 'لمؤسسة واحدة' : ($institutions === 2 ? 'لمؤسستين' : 'لـ '.$this->count($institutions, '', '', 'مؤسسات', 'مؤسسة'));
+        $to = $institutions === 1 ? 'لمؤسسة واحدة' : ($institutions === 2 ? 'لمؤسستين' : 'لـ '.Arabic::count($institutions, '', '', 'مؤسسات', 'مؤسسة'));
 
         return [$this->alert(
             'overdue_invoices',
             'danger',
             'فواتير مؤسسات متأخرة',
-            $this->count($invoices, 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة').' '.$to.'، '.Money::display(bcadd((string) $overdue->owed, '0', 2)),
+            Arabic::count($invoices, 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة').' '.$to.'، '.Money::display(bcadd((string) $overdue->owed, '0', 2)),
             route('reports.debts'),
         )];
     }
@@ -154,7 +155,7 @@ class AlertService
 
         $total = $short->reduce(fn (string $sum, Shift $shift): string => bcadd($sum, ltrim($shift->closingDifference(), '-'), 2), '0.00');
         $largest = $short->first();
-        $detail = $this->count($short->count(), 'وردية واحدة', 'ورديتان', 'ورديات', 'وردية').' أمس واليوم بعجز '.Money::display($total);
+        $detail = Arabic::count($short->count(), 'وردية واحدة', 'ورديتان', 'ورديات', 'وردية').' أمس واليوم بعجز '.Money::display($total);
 
         if ($short->count() > 1) {
             $detail .= '، أكبره '.Money::display(ltrim($largest->closingDifference(), '-')).' في وردية '.$largest->user->name;
@@ -185,7 +186,7 @@ class AlertService
             'bread_count',
             'danger',
             'فرق في مطابقة الخبز فوق الحد',
-            $this->count($over->count(), 'مطابقة واحدة', 'مطابقتان', 'مطابقات', 'مطابقة').' أمس واليوم بفرق أكبر من '.Numbers::ltr(Numbers::trimDecimal($limit)).' كغ',
+            Arabic::count($over->count(), 'مطابقة واحدة', 'مطابقتان', 'مطابقات', 'مطابقة').' أمس واليوم بفرق أكبر من '.Numbers::ltr(Numbers::trimDecimal($limit)).' كغ',
             route('reports.production', $this->yesterdayToToday()),
         )];
     }
@@ -215,7 +216,7 @@ class AlertService
             'pending_batches',
             'warning',
             'دفعات إنتاج لم يؤكدها المراقب',
-            $this->count($batches, 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة').' من أيام سابقة، '.($batches === 1 ? '' : 'أقدمها ').'منذ '.$this->daysSince(WorkDay::of(Carbon::parse((string) $waiting->oldest))),
+            Arabic::count($batches, 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة').' من أيام سابقة، '.($batches === 1 ? '' : 'أقدمها ').'منذ '.$this->daysSince(WorkDay::of(Carbon::parse((string) $waiting->oldest))),
             route('production.verify'),
         )];
     }
@@ -246,7 +247,7 @@ class AlertService
             'pending_transfers',
             'warning',
             'تحويلات بانتظار التأكيد',
-            $this->count($transfers, 'تحويل واحد', 'تحويلان', 'تحويلات', 'تحويلاً').' بـ '.Money::display(bcadd((string) $waiting->total, '0', 2)).'، '.$since,
+            Arabic::count($transfers, 'تحويل واحد', 'تحويلان', 'تحويلات', 'تحويلاً').' بـ '.Money::display(bcadd((string) $waiting->total, '0', 2)).'، '.$since,
             route('transfers.pending'),
         )];
     }
@@ -274,7 +275,7 @@ class AlertService
                 'deposits_low',
                 'warning',
                 'إيداعات طحين قاربت على الانتهاء',
-                $this->count($low, 'إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالاً').' بقي '.$this->pronoun($low, 'فيه', 'فيهما', 'فيها').' أقل من '.Numbers::ltr(Numbers::trimDecimal($minimum)).' كغ خبز',
+                Arabic::count($low, 'إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالاً').' بقي '.$this->pronoun($low, 'فيه', 'فيهما', 'فيها').' أقل من '.Numbers::ltr(Numbers::trimDecimal($minimum)).' كغ خبز',
                 route('flour.deposits'),
             );
         }
@@ -286,7 +287,7 @@ class AlertService
                 'deposits_stale',
                 'neutral',
                 'إيداعات طحين راكدة',
-                $this->count($stale, 'إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالاً').' لم يُسحب '.$this->pronoun($stale, 'منه', 'منهما', 'منها').' خبز منذ '.$this->days($staleDays).' أو أكثر',
+                Arabic::count($stale, 'إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالاً').' لم يُسحب '.$this->pronoun($stale, 'منه', 'منهما', 'منها').' خبز منذ '.$this->days($staleDays).' أو أكثر',
                 route('flour.deposits', ['stale' => 1]),
             );
         }
@@ -317,7 +318,7 @@ class AlertService
             'orders_tomorrow',
             'neutral',
             'طلبات مؤسسات موعدها غداً',
-            $this->count($count, 'طلب واحد', 'طلبان', 'طلبات', 'طلباً').' بـ '.Numbers::ltr(Numbers::trimDecimal(bcadd((string) $orders->kg, '0', 3))).' كغ',
+            Arabic::count($count, 'طلب واحد', 'طلبان', 'طلبات', 'طلباً').' بـ '.Numbers::ltr(Numbers::trimDecimal(bcadd((string) $orders->kg, '0', 3))).' كغ',
             route('orders.index'),
         )];
     }
@@ -362,20 +363,6 @@ class AlertService
         return ['from' => $today->subDay()->toDateString(), 'to' => $today->toDateString()];
     }
 
-    /**
-     * A count in Arabic: one and two have their own words, 3–10 take the
-     * plural, 11 and up the singular.
-     */
-    private function count(int $count, string $one, string $two, string $few, string $many): string
-    {
-        return match (true) {
-            $count === 1 => $one,
-            $count === 2 => $two,
-            $count <= 10 => "{$count} {$few}",
-            default => "{$count} {$many}",
-        };
-    }
-
     /** "in it", "in both", "in them": the word that follows the count. */
     private function pronoun(int $count, string $one, string $two, string $more): string
     {
@@ -388,7 +375,7 @@ class AlertService
 
     private function days(int $days): string
     {
-        return $this->count($days, 'يوم واحد', 'يومين', 'أيام', 'يوماً');
+        return Arabic::count($days, 'يوم واحد', 'يومين', 'أيام', 'يوماً');
     }
 
     private function daysSince(CarbonInterface $day): string

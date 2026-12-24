@@ -1,4 +1,5 @@
 @php
+    use App\Support\Arabic;
     use App\Support\Money;
 
     $totals = $report['totals'];
@@ -44,7 +45,7 @@
 
     @if ($totals['unpaid_count'] > 0)
         <p class="rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-ink">
-            {{ $totals['unpaid_count'] === 1 ? 'مسير معتمد لم يُصرف بعد، صافيه' : ($totals['unpaid_count'] === 2 ? 'مسيران معتمدان لم يُصرفا بعد، صافيهما' : $totals['unpaid_count'].' مسيرات معتمدة لم تُصرف بعد، صافيها') }} {{ Money::display($totals['unpaid']) }} (من أي فترة).
+            {{ Arabic::count($totals['unpaid_count'], 'مسير معتمد لم يُصرف بعد، صافيه', 'مسيران معتمدان لم يُصرفا بعد، صافيهما', 'مسيرات معتمدة لم تُصرف بعد، صافيها', 'مسيراً معتمداً لم يُصرف بعد، صافيها') }} {{ Money::display($totals['unpaid']) }} (من أي فترة).
         </p>
     @endif
 

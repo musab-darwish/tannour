@@ -76,7 +76,7 @@
 
             @if ($exceedsBags)
                 <p role="alert" class="animate-fade-in rounded-md bg-warning-soft px-3 py-2.5 text-sm font-medium text-warning-ink">
-                    الوزن أكبر من {{ $bagsCount }} كيس كامل. الأعدل أن يُحاسَب الزبون بالكيلو.
+                    الوزن أكبر من {{ \App\Support\Arabic::count($bagsCount, 'كيس واحد كامل', 'كيسين كاملين', 'أكياس كاملة', 'كيساً كاملاً') }}. الأعدل أن يُحاسَب الزبون بالكيلو.
                 </p>
             @endif
         @endif

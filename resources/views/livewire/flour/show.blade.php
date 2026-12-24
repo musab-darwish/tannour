@@ -38,7 +38,7 @@
                 <dt class="text-sm text-ink-muted">الطحين</dt>
                 <dd class="text-xl font-bold"><span dir="ltr" class="tabular-nums">{{ $trim($deposit->flour_kg) }}</span> كغ</dd>
                 <dd class="text-sm text-ink-muted">
-                    {{ $deposit->pricing_mode->label() }}@if ($deposit->bags_count): {{ $deposit->bags_count }} كيس @endif
+                    {{ $deposit->pricing_mode->label() }}@if ($deposit->bags_count): {{ \App\Support\Arabic::count($deposit->bags_count, 'كيس واحد', 'كيسان', 'أكياس', 'كيساً') }} @endif
                 </dd>
             </div>
             <div>
@@ -121,7 +121,7 @@
 
             @if ($exceedsBags)
                 <p role="alert" class="rounded-md bg-warning-soft px-3 py-2.5 text-sm font-medium text-warning-ink">
-                    الوزن أكبر من {{ $deposit->bags_count }} كيس كامل. الأعدل أن يُحاسَب الزبون بالكيلو.
+                    الوزن أكبر من {{ \App\Support\Arabic::count($deposit->bags_count, 'كيس واحد كامل', 'كيسين كاملين', 'أكياس كاملة', 'كيساً كاملاً') }}. الأعدل أن يُحاسَب الزبون بالكيلو.
                 </p>
             @endif
 

@@ -1,5 +1,6 @@
 @php
     use App\Services\DebtReportService;
+    use App\Support\Arabic;
     use App\Support\Money;
 
     // Printed documents say "شيكل".
@@ -8,12 +9,7 @@
     $weOwe = $report['supplier_totals'];
     $netAmount = bcsub($owedToUs['owed'], $weOwe['owed'], 2);
     $net = bccomp($netAmount, '0', 2);
-    $late = fn (int $days): string => match (true) {
-        $days === 1 => 'يوم واحد',
-        $days === 2 => 'يومين',
-        $days <= 10 => $days.' أيام',
-        default => $days.' يوماً',
-    };
+    $late = fn (int $days): string => Arabic::count($days, 'يوم واحد', 'يومين', 'أيام', 'يوماً');
 @endphp
 
 <x-print-sheet :title="'تقرير الديون، '.today()->translatedFormat('j F Y')" :bakery="$bakery" :has-logo="$hasLogo">

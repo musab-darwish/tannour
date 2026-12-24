@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AttendanceStatus;
-use App\Support\Numbers;
+use App\Support\Arabic;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -37,7 +37,7 @@ class Attendance extends Model
     /** "نصف يوم، 4 ساعات". */
     public function label(): string
     {
-        return $this->status->label().($this->hours === null ? '' : '، '.Numbers::trimDecimal($this->hours).' ساعة');
+        return $this->status->label().($this->hours === null ? '' : '، '.Arabic::hours($this->hours));
     }
 
     /**

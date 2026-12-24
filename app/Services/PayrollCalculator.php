@@ -11,6 +11,7 @@ use App\Models\PayrollAdvanceDeduction;
 use App\Models\Worker;
 use App\Models\WorkerAdjustment;
 use App\Models\WorkerAdvance;
+use App\Support\Arabic;
 use App\Support\Money;
 use App\Support\PayrollLine;
 use Carbon\CarbonImmutable;
@@ -146,7 +147,7 @@ class PayrollCalculator
         }
 
         if ($withoutWage > 0) {
-            $warnings[] = "{$withoutWage} يوماً بلا أجر محدد لم تُحسب.";
+            $warnings[] = Arabic::count($withoutWage, 'يوم واحد بلا أجر محدد لم يُحسب', 'يومان بلا أجر محدد لم يُحسبا', 'أيام بلا أجر محدد لم تُحسب', 'يوماً بلا أجر محدد لم يُحسب').'.';
         }
 
         $wage = bcround($wage, 2);

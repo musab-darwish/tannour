@@ -92,13 +92,7 @@
 
             <dl class="grid grid-cols-2 gap-3 md:grid-cols-4">
                 @php
-                    $invoices = fn (int $count): string => match (true) {
-                        $count === 0 => 'لا فواتير',
-                        $count === 1 => 'فاتورة واحدة',
-                        $count === 2 => 'فاتورتان',
-                        $count <= 10 => $count.' فواتير',
-                        default => $count.' فاتورة',
-                    };
+                    $invoices = fn (int $count): string => $count === 0 ? 'لا فواتير' : \App\Support\Arabic::count($count, 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة');
                 @endphp
                 @foreach ([
                     ['المبيعات', $today['sales_total'], $invoices($today['sales_count'])],
@@ -120,7 +114,7 @@
                     <dd class="mt-1 text-xl font-bold sm:text-2xl">{{ \App\Support\Numbers::ltr(\App\Support\Numbers::trimDecimal($today['bread'])) }} <span class="text-base font-medium">كغ</span></dd>
                     <dd class="text-sm text-ink-muted">
                         @if ($today['pending_batches'] > 0)
-                            <span class="text-warning-ink">{{ match (true) { $today['pending_batches'] === 1 => 'دفعة تنتظر', $today['pending_batches'] === 2 => 'دفعتان تنتظران', $today['pending_batches'] <= 10 => $today['pending_batches'].' دفعات تنتظر', default => $today['pending_batches'].' دفعة تنتظر' } }} التأكيد</span>
+                            <span class="text-warning-ink">{{ \App\Support\Arabic::count($today['pending_batches'], 'دفعة تنتظر', 'دفعتان تنتظران', 'دفعات تنتظر', 'دفعة تنتظر') }} التأكيد</span>
                         @else
                             جيد، بعد الهدر
                         @endif
@@ -134,7 +128,7 @@
                 <div class="rounded-lg border border-line bg-surface p-4">
                     <dt class="text-sm text-ink-muted">في الأدراج الآن</dt>
                     <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$inDrawers" /></dd>
-                    <dd class="text-sm text-ink-muted">{{ match ($openShifts->count()) { 0 => 'لا وردية مفتوحة', 1 => 'وردية مفتوحة واحدة', 2 => 'ورديتان مفتوحتان', default => $openShifts->count().' ورديات مفتوحة' } }}</dd>
+                    <dd class="text-sm text-ink-muted">{{ $openShifts->isEmpty() ? 'لا وردية مفتوحة' : \App\Support\Arabic::count($openShifts->count(), 'وردية مفتوحة واحدة', 'ورديتان مفتوحتان', 'ورديات مفتوحة', 'وردية مفتوحة') }}</dd>
                 </div>
                 @if ($debts)
                     <div @class(['rounded-lg border p-4', 'border-line bg-surface' => bccomp($debts['overdue'], '0', 2) === 0, 'border-danger/40 bg-danger-soft' => bccomp($debts['overdue'], '0', 2) > 0])>
@@ -153,7 +147,7 @@
 
             @if ($today['cancelled_count'] > 0)
                 <p class="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
-                    {{ match ($today['cancelled_count']) { 1 => 'أُلغيت اليوم فاتورة واحدة.', 2 => 'أُلغيت اليوم فاتورتان.', default => 'أُلغيت اليوم '.$today['cancelled_count'].($today['cancelled_count'] <= 10 ? ' فواتير.' : ' فاتورة.') } }}
+                    أُلغيت اليوم {{ \App\Support\Arabic::count($today['cancelled_count'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }}.
                     <a href="{{ route('invoices.index', ['status' => 'cancelled']) }}" wire:navigate class="font-medium underline underline-offset-4">عرضها</a>
                 </p>
             @endif
@@ -178,14 +172,14 @@
         @endphp
         <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="sales-chart-title">
             <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 id="sales-chart-title" class="text-lg font-bold">المبيعات، آخر {{ count($salesDays) }} يوماً</h2>
+                <h2 id="sales-chart-title" class="text-lg font-bold">المبيعات، آخر {{ \App\Support\Arabic::count(count($salesDays), 'يوم', 'يومين', 'أيام', 'يوماً') }}</h2>
                 <p class="text-sm text-ink-muted">
                     المجموع <x-money :amount="$salesTotal" />،
                     ومعدل يوم البيع <x-money :amount="$finished === [] ? '0.00' : bcdiv($finishedTotal, (string) count($finished), 2)" />
                 </p>
             </div>
 
-            <x-chart.bars :bars="$bars" :label="'المبيعات اليومية لآخر '.count($salesDays).' يوماً، مجموعها '.\App\Support\Money::display($salesTotal).'. الأرقام في الجدول تحت الرسم.'">
+            <x-chart.bars :bars="$bars" :label="'المبيعات اليومية لآخر '.\App\Support\Arabic::count(count($salesDays), 'يوم', 'يومين', 'أيام', 'يوماً').'، مجموعها '.\App\Support\Money::display($salesTotal).'. الأرقام في الجدول تحت الرسم.'">
                 <p class="text-xs text-ink-muted">عمود اليوم أفتح لأن اليوم لم ينتهِ.</p>
                 <details class="group">
                     <summary class="cursor-pointer text-sm font-medium text-crust">الأرقام يوماً بيوم</summary>
@@ -237,7 +231,7 @@
             @endphp
             <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="cost-chart-title">
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <h2 id="cost-chart-title" class="text-lg font-bold">تكلفة الكيلو وسعر بيعه، آخر {{ count($costMonths) }} أشهر</h2>
+                    <h2 id="cost-chart-title" class="text-lg font-bold">تكلفة الكيلو وسعر بيعه، آخر {{ \App\Support\Arabic::count(count($costMonths), 'شهر', 'شهرين', 'أشهر', 'شهراً') }}</h2>
                     <a href="{{ route('reports.cost', ['from' => $latestMonth['from'], 'to' => $latestMonth['to']]) }}" wire:navigate class="text-sm text-crust underline-offset-4 hover:underline">تقرير التكلفة</a>
                 </div>
 
@@ -250,7 +244,7 @@
                             ['name' => 'سعر البيع', 'tone' => 'wheat', 'values' => array_column($costMonths, 'price')],
                         ]"
                         :points="$points"
-                        :label="'تكلفة الكيلو وسعر بيعه شهرياً لآخر '.count($costMonths).' أشهر. الأرقام في الجدول تحت الرسم.'"
+                        :label="'تكلفة الكيلو وسعر بيعه شهرياً لآخر '.\App\Support\Arabic::count(count($costMonths), 'شهر', 'شهرين', 'أشهر', 'شهراً').'. الأرقام في الجدول تحت الرسم.'"
                     >
                         <details>
                             <summary class="cursor-pointer text-sm font-medium text-crust">الأرقام شهراً بشهر</summary>

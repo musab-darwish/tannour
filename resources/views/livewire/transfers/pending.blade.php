@@ -90,7 +90,7 @@
         @endforelse
     @else
         @if ($decided->isEmpty())
-            <p class="rounded-lg border border-dashed border-line bg-surface px-4 py-6 text-center text-ink-muted">لم تُقرَّر حوالات في آخر {{ \App\Livewire\Transfers\Pending::RECENT_DAYS }} أيام.</p>
+            <p class="rounded-lg border border-dashed border-line bg-surface px-4 py-6 text-center text-ink-muted">لم تُقرَّر حوالات في آخر {{ \App\Support\Arabic::count(\App\Livewire\Transfers\Pending::RECENT_DAYS, 'يوم', 'يومين', 'أيام', 'يوماً') }}.</p>
         @else
             <ul class="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-4">
                 @foreach ($decided as $transfer)

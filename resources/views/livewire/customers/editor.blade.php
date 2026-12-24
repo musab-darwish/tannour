@@ -66,7 +66,7 @@
                     inputmode="numeric"
                     autocomplete="off"
                     :placeholder="$defaultTerms"
-                    :hint="'تُستحق فاتورة كل تسليم بعد هذه الأيام. فارغة: الافتراضية ('.$defaultTerms.' يوماً). صفر: يوم التسليم.'"
+                    :hint="'تُستحق فاتورة كل تسليم بعد هذه الأيام. فارغة: الافتراضية ('.\App\Support\Arabic::count((int) $defaultTerms, 'يوم واحد', 'يومان', 'أيام', 'يوماً').'). صفر: يوم التسليم.'"
                     ltr
                 />
             </div>

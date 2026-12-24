@@ -1,4 +1,5 @@
 @php
+    use App\Support\Arabic;
     use App\Support\Money;
     use App\Support\Numbers;
 
@@ -67,7 +68,7 @@
             </tbody>
         </table>
         @if ($received['pending_count'] > 0)
-            <p>{{ $received['pending_count'] === 1 ? 'وتحويل واحد' : 'و'.$received['pending_count'].' تحويلات' }} بانتظار التأكيد بمبلغ {{ $amount($received['pending']) }}، لا تُحسب حتى تُؤكَّد.</p>
+            <p>و{{ Arabic::count($received['pending_count'], 'تحويل واحد', 'تحويلان', 'تحويلات', 'تحويلاً') }} بانتظار التأكيد بمبلغ {{ $amount($received['pending']) }}، لا تُحسب حتى تُؤكَّد.</p>
         @endif
     </section>
 

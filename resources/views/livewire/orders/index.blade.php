@@ -36,13 +36,7 @@
                     {{-- What to bake for institutions that day, to plan the ovens. --}}
                     @php
                         $count = $group['orders']->count();
-                        // Arabic counting: طلب واحد، طلبين، 3 طلبات، 11 طلباً.
-                        $orders = match (true) {
-                            $count === 1 => 'طلب واحد',
-                            $count === 2 => 'طلبين',
-                            $count <= 10 => $count.' طلبات',
-                            default => $count.' طلباً',
-                        };
+                        $orders = \App\Support\Arabic::count($count, 'طلب واحد', 'طلبين', 'طلبات', 'طلباً');
                     @endphp
                     <p class="text-sm text-ink-muted">
                         المجموع <span dir="ltr" class="font-bold text-ink tabular-nums">{{ $trim($group['kilos']) }}</span> كغ

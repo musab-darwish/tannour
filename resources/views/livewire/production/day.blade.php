@@ -22,7 +22,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-warning-ink" role="status">
                 <p>
                     <span class="font-bold tabular-nums">{{ $pending }}</span>
-                    {{ $pending === 1 ? 'دفعة بانتظار التأكيد' : 'دفعات بانتظار التأكيد' }}: أرقام هذا اليوم ليست نهائية بعد.
+                    {{ \App\Support\Arabic::count($pending, 'دفعة بانتظار التأكيد', 'دفعتان بانتظار التأكيد', 'دفعات بانتظار التأكيد', 'دفعة بانتظار التأكيد') }}: أرقام هذا اليوم ليست نهائية بعد.
                 </p>
                 @can(\App\Enums\Permission::VerifyProduction->value)
                     <x-button-link :href="route('production.verify')" variant="secondary" size="sm">تأكيد الإنتاج</x-button-link>
@@ -37,7 +37,7 @@
                 <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-label="مجاميع {{ $product['name'] }}">
                     <h3 class="flex flex-wrap items-baseline gap-x-2 text-lg font-bold">
                         {{ $product['name'] }}
-                        <span class="text-sm font-normal text-ink-muted tabular-nums">{{ $product['batches'] }} {{ $product['batches'] === 1 ? 'دفعة' : 'دفعات' }}</span>
+                        <span class="text-sm font-normal text-ink-muted tabular-nums">{{ \App\Support\Arabic::count($product['batches'], 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة') }}</span>
                     </h3>
 
                     <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">

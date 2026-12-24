@@ -1,6 +1,6 @@
 @php
+    use App\Support\Arabic;
     use App\Support\Money;
-    use App\Support\Numbers;
 @endphp
 
 <div class="mx-auto flex max-w-5xl flex-col gap-5">
@@ -154,7 +154,7 @@
             <x-money :amount="$totals['advances']" class="text-xl font-bold" />
         </div>
         <div class="rounded-lg border border-crust/40 bg-wheat-soft px-4 py-3">
-            <p class="text-sm text-ink-muted">الصافي للصرف ({{ $payroll->items->count() }} عمال)</p>
+            <p class="text-sm text-ink-muted">الصافي للصرف ({{ Arabic::count($payroll->items->count(), 'عامل واحد', 'عاملان', 'عمال', 'عاملاً') }})</p>
             <x-money :amount="$payroll->total_net" class="text-xl font-bold" />
         </div>
     </div>
@@ -189,7 +189,7 @@
                                 </span>
                             @endforeach
                             @if ($item->days_unrecorded > 0)
-                                <span class="text-sm font-normal text-ink-muted">{{ $item->days_unrecorded }} أيام بلا حضور مسجل</span>
+                                <span class="text-sm font-normal text-ink-muted">{{ Arabic::count($item->days_unrecorded, 'يوم واحد', 'يومان', 'أيام', 'يوماً') }} بلا حضور مسجل</span>
                             @endif
                             @unless ($payroll->isCancelled())
                                 <a href="{{ route('payroll.payslips', ['payroll' => $payroll, 'worker' => $item->worker_id]) }}" target="_blank" rel="noopener" class="w-fit text-sm font-normal text-crust hover:underline">طباعة قسيمته</a>
@@ -199,7 +199,7 @@
                     <td data-label="الأيام" class="text-sm">
                         {{ collect(['حاضر' => $item->days_present, 'نصف يوم' => $item->days_half, 'إجازة' => $item->days_leave, 'غائب' => $item->days_absent])->filter()->map(fn ($count, $label) => $label.' '.$count)->implode('، ') ?: '—' }}
                         @if (bccomp($item->hours, '0', 2) > 0)
-                            <span class="block text-ink-muted">{{ Numbers::trimDecimal($item->hours) }} ساعة</span>
+                            <span class="block text-ink-muted">{{ Arabic::hours($item->hours) }}</span>
                         @endif
                     </td>
                     <td data-label="أجر الحضور"><x-money :amount="$item->wage" /></td>

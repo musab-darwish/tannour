@@ -1,6 +1,7 @@
 @php
     use App\Enums\ProductionBatchStatus;
     use App\Enums\QualityRating;
+    use App\Support\Arabic;
     use App\Support\Numbers;
 
     $kg = fn (string $value): string => Numbers::trimDecimal($value).' كغ';
@@ -15,7 +16,7 @@
         <h1>تقرير الإنتاج والهدر</h1>
         <p>{{ $period->label() }}@unless ($period->isSingleDay()) (عدد الأيام: {{ $period->days() }})@endunless</p>
         @if ($report['statuses']['pending'] > 0)
-            <p class="muted">فيه {{ $report['statuses']['pending'] }} دفعات بانتظار التأكيد: الأرقام ليست نهائية.</p>
+            <p class="muted">فيه {{ Arabic::count($report['statuses']['pending'], 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة') }} بانتظار التأكيد: الأرقام ليست نهائية.</p>
         @endif
     </x-slot>
 

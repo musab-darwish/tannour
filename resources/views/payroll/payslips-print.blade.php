@@ -1,14 +1,14 @@
 @php
     use App\Enums\AdjustmentKind;
+    use App\Support\Arabic;
     use App\Support\Money;
-    use App\Support\Numbers;
 
     $shekel = fn (string $amount): string => Money::format($amount).' شيكل';
     $days = fn ($item): string => collect([
         'حاضر' => $item->days_present, 'نصف يوم' => $item->days_half, 'إجازة' => $item->days_leave,
         'غائب' => $item->days_absent, 'بلا حضور مسجل' => $item->days_unrecorded,
     ])->filter()->map(fn ($count, $label) => $label.' '.$count)
-        ->when(bccomp((string) $item->hours, '0', 2) > 0, fn ($parts) => $parts->push(Numbers::trimDecimal($item->hours).' ساعة'))
+        ->when(bccomp((string) $item->hours, '0', 2) > 0, fn ($parts) => $parts->push(Arabic::hours((string) $item->hours)))
         ->implode('، ') ?: 'لا أيام';
 @endphp
 

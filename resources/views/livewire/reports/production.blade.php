@@ -1,6 +1,7 @@
 @php
     use App\Enums\ProductionBatchStatus;
     use App\Enums\QualityRating;
+    use App\Support\Arabic;
     use App\Support\Numbers;
 
     $kg = fn (string $value): string => Numbers::trimDecimal($value).' كغ';
@@ -22,7 +23,7 @@
 
     @if ($report['statuses']['pending'] > 0)
         <p class="rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-ink">
-            {{ $report['statuses']['pending'] === 1 ? 'دفعة واحدة' : $report['statuses']['pending'].' دفعات' }} بانتظار تأكيد المراقب: الأرقام ليست نهائية قبل تأكيدها.
+            {{ Arabic::count($report['statuses']['pending'], 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة') }} بانتظار تأكيد المراقب: الأرقام ليست نهائية قبل تأكيدها.
         </p>
     @endif
 

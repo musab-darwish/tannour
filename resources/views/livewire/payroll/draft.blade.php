@@ -1,6 +1,6 @@
 @php
+    use App\Support\Arabic;
     use App\Support\Money;
-    use App\Support\Numbers;
     use App\Support\WorkDay;
 
     $today = WorkDay::today();
@@ -45,13 +45,13 @@
                 <x-money :amount="$totals['advances']" class="text-xl font-bold" />
             </div>
             <div class="rounded-lg border border-crust/40 bg-wheat-soft px-4 py-3">
-                <p class="text-sm text-ink-muted">الصافي للصرف ({{ count($lines) }} عمال)</p>
+                <p class="text-sm text-ink-muted">الصافي للصرف ({{ Arabic::count(count($lines), 'عامل واحد', 'عاملان', 'عمال', 'عاملاً') }})</p>
                 <x-money :amount="$totals['net']" class="text-xl font-bold" />
             </div>
         </div>
 
         @if ($warnings > 0)
-            <p class="text-sm font-medium text-warning-ink">{{ $warnings }} من العمال عندهم ما يُراجَع قبل الاعتماد (مبيّن تحت أسمائهم).</p>
+            <p class="text-sm font-medium text-warning-ink">{{ Arabic::count($warnings, 'عامل واحد عنده ما يُراجَع قبل الاعتماد (مبيّن تحت اسمه)', 'عاملان عندهما ما يُراجَع قبل الاعتماد (مبيّن تحت اسميهما)', 'عمال عندهم ما يُراجَع قبل الاعتماد (مبيّن تحت أسمائهم)', 'عاملاً عندهم ما يُراجَع قبل الاعتماد (مبيّن تحت أسمائهم)') }}.</p>
         @endif
 
         @if ($covering)
@@ -69,7 +69,7 @@
                     <p class="text-sm text-ink-muted">بعد الاعتماد تُجمَّد الأرقام، ويُحسب ما خُصم من السلف.</p>
                     <x-confirm
                         title="اعتماد المسير؟"
-                        :message="'الصافي للصرف '.Money::display($totals['net']).' ('.count($lines).' عمال).'.($warnings > 0 ? ' عند '.$warnings.' منهم ما يُراجَع (مبيّن تحت أسمائهم).' : '').' الأرقام لا تتغير بعد الاعتماد.'"
+                        :message="'الصافي للصرف '.Money::display($totals['net']).' ('.Arabic::count(count($lines), 'عامل واحد', 'عاملان', 'عمال', 'عاملاً').').'.($warnings > 0 ? ' عند '.match ($warnings) { 1 => 'واحد', 2 => 'اثنين', default => (string) $warnings }.' منهم ما يُراجَع (مبيّن تحت أسمائهم).' : '').' الأرقام لا تتغير بعد الاعتماد.'"
                         confirm-label="اعتماد"
                         tone="primary"
                         wire:click="approve"
@@ -116,7 +116,7 @@
                                         <span class="text-sm font-normal text-ink-muted">قسط سلفة {{ Money::display($installment['advance']->amount) }}: {{ Money::display($installment['taken']) }}</span>
                                     @endforeach
                                     @if ($pastUnrecorded > 0)
-                                        <span class="text-sm font-medium text-warning-ink">{{ $pastUnrecorded }} أيام بلا حضور مسجل</span>
+                                        <span class="text-sm font-medium text-warning-ink">{{ Arabic::count($pastUnrecorded, 'يوم واحد', 'يومان', 'أيام', 'يوماً') }} بلا حضور مسجل</span>
                                     @endif
                                     @foreach ($line->warnings as $warning)
                                         <span @class(['text-sm font-medium', 'text-danger-ink' => $line->isNegative(), 'text-warning-ink' => ! $line->isNegative()])>{{ $warning }}</span>
@@ -126,7 +126,7 @@
                             <td data-label="الأيام" class="text-sm">
                                 {{ collect($line->days)->filter()->map(fn ($count, $status) => $statusLabels[$status].' '.$count)->implode('، ') ?: '—' }}
                                 @if (bccomp($line->hours, '0', 2) > 0)
-                                    <span class="block text-ink-muted">{{ Numbers::trimDecimal($line->hours) }} ساعة</span>
+                                    <span class="block text-ink-muted">{{ Arabic::hours($line->hours) }}</span>
                                 @endif
                             </td>
                             <td data-label="أجر الحضور"><x-money :amount="$line->wage" /></td>

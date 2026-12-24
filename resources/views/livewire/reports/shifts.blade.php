@@ -1,4 +1,5 @@
 @php
+    use App\Support\Arabic;
     use App\Support\Money;
 
     $totals = $report['totals'];
@@ -18,7 +19,7 @@
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-sm text-ink-muted">الورديات المغلقة</p>
-            <p class="text-xl font-bold">{{ $totals['closed'] }}@if ($totals['open'] > 0) <span class="text-sm font-medium text-warning-ink">و{{ $totals['open'] }} مفتوحة</span>@endif</p>
+            <p class="text-xl font-bold">{{ $totals['closed'] }}@if ($totals['open'] > 0) <span class="text-sm font-medium text-warning-ink">ومعها {{ Arabic::count($totals['open'], 'وردية مفتوحة', 'ورديتان مفتوحتان', 'ورديات مفتوحة', 'وردية مفتوحة') }}</span>@endif</p>
         </div>
         <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-sm text-ink-muted">العجز</p>
@@ -36,7 +37,7 @@
 
     @if ($totals['handover_off'] > 0)
         <p class="rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-ink">
-            {{ $totals['handover_off'] === 1 ? 'وردية واحدة فُتحت' : $totals['handover_off'].' ورديات فُتحت' }} بمبلغ يختلف عما تركته الوردية قبلها في الدرج (مبيّن تحت كل وردية).
+            {{ Arabic::count($totals['handover_off'], 'وردية واحدة فُتحت', 'ورديتان فُتحتا', 'ورديات فُتحت', 'وردية فُتحت') }} بمبلغ يختلف عما تركته الوردية قبلها في الدرج (مبيّن تحت كل وردية).
         </p>
     @endif
 
@@ -65,7 +66,7 @@
                                 <span class="flex flex-col gap-0.5">
                                     {{ $cashier['user']->name }}
                                     @if ($cashier['off'] > 0)
-                                        <span class="text-sm font-normal text-ink-muted">فرق في {{ $cashier['off'] }} من ورديّاته{{ $cashier['worst'] ? '، أكبر عجز '.Money::display($cashier['worst']) : '' }}</span>
+                                        <span class="text-sm font-normal text-ink-muted">فرق في {{ Arabic::count($cashier['off'], 'وردية واحدة', 'ورديتين', 'ورديات', 'وردية') }}{{ $cashier['worst'] ? '، أكبر عجز '.Money::display($cashier['worst']) : '' }}</span>
                                     @endif
                                 </span>
                             </td>
@@ -77,7 +78,7 @@
                             <td data-label="الزيادة"><x-money :amount="$cashier['over']" /></td>
                             <td data-label="الخصومات">
                                 @if ($cashier['discounts'] > 0)
-                                    <x-money :amount="$cashier['discounts_total']" /> في {{ $cashier['discounts'] === 1 ? 'فاتورة واحدة' : $cashier['discounts'].' فواتير' }}
+                                    <x-money :amount="$cashier['discounts_total']" /> في {{ Arabic::count($cashier['discounts'], 'فاتورة واحدة', 'فاتورتين', 'فواتير', 'فاتورة') }}
                                 @else
                                     —
                                 @endif
@@ -97,7 +98,7 @@
                     <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3" wire:key="open-{{ $line['shift']->id }}">
                         <span>
                             {{ $line['shift']->user->name }}
-                            <span class="block text-sm text-ink-muted">فُتحت {{ $line['shift']->opened_at->translatedFormat('l j F، H:i') }}، {{ $line['sales'] }} فاتورة حتى الآن</span>
+                            <span class="block text-sm text-ink-muted">فُتحت {{ $line['shift']->opened_at->translatedFormat('l j F، H:i') }}، {{ $line['sales'] === 0 ? 'لا فواتير' : Arabic::count($line['sales'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }} حتى الآن</span>
                         </span>
                         @if ($line['forgotten'])
                             <x-badge tone="danger">منسية من يوم سابق</x-badge>
@@ -133,7 +134,7 @@
                                     <span class="text-sm font-normal text-ink-muted">
                                         {{ $shift->opened_at->translatedFormat('l j F') }}،
                                         <span dir="ltr">{{ $shift->opened_at->format('H:i') }}–{{ $shift->closed_at->format('H:i') }}</span>،
-                                        {{ $line['sales'] }} فاتورة
+                                        {{ $line['sales'] === 0 ? 'لا فواتير' : Arabic::count($line['sales'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }}
                                     </span>
                                     @if ($line['closed_by_other'])
                                         <span class="text-sm font-medium text-warning-ink">أغلقها {{ $shift->closedBy?->name }}: {{ $shift->close_note }}</span>

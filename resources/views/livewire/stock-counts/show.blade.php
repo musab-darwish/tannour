@@ -12,7 +12,7 @@
         <div role="note" class="rounded-md bg-success-soft px-4 py-3 text-success-ink">
             <p class="font-bold">معتمد</p>
             {{-- One line: a line break before "،" or "." would show as a space. --}}
-            <p class="mt-1">اعتمده {{ $count->decidedBy?->name }} في {{ $count->decided_at->translatedFormat('j F Y، H:i') }}{{ $count->decided_by === $count->submitted_by ? ' (وهو من أرسله)' : '' }}{{ $adjusted->isEmpty() ? '. كل المواد طابقت المسجّل، فلم تلزم تسوية.' : '، وسُوّيت '.$adjusted->count().' '.($adjusted->count() === 1 ? 'مادة' : 'مواد').' في المخزن بحركة "تسوية جرد".' }}</p>
+            <p class="mt-1">اعتمده {{ $count->decidedBy?->name }} في {{ $count->decided_at->translatedFormat('j F Y، H:i') }}{{ $count->decided_by === $count->submitted_by ? ' (وهو من أرسله)' : '' }}{{ $adjusted->isEmpty() ? '. كل المواد طابقت المسجّل، فلم تلزم تسوية.' : '، وسُوّيت '.\App\Support\Arabic::count($adjusted->count(), 'مادة واحدة', 'مادتان', 'مواد', 'مادة').' في المخزن بحركة "تسوية جرد".' }}</p>
         </div>
     @elseif ($count->status === \App\Enums\StockCountStatus::Rejected)
         <div role="note" class="rounded-md bg-danger-soft px-4 py-3 text-danger-ink">

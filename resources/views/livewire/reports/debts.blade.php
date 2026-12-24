@@ -1,17 +1,13 @@
 @php
     use App\Services\DebtReportService;
+    use App\Support\Arabic;
     use App\Support\Money;
 
     $owedToUs = $report['institution_totals'];
     $weOwe = $report['supplier_totals'];
     $netAmount = bcsub($owedToUs['owed'], $weOwe['owed'], 2);
     $net = bccomp($netAmount, '0', 2);
-    $late = fn (int $days): string => match (true) {
-        $days === 1 => 'يوم واحد',
-        $days === 2 => 'يومين',
-        $days <= 10 => $days.' أيام',
-        default => $days.' يوماً',
-    };
+    $late = fn (int $days): string => Arabic::count($days, 'يوم واحد', 'يومين', 'أيام', 'يوماً');
 @endphp
 
 <div class="mx-auto flex max-w-5xl flex-col gap-5">
@@ -78,7 +74,7 @@
                                     </span>
                                     @if ($row['days_late'] !== null)
                                         <span class="text-sm font-medium text-danger-ink">
-                                            {{ match (true) { $row['overdue_invoices'] === 1 => 'فاتورة متأخرة', $row['overdue_invoices'] === 2 => 'فاتورتان متأخرتان', $row['overdue_invoices'] <= 10 => $row['overdue_invoices'].' فواتير متأخرة', default => $row['overdue_invoices'].' فاتورة متأخرة' } }}، أقدمها منذ {{ $late($row['days_late']) }}
+                                            {{ Arabic::count($row['overdue_invoices'], 'فاتورة متأخرة', 'فاتورتان متأخرتان', 'فواتير متأخرة', 'فاتورة متأخرة') }}، أقدمها منذ {{ $late($row['days_late']) }}
                                         </span>
                                     @endif
                                 </span>

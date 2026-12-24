@@ -1,4 +1,5 @@
 @php
+    use App\Support\Arabic;
     use App\Support\Money;
 
     // Printed documents say "شيكل".
@@ -15,7 +16,7 @@
     </x-slot>
 
     <dl class="figures">
-        <div><dt>الورديات المغلقة</dt><dd>{{ $totals['closed'] }}@if ($totals['open'] > 0) (و{{ $totals['open'] }} مفتوحة)@endif</dd></div>
+        <div><dt>الورديات المغلقة</dt><dd>{{ $totals['closed'] }}@if ($totals['open'] > 0) (ومعها {{ Arabic::count($totals['open'], 'وردية مفتوحة', 'ورديتان مفتوحتان', 'ورديات مفتوحة', 'وردية مفتوحة') }})@endif</dd></div>
         <div><dt>العجز</dt><dd>{{ $amount($totals['short']) }}</dd></div>
         <div><dt>الزيادة</dt><dd>{{ $amount($totals['over']) }}</dd></div>
         <div><dt>النقد المُسلَّم</dt><dd>{{ $amount($totals['handed_over']) }}</dd></div>
@@ -38,7 +39,7 @@
                             <td>{{ $amount($cashier['transfers']) }}</td>
                             <td>{{ $amount($cashier['short']) }}</td>
                             <td>{{ $amount($cashier['over']) }}</td>
-                            <td>{{ $cashier['discounts'] > 0 ? $amount($cashier['discounts_total']).' في '.($cashier['discounts'] === 1 ? 'فاتورة واحدة' : $cashier['discounts'].' فواتير') : '—' }}</td>
+                            <td>{{ $cashier['discounts'] > 0 ? $amount($cashier['discounts_total']).' في '.Arabic::count($cashier['discounts'], 'فاتورة واحدة', 'فاتورتين', 'فواتير', 'فاتورة') : '—' }}</td>
                         </tr>
                     @endforeach
                 </tbody>

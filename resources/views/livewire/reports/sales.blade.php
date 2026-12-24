@@ -1,4 +1,5 @@
 @php
+    use App\Support\Arabic;
     use App\Support\Numbers;
 
     $kg = fn (string $value): string => Numbers::trimDecimal($value).' كغ';
@@ -20,7 +21,7 @@
 
     <div class="grid gap-3 sm:grid-cols-3">
         <div class="rounded-lg border border-crust/40 bg-wheat-soft px-4 py-3">
-            <p class="text-sm text-ink-muted">المبيعات ({{ $report['sold']['count'] }} فاتورة)</p>
+            <p class="text-sm text-ink-muted">المبيعات ({{ $report['sold']['count'] === 0 ? 'لا فواتير' : Arabic::count($report['sold']['count'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }})</p>
             <x-money :amount="$report['sold']['total']" class="text-xl font-bold" />
         </div>
         <div class="rounded-lg border border-line bg-surface px-4 py-3">
@@ -97,7 +98,7 @@
         </dl>
         @if ($report['received']['pending_count'] > 0)
             <p class="rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-ink">
-                {{ $report['received']['pending_count'] === 1 ? 'وتحويل واحد' : 'و'.$report['received']['pending_count'].' تحويلات' }} بانتظار التأكيد بمبلغ {{ \App\Support\Money::display($report['received']['pending']) }}، لا تُحسب حتى تُؤكَّد.
+                و{{ Arabic::count($report['received']['pending_count'], 'تحويل واحد', 'تحويلان', 'تحويلات', 'تحويلاً') }} بانتظار التأكيد بمبلغ {{ \App\Support\Money::display($report['received']['pending']) }}، لا تُحسب حتى تُؤكَّد.
             </p>
         @endif
         <p class="text-sm text-ink-muted">يشمل ما دفعته المؤسسات عن فواتير قديمة، فلا يساوي المبيعات بالضرورة.</p>
