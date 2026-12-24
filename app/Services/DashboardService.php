@@ -7,14 +7,20 @@ use App\Enums\InvoiceType;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\Permission;
 use App\Enums\ProductionBatchStatus;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\ProductionBatch;
 use App\Models\Shift;
+use App\Models\User;
+use App\Support\ReportPeriod;
 use App\Support\WorkDay;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The day at a glance, for the home page of whoever sees the bakery's
@@ -23,7 +29,81 @@ use Illuminate\Support\Collection;
  */
 class DashboardService
 {
-    public function __construct(private readonly ShiftService $shifts) {}
+    public function __construct(
+        private readonly ShiftService $shifts,
+        private readonly CostReportService $cost,
+    ) {}
+
+    /**
+     * The sales of each of the last working days, today last (and still
+     * going). A day with no sale is there with nothing. Cancelled
+     * invoices are never sold, as in the sales report.
+     *
+     * @return list<array{day: CarbonImmutable, count: int, total: string, today: bool}>
+     */
+    public function salesByDay(int $days = 30): array
+    {
+        $today = WorkDay::today();
+        $first = $today->subDays($days - 1);
+        $workDay = 'DATE(DATE_SUB(issued_at, INTERVAL '.WorkDay::startHour().' HOUR))';
+
+        $sold = Invoice::query()
+            ->where('status', '!=', InvoiceStatus::Cancelled)
+            ->where('issued_at', '>=', WorkDay::start($first))
+            ->where('issued_at', '<', WorkDay::end($today))
+            ->selectRaw("{$workDay} AS day, COUNT(*) AS invoices, SUM(total) AS total")
+            ->groupByRaw($workDay)
+            ->toBase()
+            ->get()
+            ->keyBy('day');
+
+        return array_map(function (int $offset) use ($first, $sold, $today): array {
+            $day = $first->addDays($offset);
+            $row = $sold[$day->toDateString()] ?? null;
+
+            return [
+                'day' => $day,
+                'count' => (int) ($row->invoices ?? 0),
+                'total' => bcadd((string) ($row->total ?? '0'), '0', 2),
+                'today' => $day->equalTo($today),
+            ];
+        }, range(0, $days - 1));
+    }
+
+    /**
+     * The cost of a kilo against its selling price, for each of the last
+     * whole months, the latest last. A month with no bread has neither.
+     *
+     * Each month is a whole cost report, so the months are kept until the
+     * next working day starts: a correction to a past month shows the day
+     * after, which a trend can bear.
+     *
+     * @return list<array{from: string, to: string, label: string, cost: ?string, price: ?string}>
+     */
+    public function costByMonth(User $by, int $months = 6): array
+    {
+        Gate::forUser($by)->authorize(Permission::ViewProfit->value);
+        Gate::forUser($by)->authorize(Permission::ViewReports->value);
+
+        $today = WorkDay::today();
+
+        return Cache::remember("dashboard.cost-by-month.{$today->toDateString()}.{$months}", WorkDay::end($today), function () use ($by, $months, $today): array {
+            $latest = $today->startOfMonth()->subMonthNoOverflow();
+
+            return array_map(function (int $back) use ($by, $latest): array {
+                $month = $latest->subMonthsNoOverflow($back);
+                $report = $this->cost->report($by, ReportPeriod::between($month, $month->endOfMonth()));
+
+                return [
+                    'from' => $month->toDateString(),
+                    'to' => $month->endOfMonth()->toDateString(),
+                    'label' => $month->translatedFormat('F Y'),
+                    'cost' => $report['per_kilo'],
+                    'price' => $report['price']['price'],
+                ];
+            }, range($months - 1, 0));
+        });
+    }
 
     /**
      * @return array{sales_count: int, sales_total: string, cash: string, transfers: string, discounts_count: int, discounts_total: string, cancelled_count: int, bread: string, waste: string, waste_percent: ?string, pending_batches: int}

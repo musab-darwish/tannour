@@ -23,7 +23,6 @@ use App\Models\Shift;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Numbers;
-use App\Support\ReportPeriod;
 use App\Support\WorkDay;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -45,7 +44,7 @@ class AlertService
     public function __construct(
         private readonly SettingsService $settings,
         private readonly StockService $stock,
-        private readonly CostReportService $cost,
+        private readonly DashboardService $dashboard,
     ) {}
 
     /**
@@ -331,12 +330,10 @@ class AlertService
      */
     private function costRise(User $user): array
     {
-        $lastMonth = WorkDay::today()->subMonthNoOverflow()->startOfMonth();
-        $last = ReportPeriod::fromInput($lastMonth->toDateString(), $lastMonth->endOfMonth()->toDateString());
-        $before = ReportPeriod::fromInput($lastMonth->subMonthNoOverflow()->toDateString(), $lastMonth->subMonthNoOverflow()->endOfMonth()->toDateString());
-
-        $now = $this->cost->report($user, $last)['per_kilo'];
-        $then = $this->cost->report($user, $before)['per_kilo'];
+        // The same months the dashboard's chart shows, kept for the day.
+        [$before, $last] = array_slice($this->dashboard->costByMonth($user), -2);
+        $now = $last['cost'];
+        $then = $before['cost'];
 
         if ($now === null || $then === null || bccomp($then, '0', 4) <= 0) {
             return [];
@@ -352,8 +349,8 @@ class AlertService
             'cost_rise',
             'warning',
             'ارتفعت تكلفة الكيلو',
-            Money::display(bcround($now, 2)).' في '.$last->label().' مقابل '.Money::display(bcround($then, 2)).' في الشهر قبله، بزيادة '.Numbers::ltr(bcround($rise, 1).'%'),
-            route('reports.cost', ['from' => $last->from->toDateString(), 'to' => $last->to->toDateString()]),
+            Money::display(bcround($now, 2)).' في '.$last['label'].' مقابل '.Money::display(bcround($then, 2)).' في الشهر قبله، بزيادة '.Numbers::ltr(bcround($rise, 1).'%'),
+            route('reports.cost', ['from' => $last['from'], 'to' => $last['to']]),
         )];
     }
 

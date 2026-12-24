@@ -159,6 +159,127 @@
             @endif
         </section>
 
+        {{-- Sales over the last 30 working days. --}}
+        @php
+            // The average over finished days that sold: a day the bakery was shut is no day of selling.
+            $finished = array_filter($salesDays, fn (array $day): bool => ! $day['today'] && $day['count'] > 0);
+            $salesTotal = array_reduce($salesDays, fn (string $sum, array $day): string => bcadd($sum, $day['total'], 2), '0.00');
+            $finishedTotal = array_reduce($finished, fn (string $sum, array $day): string => bcadd($sum, $day['total'], 2), '0.00');
+            $last = array_key_last($salesDays);
+            $bars = array_map(fn (array $day, int $index): array => [
+                'value' => $day['total'],
+                'axis' => ($last - $index) % 7 === 0 ? $day['day']->format('j/n') : null,
+                'muted' => $day['today'],
+                'readout' => [
+                    'value' => \App\Support\Money::display($day['total']),
+                    'label' => ($day['today'] ? 'اليوم حتى الآن' : $day['day']->translatedFormat('l j F')).' · '.$invoices($day['count']),
+                ],
+            ], $salesDays, array_keys($salesDays));
+        @endphp
+        <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="sales-chart-title">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 id="sales-chart-title" class="text-lg font-bold">المبيعات، آخر {{ count($salesDays) }} يوماً</h2>
+                <p class="text-sm text-ink-muted">
+                    المجموع <x-money :amount="$salesTotal" />،
+                    ومعدل يوم البيع <x-money :amount="$finished === [] ? '0.00' : bcdiv($finishedTotal, (string) count($finished), 2)" />
+                </p>
+            </div>
+
+            <x-chart.bars :bars="$bars" :label="'المبيعات اليومية لآخر '.count($salesDays).' يوماً، مجموعها '.\App\Support\Money::display($salesTotal).'. الأرقام في الجدول تحت الرسم.'">
+                <p class="text-xs text-ink-muted">عمود اليوم أفتح لأن اليوم لم ينتهِ.</p>
+                <details class="group">
+                    <summary class="cursor-pointer text-sm font-medium text-crust">الأرقام يوماً بيوم</summary>
+                    <x-table class="mt-3">
+                        <thead>
+                            <tr>
+                                <th scope="col">اليوم</th>
+                                <th scope="col">الفواتير</th>
+                                <th scope="col">المبيعات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (array_reverse($salesDays) as $day)
+                                <tr wire:key="sales-day-{{ $day['day']->toDateString() }}">
+                                    <td class="cell-title">{{ $day['day']->translatedFormat('l j F') }}{{ $day['today'] ? ' (حتى الآن)' : '' }}</td>
+                                    <td data-label="الفواتير">{{ $day['count'] }}</td>
+                                    <td data-label="المبيعات"><x-money :amount="$day['total']" /></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </x-table>
+                </details>
+            </x-chart.bars>
+        </section>
+
+        {{-- The cost of a kilo against what it sold for, month by month. --}}
+        @if ($costMonths !== null)
+            @php
+                $priced = array_filter($costMonths, fn (array $month): bool => $month['cost'] !== null);
+                $perKilo = fn (?string $value): string => $value === null ? '—' : \App\Support\Money::display(bcround($value, 2));
+                $margin = function (array $month): string {
+                    if ($month['cost'] === null || $month['price'] === null) {
+                        return '';
+                    }
+
+                    $difference = bcsub(bcround($month['price'], 2), bcround($month['cost'], 2), 2);
+
+                    return (bccomp($difference, '0', 2) < 0 ? 'خسارة ' : 'ربح ').\App\Support\Money::display(ltrim($difference, '-')).' للكيلو';
+                };
+                $points = array_map(fn (array $month): array => [
+                    'axis' => \Illuminate\Support\Str::before($month['label'], ' '),
+                    'readout' => [
+                        'label' => $month['label'],
+                        'values' => [$perKilo($month['cost']), $perKilo($month['price'])],
+                        'note' => $margin($month),
+                    ],
+                ], $costMonths);
+                $latestMonth = $costMonths[array_key_last($costMonths)];
+            @endphp
+            <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="cost-chart-title">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <h2 id="cost-chart-title" class="text-lg font-bold">تكلفة الكيلو وسعر بيعه، آخر {{ count($costMonths) }} أشهر</h2>
+                    <a href="{{ route('reports.cost', ['from' => $latestMonth['from'], 'to' => $latestMonth['to']]) }}" wire:navigate class="text-sm text-crust underline-offset-4 hover:underline">تقرير التكلفة</a>
+                </div>
+
+                @if (count($priced) < 2)
+                    <p class="rounded-lg border border-dashed border-line px-4 py-8 text-center text-ink-muted">يظهر بعد شهرين كاملين من التسجيل: التكلفة الشهرية تحتاج شهراً كاملاً من الخَبز والمصاريف.</p>
+                @else
+                    <x-chart.lines
+                        :series="[
+                            ['name' => 'تكلفة الكيلو', 'tone' => 'crust', 'values' => array_column($costMonths, 'cost')],
+                            ['name' => 'سعر البيع', 'tone' => 'wheat', 'values' => array_column($costMonths, 'price')],
+                        ]"
+                        :points="$points"
+                        :label="'تكلفة الكيلو وسعر بيعه شهرياً لآخر '.count($costMonths).' أشهر. الأرقام في الجدول تحت الرسم.'"
+                    >
+                        <details>
+                            <summary class="cursor-pointer text-sm font-medium text-crust">الأرقام شهراً بشهر</summary>
+                            <x-table class="mt-3">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">الشهر</th>
+                                        <th scope="col">تكلفة الكيلو</th>
+                                        <th scope="col">سعر البيع</th>
+                                        <th scope="col">الهامش</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (array_reverse($costMonths) as $month)
+                                        <tr wire:key="cost-month-{{ $month['from'] }}">
+                                            <td class="cell-title">{{ $month['label'] }}</td>
+                                            <td data-label="تكلفة الكيلو">{{ $perKilo($month['cost']) }}</td>
+                                            <td data-label="سعر البيع">{{ $perKilo($month['price']) }}</td>
+                                            <td data-label="الهامش">{{ $margin($month) ?: '—' }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </x-table>
+                        </details>
+                    </x-chart.lines>
+                @endif
+            </section>
+        @endif
+
         <x-flour.held :held="$flourHeld" :link="$seesDeposits ? route('flour.deposits') : null" />
 
         <section class="flex flex-col gap-3" aria-labelledby="shifts-title">

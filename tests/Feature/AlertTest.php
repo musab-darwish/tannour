@@ -212,6 +212,10 @@ class AlertTest extends TestCase
 
         $this->batch('2026-09-10 07:00', ProductionBatchStatus::Verified);
         $this->expense('190.00', '2026-09-10');
+        // The months are kept until the next working day; a September
+        // recorded late shows from tomorrow.
+        $this->assertSame([], $this->keys($this->owner));
+        $this->travelTo('2026-11-19 04:00');
 
         // 1.90 to 2.00 is a rise of 5.3%: above the default 5.
         $this->assertSame(['cost_rise'], $this->keys($this->owner));

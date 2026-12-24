@@ -46,6 +46,10 @@ class Home extends Component
             'openShifts' => $openShifts,
             'inDrawers' => $seesFigures ? $dashboard->inDrawers($openShifts) : null,
             'debts' => $seesFigures && $user->can(Permission::ViewReports->value) ? $dashboard->debts() : null,
+            'salesDays' => $seesFigures ? $dashboard->salesByDay() : [],
+            'costMonths' => $seesFigures && $user->can(Permission::ViewProfit->value) && $user->can(Permission::ViewReports->value)
+                ? $dashboard->costByMonth($user)
+                : null,
             'canCloseOthers' => $user->can(Permission::CloseOthersShifts->value),
             'alerts' => $alerts->for($user),
             // Whoever runs the system's settings is told whether backups happen.
