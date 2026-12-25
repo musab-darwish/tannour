@@ -146,13 +146,17 @@ class SalesReportTest extends TestCase
         $this->sale('2026-11-16 08:00', '1');
         $this->sale('2026-11-16 09:00', '1');
 
+        // An institution's delivery: its own column beside the shop's.
+        Invoice::factory()->forInstitution()->create(['issued_at' => '2026-11-16 07:00', 'subtotal' => '300.00', 'total' => '300.00']);
+
         $daily = $this->report('2026-11-14', '2026-11-18')['daily'];
 
         $this->assertCount(5, $daily);
         $this->assertSame(
-            [['2026-11-14', 1, '2.000', '12.00'], ['2026-11-15', 0, '0.000', '0.00'], ['2026-11-16', 2, '2.000', '12.00'], ['2026-11-17', 0, '0.000', '0.00'], ['2026-11-18', 0, '0.000', '0.00']],
-            array_map(fn (array $day): array => [$day['day']->toDateString(), $day['count'], $day['kg'], $day['total']], $daily),
+            [['2026-11-14', 1, '12.00', '0.00', '12.00'], ['2026-11-15', 0, '0.00', '0.00', '0.00'], ['2026-11-16', 3, '12.00', '300.00', '312.00'], ['2026-11-17', 0, '0.00', '0.00', '0.00'], ['2026-11-18', 0, '0.00', '0.00', '0.00']],
+            array_map(fn (array $day): array => [$day['day']->toDateString(), $day['count'], $day['shop'], $day['institutions'], $day['total']], $daily),
         );
+        $this->assertSame(['2.000', '0.000', '2.000'], [$daily[0]['kg'], $daily[1]['kg'], $daily[2]['kg']]);
     }
 
     public function test_the_period_is_read_from_the_address_bar_as_untrusted(): void

@@ -99,8 +99,8 @@ class HomePageTest extends TestCase
         Invoice::factory()->create(['issued_at' => now()->subDay()]);   // yesterday: not today's
 
         $today = app(DashboardService::class)->today();
-        $this->assertSame(2, $today['sales_count']);
-        $this->assertSame('22.00', $today['sales_total']);
+        $this->assertSame(2, $today['shop_count']);
+        $this->assertSame('22.00', $today['shop_total']);
         $this->assertSame(1, $today['discounts_count']);
         $this->assertSame('1.00', $today['discounts_total']);
         $this->assertSame(1, $today['cancelled_count']);
@@ -108,23 +108,27 @@ class HomePageTest extends TestCase
         $this->actingAs($owner)->get(route('home'))
             ->assertSee('اليوم')
             ->assertSee('22.00')
+            ->assertSeeText('فاتورتان، خصومات '.Money::display('1.00').' على فاتورة واحدة')
+            ->assertSeeText('لا تسليمات')
             ->assertSee('أُلغيت اليوم فاتورة واحدة.')
             ->assertSee('الورديات المفتوحة')
             ->assertSee('سامي');
     }
 
     /**
-     * An institution's bread is delivered today and paid later: in the
-     * sales, not in a drawer. The card says how much of the sales that is.
+     * An institution's bread is delivered today and paid later: not in a
+     * drawer, and apart from the shop's sales. Its card says how much of it
+     * is still owed.
      */
-    public function test_the_sales_say_how_much_institutions_still_owe_of_today(): void
+    public function test_the_institutions_deliveries_are_apart_from_the_shop_with_what_they_still_owe(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);
         $owner = User::factory()->create()->assignRole(DefaultRole::Owner);
         Invoice::factory()->create(['subtotal' => '13.00', 'total' => '13.00', 'paid' => '13.00']);
+        Invoice::factory()->forInstitution()->create(['subtotal' => '10.00', 'total' => '10.00', 'paid' => '10.00', 'status' => InvoiceStatus::Paid]);
 
         $this->assertSame('0.00', app(DashboardService::class)->today()['on_credit']);
-        $this->actingAs($owner)->get(route('home'))->assertDontSee('آجلة للمؤسسات');
+        $this->actingAs($owner)->get(route('home'))->assertSeeText('فاتورة واحدة، مدفوعة')->assertDontSee('آجلة');
 
         // 50.00 delivered, 20.00 of it paid on the spot.
         Invoice::factory()->forInstitution()->create(['subtotal' => '50.00', 'total' => '50.00', 'paid' => '20.00', 'status' => InvoiceStatus::PartiallyPaid]);
@@ -133,8 +137,22 @@ class HomePageTest extends TestCase
         Invoice::factory()->forInstitution()->create(['subtotal' => '99.00', 'total' => '99.00', 'status' => InvoiceStatus::Cancelled, 'cancelled_at' => now(), 'cancelled_by' => $owner->id, 'cancelled_reason' => 'خطأ']);
         Invoice::factory()->forInstitution()->create(['subtotal' => '99.00', 'total' => '99.00', 'issued_at' => now()->subDay()]);
 
-        $this->assertSame('70.00', app(DashboardService::class)->today()['on_credit']);
-        $this->actingAs($owner)->get(route('home'))->assertSeeText('3 فواتير، منها '.Money::display('70.00').' آجلة للمؤسسات');
+        $today = app(DashboardService::class)->today();
+        $this->assertSame([1, '13.00'], [$today['shop_count'], $today['shop_total']]);
+        $this->assertNotSame($today['on_credit'], $today['institution_total']);
+        $this->assertSame([3, '100.00', '70.00'], [$today['institution_count'], $today['institution_total'], $today['on_credit']]);
+        $this->actingAs($owner)->get(route('home'))
+            ->assertSeeInOrder(['مبيعات المحل', '13.00', 'فاتورة واحدة', 'تسليمات المؤسسات', '100.00'])
+            ->assertSeeText('3 فواتير، منها '.Money::display('70.00').' آجلة');
+    }
+
+    public function test_deliveries_none_of_which_is_paid_say_so(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+        Invoice::factory()->forInstitution()->count(2)->create(['subtotal' => '40.00', 'total' => '40.00']);
+
+        $this->actingAs($owner)->get(route('home'))->assertSeeText('فاتورتان، لم يُدفع منها شيء')->assertDontSee('آجلة');
     }
 
     public function test_today_is_the_working_day_with_the_baking_the_drawers_and_the_debts(): void
@@ -154,7 +172,7 @@ class HomePageTest extends TestCase
 
         $dashboard = app(DashboardService::class);
         $today = $dashboard->today();
-        $this->assertSame([1, '30.00'], [$today['sales_count'], $today['sales_total']]);
+        $this->assertSame([1, '30.00'], [$today['shop_count'], $today['shop_total']]);
         $this->assertSame(['95.000', '4.000', '4.0', 1], [$today['bread'], $today['waste'], $today['waste_percent'], $today['pending_batches']]);
         $this->assertSame('150.00', $dashboard->inDrawers(collect([$shift])));
         $this->assertSame(['owed' => '100.00', 'overdue' => '80.00'], $dashboard->debts());

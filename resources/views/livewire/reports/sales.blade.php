@@ -183,7 +183,9 @@
                         <th scope="col">اليوم</th>
                         <th scope="col">الفواتير</th>
                         <th scope="col">الخبز</th>
-                        <th scope="col">المبيعات</th>
+                        <th scope="col">المحل</th>
+                        <th scope="col">المؤسسات</th>
+                        <th scope="col">المجموع</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -192,7 +194,9 @@
                             <td class="cell-title">{{ $day['day']->translatedFormat('l j F') }}</td>
                             <td data-label="الفواتير">{{ $day['count'] }}</td>
                             <td data-label="الخبز">{{ $kg($day['kg']) }}</td>
-                            <td data-label="المبيعات"><x-money :amount="$day['total']" /></td>
+                            <td data-label="المحل"><x-money :amount="$day['shop']" /></td>
+                            <td data-label="المؤسسات"><x-money :amount="$day['institutions']" /></td>
+                            <td data-label="المجموع" class="font-bold"><x-money :amount="$day['total']" /></td>
                         </tr>
                     @endforeach
                 </tbody>

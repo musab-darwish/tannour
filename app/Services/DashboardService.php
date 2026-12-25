@@ -41,19 +41,25 @@ class DashboardService
      * going). A day with no sale is there with nothing. Cancelled
      * invoices are never sold, as in the sales report.
      *
-     * @return list<array{day: CarbonImmutable, count: int, total: string, today: bool}>
+     * The shop's sales (the counter, the subsidised bread, the flour
+     * service) apart from the institutions' deliveries: these come in a
+     * few large invoices on the days they are delivered, paid later, and
+     * would hide the shop's own day behind them.
+     *
+     * @return list<array{day: CarbonImmutable, count: int, total: string, institutions: string, today: bool}>
      */
     public function salesByDay(int $days = 30): array
     {
         $today = WorkDay::today();
         $first = $today->subDays($days - 1);
         $workDay = 'DATE(DATE_SUB(issued_at, INTERVAL '.WorkDay::startHour().' HOUR))';
+        $institution = "type = '".InvoiceType::Institution->value."'";
 
         $sold = Invoice::query()
             ->where('status', '!=', InvoiceStatus::Cancelled)
             ->where('issued_at', '>=', WorkDay::start($first))
             ->where('issued_at', '<', WorkDay::end($today))
-            ->selectRaw("{$workDay} AS day, COUNT(*) AS invoices, SUM(total) AS total")
+            ->selectRaw("{$workDay} AS day, SUM(NOT ({$institution})) AS invoices, SUM(CASE WHEN {$institution} THEN 0 ELSE total END) AS total, SUM(CASE WHEN {$institution} THEN total ELSE 0 END) AS institutions")
             ->groupByRaw($workDay)
             ->toBase()
             ->get()
@@ -67,6 +73,7 @@ class DashboardService
                 'day' => $day,
                 'count' => (int) ($row->invoices ?? 0),
                 'total' => bcadd((string) ($row->total ?? '0'), '0', 2),
+                'institutions' => bcadd((string) ($row->institutions ?? '0'), '0', 2),
                 'today' => $day->equalTo($today),
             ];
         }, range(0, $days - 1));
@@ -108,10 +115,12 @@ class DashboardService
     }
 
     /**
-     * Today's figures. on_credit is what institutions still owe of today's
-     * sales: delivered now, paid later, so in the sales and not in a drawer.
+     * Today's figures. The shop's sales apart from the institutions'
+     * deliveries, as in the chart; a discount is only ever given at the
+     * counter. on_credit is what institutions still owe of today's
+     * deliveries: delivered now, paid later, so not in a drawer.
      *
-     * @return array{sales_count: int, sales_total: string, on_credit: string, cash: string, transfers: string, discounts_count: int, discounts_total: string, cancelled_count: int, bread: string, waste: string, waste_percent: ?string, pending_batches: int}
+     * @return array{shop_count: int, shop_total: string, institution_count: int, institution_total: string, on_credit: string, cash: string, transfers: string, discounts_count: int, discounts_total: string, cancelled_count: int, bread: string, waste: string, waste_percent: ?string, pending_batches: int}
      */
     public function today(): array
     {
@@ -119,6 +128,8 @@ class DashboardService
         $day = [WorkDay::start($today), WorkDay::end($today)->subMicrosecond()];
 
         $sales = Invoice::query()->whereBetween('issued_at', $day)->where('status', '!=', InvoiceStatus::Cancelled);
+        $shop = (clone $sales)->where('type', '!=', InvoiceType::Institution);
+        $institutions = (clone $sales)->where('type', InvoiceType::Institution);
 
         $received = fn (PaymentMethod $method): string => bcsub(
             $this->sum(Payment::query()->whereBetween('received_at', $day)->where('method', $method)->where('kind', PaymentKind::Payment)->where('status', PaymentStatus::Confirmed)),
@@ -127,9 +138,11 @@ class DashboardService
         );
 
         return [
-            'sales_count' => (clone $sales)->count(),
-            'sales_total' => $this->sum(clone $sales, 'total'),
-            'on_credit' => $this->sum((clone $sales)->where('type', InvoiceType::Institution), DB::raw('total - paid')),
+            'shop_count' => (clone $shop)->count(),
+            'shop_total' => $this->sum(clone $shop, 'total'),
+            'institution_count' => (clone $institutions)->count(),
+            'institution_total' => $this->sum(clone $institutions, 'total'),
+            'on_credit' => $this->sum(clone $institutions, DB::raw('total - paid')),
             'cash' => $received(PaymentMethod::Cash),
             'transfers' => $received(PaymentMethod::Transfer),
             'discounts_count' => (clone $sales)->where('discount', '>', 0)->count(),

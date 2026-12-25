@@ -94,17 +94,35 @@
                 @php
                     $invoices = fn (int $count): string => $count === 0 ? 'لا فواتير' : \App\Support\Arabic::count($count, 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة');
                 @endphp
-                {{-- An institution's bread is delivered now and paid later: in the sales, not in a drawer. --}}
-                @foreach ([
-                    ['المبيعات', $today['sales_total'], $invoices($today['sales_count']), bccomp($today['on_credit'], '0', 2) > 0 ? $today['on_credit'] : null],
-                    ['نقداً', $today['cash'], 'بعد المردود', null],
-                    ['تحويلات', $today['transfers'], 'بعد المردود', null],
-                    ['خصومات', $today['discounts_total'], $invoices($today['discounts_count']), null],
-                ] as [$label, $amount, $note, $onCredit])
+                {{-- The shop's day, with its discounts: a discount is only given at the counter. --}}
+                <div class="rounded-lg border border-line bg-surface p-4">
+                    <dt class="text-sm text-ink-muted">مبيعات المحل</dt>
+                    <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$today['shop_total']" /></dd>
+                    <dd class="text-sm text-ink-muted">
+                        {{ $invoices($today['shop_count']) }}@if (bccomp($today['discounts_total'], '0', 2) > 0)، خصومات <x-money :amount="$today['discounts_total']" /> على {{ \App\Support\Arabic::count($today['discounts_count'], 'فاتورة واحدة', 'فاتورتين', 'فواتير', 'فاتورة') }}@endif
+                    </dd>
+                </div>
+                {{-- An institution's bread is delivered now and paid later: not in a drawer. --}}
+                <div class="rounded-lg border border-line bg-surface p-4">
+                    <dt class="text-sm text-ink-muted">تسليمات المؤسسات</dt>
+                    <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$today['institution_total']" /></dd>
+                    <dd class="text-sm text-ink-muted">
+                        @if ($today['institution_count'] === 0)
+                            لا تسليمات
+                        @elseif (bccomp($today['on_credit'], $today['institution_total'], 2) === 0)
+                            {{ $invoices($today['institution_count']) }}، لم يُدفع منها شيء
+                        @elseif (bccomp($today['on_credit'], '0', 2) > 0)
+                            {{ $invoices($today['institution_count']) }}، منها <x-money :amount="$today['on_credit']" /> آجلة
+                        @else
+                            {{ $invoices($today['institution_count']) }}، مدفوعة
+                        @endif
+                    </dd>
+                </div>
+                @foreach ([['نقداً', $today['cash']], ['تحويلات', $today['transfers']]] as [$label, $amount])
                     <div class="rounded-lg border border-line bg-surface p-4">
                         <dt class="text-sm text-ink-muted">{{ $label }}</dt>
                         <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$amount" /></dd>
-                        <dd class="text-sm text-ink-muted">{{ $note }}@if ($onCredit !== null)، منها <x-money :amount="$onCredit" /> آجلة للمؤسسات@endif</dd>
+                        <dd class="text-sm text-ink-muted">بعد المردود</dd>
                     </div>
                 @endforeach
             </dl>
@@ -154,11 +172,12 @@
             @endif
         </section>
 
-        {{-- Sales over the last 30 working days. --}}
+        {{-- The shop's sales over the last 30 working days; the institutions' deliveries beside them, in the table. --}}
         @php
             // The average over finished days that sold: a day the bakery was shut is no day of selling.
             $finished = array_filter($salesDays, fn (array $day): bool => ! $day['today'] && $day['count'] > 0);
             $salesTotal = array_reduce($salesDays, fn (string $sum, array $day): string => bcadd($sum, $day['total'], 2), '0.00');
+            $deliveredTotal = array_reduce($salesDays, fn (string $sum, array $day): string => bcadd($sum, $day['institutions'], 2), '0.00');
             $finishedTotal = array_reduce($finished, fn (string $sum, array $day): string => bcadd($sum, $day['total'], 2), '0.00');
             $last = array_key_last($salesDays);
             $bars = array_map(fn (array $day, int $index): array => [
@@ -167,37 +186,49 @@
                 'muted' => $day['today'],
                 'readout' => [
                     'value' => \App\Support\Money::display($day['total']),
-                    'label' => ($day['today'] ? 'اليوم حتى الآن' : $day['day']->translatedFormat('l j F')).' · '.$invoices($day['count']),
+                    'label' => ($day['today'] ? 'اليوم حتى الآن' : $day['day']->translatedFormat('l j F')).' · '.$invoices($day['count'])
+                        .(bccomp($day['institutions'], '0', 2) > 0 ? ' · وسُلّم للمؤسسات '.\App\Support\Money::display($day['institutions']) : ''),
                 ],
             ], $salesDays, array_keys($salesDays));
         @endphp
         <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="sales-chart-title">
             <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 id="sales-chart-title" class="text-lg font-bold">المبيعات، آخر {{ \App\Support\Arabic::count(count($salesDays), 'يوم', 'يومين', 'أيام', 'يوماً') }}</h2>
+                <h2 id="sales-chart-title" class="text-lg font-bold">مبيعات المحل، آخر {{ \App\Support\Arabic::count(count($salesDays), 'يوم', 'يومين', 'أيام', 'يوماً') }}</h2>
                 <p class="text-sm text-ink-muted">
                     المجموع <x-money :amount="$salesTotal" />،
-                    ومعدل يوم البيع <x-money :amount="$finished === [] ? '0.00' : bcdiv($finishedTotal, (string) count($finished), 2)" />
+                    ومعدل يوم البيع <x-money :amount="$finished === [] ? '0.00' : bcdiv($finishedTotal, (string) count($finished), 2)" />.
+                    @if (bccomp($deliveredTotal, '0', 2) > 0)
+                        وسُلّم للمؤسسات <x-money :amount="$deliveredTotal" />
+                    @endif
                 </p>
             </div>
 
-            <x-chart.bars :bars="$bars" :label="'المبيعات اليومية لآخر '.\App\Support\Arabic::count(count($salesDays), 'يوم', 'يومين', 'أيام', 'يوماً').'، مجموعها '.\App\Support\Money::display($salesTotal).'. الأرقام في الجدول تحت الرسم.'">
-                <p class="text-xs text-ink-muted">عمود اليوم أفتح لأن اليوم لم ينتهِ.</p>
+            <x-chart.bars :bars="$bars" :label="'مبيعات المحل اليومية لآخر '.\App\Support\Arabic::count(count($salesDays), 'يوم', 'يومين', 'أيام', 'يوماً').'، مجموعها '.\App\Support\Money::display($salesTotal).'. الأرقام في الجدول تحت الرسم.'">
+                <p class="text-xs text-ink-muted">عمود اليوم أفتح لأن اليوم لم ينتهِ. وتسليمات المؤسسات خارج الرسم: تأتي في فواتير كبيرة أيام تسليمها، فتُخفي يوم المحل.</p>
                 <details class="group">
                     <summary class="cursor-pointer text-sm font-medium text-crust">الأرقام يوماً بيوم</summary>
                     <x-table class="mt-3">
                         <thead>
                             <tr>
                                 <th scope="col">اليوم</th>
-                                <th scope="col">الفواتير</th>
-                                <th scope="col">المبيعات</th>
+                                <th scope="col">فواتير المحل</th>
+                                <th scope="col">مبيعات المحل</th>
+                                <th scope="col">تسليمات المؤسسات</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach (array_reverse($salesDays) as $day)
                                 <tr wire:key="sales-day-{{ $day['day']->toDateString() }}">
                                     <td class="cell-title">{{ $day['day']->translatedFormat('l j F') }}{{ $day['today'] ? ' (حتى الآن)' : '' }}</td>
-                                    <td data-label="الفواتير">{{ $day['count'] }}</td>
-                                    <td data-label="المبيعات"><x-money :amount="$day['total']" /></td>
+                                    <td data-label="فواتير المحل">{{ $day['count'] }}</td>
+                                    <td data-label="مبيعات المحل"><x-money :amount="$day['total']" /></td>
+                                    <td data-label="تسليمات المؤسسات">
+                                        @if (bccomp($day['institutions'], '0', 2) > 0)
+                                            <x-money :amount="$day['institutions']" />
+                                        @else
+                                            <span class="text-ink-muted">—</span>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>

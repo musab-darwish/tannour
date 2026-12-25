@@ -117,7 +117,7 @@
             <h2>يوماً بيوم</h2>
             <table>
                 <thead>
-                    <tr><th>اليوم</th><th>الفواتير</th><th>الخبز</th><th>المبيعات</th></tr>
+                    <tr><th>اليوم</th><th>الفواتير</th><th>الخبز</th><th>المحل</th><th>المؤسسات</th><th>المجموع</th></tr>
                 </thead>
                 <tbody>
                     @foreach ($report['daily'] as $day)
@@ -125,6 +125,8 @@
                             <td>{{ $day['day']->translatedFormat('l j F') }}</td>
                             <td>{{ $day['count'] }}</td>
                             <td>{{ $kg($day['kg']) }}</td>
+                            <td>{{ $amount($day['shop']) }}</td>
+                            <td>{{ $amount($day['institutions']) }}</td>
                             <td>{{ $amount($day['total']) }}</td>
                         </tr>
                     @endforeach

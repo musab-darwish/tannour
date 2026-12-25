@@ -13,6 +13,7 @@ use App\Models\ProductionBatch;
 use App\Models\User;
 use App\Services\CostReportService;
 use App\Services\DashboardService;
+use App\Support\Money;
 use App\Support\ReportPeriod;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -65,14 +66,17 @@ class DashboardChartTest extends TestCase
         Invoice::factory()->create(['issued_at' => '2026-11-16 09:00', 'status' => InvoiceStatus::Cancelled, 'cancelled_at' => '2026-11-16 10:00', 'cancelled_by' => $this->owner->id, 'cancelled_reason' => 'خطأ']);
         // Before the 30 days.
         Invoice::factory()->create(['issued_at' => '2026-10-18 09:00']);
+        // An institution's delivery: beside the shop's sales, not in them.
+        Invoice::factory()->forInstitution()->create(['issued_at' => '2026-11-16 08:00', 'total' => '500.00', 'subtotal' => '500.00']);
 
         $days = app(DashboardService::class)->salesByDay();
 
         $this->assertCount(30, $days);
         $this->assertSame('2026-10-19', $days[0]['day']->toDateString());
         $this->assertSame(['2026-11-17', 1, '30.00', true], [$days[29]['day']->toDateString(), $days[29]['count'], $days[29]['total'], $days[29]['today']]);
-        $this->assertSame(['2026-11-16', 1, '20.00', false], [$days[28]['day']->toDateString(), $days[28]['count'], $days[28]['total'], $days[28]['today']]);
-        $this->assertSame([0, '0.00'], [$days[10]['count'], $days[10]['total']]);
+        $this->assertSame(['2026-11-16', 1, '20.00', '500.00', false], [$days[28]['day']->toDateString(), $days[28]['count'], $days[28]['total'], $days[28]['institutions'], $days[28]['today']]);
+        $this->assertSame([0, '0.00', '0.00'], [$days[10]['count'], $days[10]['total'], $days[10]['institutions']]);
+        $this->assertSame('0.00', $days[29]['institutions']);
     }
 
     public function test_each_month_is_its_cost_report_kept_until_the_next_working_day(): void
@@ -115,9 +119,15 @@ class DashboardChartTest extends TestCase
         // One month is not a trend.
         $this->actingAs($this->owner)->get(route('home'))
             ->assertOk()
-            ->assertSee('المبيعات، آخر 30 يوماً')
+            ->assertSee('مبيعات المحل، آخر 30 يوماً')
             ->assertSee('اليوم حتى الآن · فاتورة واحدة')
+            ->assertDontSee('وسُلّم للمؤسسات')
             ->assertSee('يظهر بعد شهرين كاملين من التسجيل');
+
+        Invoice::factory()->forInstitution()->create(['issued_at' => '2026-11-17 07:00', 'total' => '500.00', 'subtotal' => '500.00']);
+        $this->actingAs($this->owner)->get(route('home'))
+            ->assertSee('اليوم حتى الآن · فاتورة واحدة · وسُلّم للمؤسسات 500.00 ₪')
+            ->assertSeeText('وسُلّم للمؤسسات '.Money::display('500.00'));
 
         $this->month('2026-09', '100.00');
         $this->travelTo('2026-11-18 04:00');
@@ -133,11 +143,11 @@ class DashboardChartTest extends TestCase
         $clerk = User::factory()->create();
         $clerk->givePermissionTo(Permission::findOrCreate('invoices.cancel'));
         $this->actingAs($clerk)->get(route('home'))
-            ->assertSee('المبيعات، آخر 30 يوماً')
+            ->assertSee('مبيعات المحل، آخر 30 يوماً')
             ->assertDontSee('تكلفة الكيلو وسعر بيعه');
 
         // No figures, no charts.
         $this->actingAs(User::factory()->create()->assignRole(DefaultRole::ProductionManager))->get(route('home'))
-            ->assertDontSee('المبيعات، آخر 30 يوماً');
+            ->assertDontSee('مبيعات المحل، آخر 30 يوماً');
     }
 }

@@ -49,7 +49,7 @@ class SalesReportService
      *     discounts: array{count: int, total: string, by: list<array{name: string, count: int, total: string}>},
      *     cancelled: Collection<int, Invoice>,
      *     cancelled_total: string,
-     *     daily: list<array{day: CarbonImmutable, count: int, kg: string, total: string}>,
+     *     daily: list<array{day: CarbonImmutable, count: int, kg: string, shop: string, institutions: string, total: string}>,
      * }
      */
     public function report(User $by, ReportPeriod $period): array
@@ -174,16 +174,19 @@ class SalesReportService
     }
 
     /**
-     * One line for every day of the period, a day without sales included.
+     * One line for every day of the period, a day without sales included:
+     * the shop's sales apart from the institutions' deliveries, which come
+     * in a few large invoices on their days, and both together.
      *
-     * @return list<array{day: CarbonImmutable, count: int, kg: string, total: string}>
+     * @return list<array{day: CarbonImmutable, count: int, kg: string, shop: string, institutions: string, total: string}>
      */
     private function daily(ReportPeriod $period): array
     {
         $day = $this->workDayOf('invoices.issued_at');
+        $institution = "invoices.type = '".InvoiceType::Institution->value."'";
 
         $money = $this->sold($period)
-            ->selectRaw("{$day} AS day, COUNT(*) AS invoices, SUM(invoices.total) AS total")
+            ->selectRaw("{$day} AS day, COUNT(*) AS invoices, SUM(invoices.total) AS total, SUM(CASE WHEN {$institution} THEN invoices.total ELSE 0 END) AS institutions")
             ->groupByRaw($day)
             ->toBase()
             ->get()
@@ -194,11 +197,16 @@ class SalesReportService
         return array_map(function ($date) use ($money, $kg): array {
             $key = $date->toDateString();
 
+            $total = bcadd((string) ($money[$key]->total ?? '0'), '0', 2);
+            $institutions = bcadd((string) ($money[$key]->institutions ?? '0'), '0', 2);
+
             return [
                 'day' => $date,
                 'count' => (int) ($money[$key]->invoices ?? 0),
                 'kg' => $kg[$key] ?? '0.000',
-                'total' => bcadd((string) ($money[$key]->total ?? '0'), '0', 2),
+                'shop' => bcsub($total, $institutions, 2),
+                'institutions' => $institutions,
+                'total' => $total,
             ];
         }, $period->eachDay());
     }
