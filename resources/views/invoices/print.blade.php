@@ -5,6 +5,7 @@
     // The printed invoice always says "شيكل": some thermal printers cannot print ₪.
     $amount = fn (string $value): string => Money::format($value).' شيكل';
     $payment = $invoice->payments->first();
+    $isInstitution = $invoice->type === \App\Enums\InvoiceType::Institution;
     $deposit = $invoice->flourDeposit;
 @endphp
 <x-receipt :title="'فاتورة '.$invoice->number" :bakery="$invoice->issuer" :has-logo="$hasLogo">
@@ -62,8 +63,20 @@
 
     <div class="row total"><span>الإجمالي</span><span>{{ $amount($invoice->total) }}</span></div>
 
-    {{-- An institution's invoice reprinted after paying some or all of it: what was paid by then, and what is left. --}}
-    @if ($invoice->type === \App\Enums\InvoiceType::Institution && ! $invoice->isCancelled() && bccomp($invoice->paid, '0', 2) > 0)
+    {{--
+        An institution's invoice reprinted after paying some or all of it: each
+        payment that arrived (a transfer still waiting is not one yet), what was
+        paid by then, and what is left.
+    --}}
+    @if ($isInstitution && ! $invoice->isCancelled() && bccomp($invoice->paid, '0', 2) > 0)
+        <hr>
+        <p style="font-weight: 700">الدفعات حتى الطباعة</p>
+        @foreach ($invoice->payments->where('status', \App\Enums\PaymentStatus::Confirmed) as $paidBy)
+            <div class="row">
+                <span>{{ $paidBy->methodLabel() }}@if ($paidBy->reference) <span class="ltr">{{ $paidBy->reference }}</span>@endif</span>
+                <span>{{ $amount($paidBy->pivot->amount) }}</span>
+            </div>
+        @endforeach
         @if (bccomp($invoice->balance(), '0', 2) > 0)
             <div class="row"><span>المدفوع حتى الطباعة</span><span>{{ $amount($invoice->paid) }}</span></div>
             <div class="row" style="font-weight: 700"><span>المتبقي</span><span>{{ $amount($invoice->balance()) }}</span></div>
@@ -72,7 +85,8 @@
         @endif
     @endif
 
-    @if ($payment)
+    {{-- Paid at the counter: how. An institution's payments are listed above, each one. --}}
+    @if ($payment && ! $isInstitution)
         <hr>
         <div class="row"><span>الدفع</span><span>{{ $payment->methodLabel() }}</span></div>
         @if ($payment->reference)

@@ -19,6 +19,7 @@ use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\CancellationService;
+use App\Services\InstitutionPaymentService;
 use App\Services\OrderService;
 use App\Services\ProductCountService;
 use App\Services\SaleService;
@@ -167,6 +168,22 @@ class OrderDeliveryTest extends TestCase
         // A cancelled invoice is owed by nobody.
         $cancelled = (clone $part)->forceFill(['status' => InvoiceStatus::Cancelled]);
         $print($cancelled)->assertDontSee('المتبقي');
+    }
+
+    public function test_the_reprint_lists_each_payment_that_arrived(): void
+    {
+        $bank = TransferMethod::factory()->create(['name' => 'بنك فلسطين']);
+        Shift::factory()->for($this->cashier)->create();
+        $invoice = $this->deliver($this->order(), '50');   // 277.50
+        $payments = app(InstitutionPaymentService::class);
+        $payments->receive($this->cashier, $this->school, '100', PaymentMethod::Cash, null, null, $invoice->id, (string) Str::uuid());
+        $payments->receive($this->owner, $this->school, '50', PaymentMethod::Transfer, $bank, 'TX7001', $invoice->id, (string) Str::uuid());
+        $payments->receive($this->cashier, $this->school, '20', PaymentMethod::Transfer, $bank, 'TX7002', $invoice->id, (string) Str::uuid());   // waiting
+
+        $this->actingAs($this->cashier)->get(route('invoices.print', $invoice))
+            ->assertSeeInOrder(['الدفعات حتى الطباعة', 'نقدي', '100.00 شيكل', 'تحويل — بنك فلسطين', 'TX7001', '50.00 شيكل', 'المدفوع حتى الطباعة', '150.00 شيكل', 'المتبقي', '127.50 شيكل'])
+            ->assertDontSee('TX7002')
+            ->assertDontSee('<span>الدفع</span>', false);
     }
 
     public function test_an_invoice_paid_at_the_counter_lists_no_accounts(): void
