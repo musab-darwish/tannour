@@ -281,13 +281,51 @@ class Editor extends Component
             'now' => $now = $this->instantReview($orders, $institution),
             'noTransferAccounts' => $now !== null && app(SettingsService::class)->institutionIssuerSnapshot()['transfer_accounts'] === [],
             'dueDate' => $institution !== null ? today()->addDays($institution->paymentTermsDays()) : null,
-            'credit' => $institution !== null ? $payments->credit($institution) : null,
+            'credit' => $credit = $institution !== null ? $payments->credit($institution) : null,
+            'creditParts' => $credit !== null ? $this->creditParts($credit, $order !== null ? $payments->reservedFor($order) : '0.00', $order) : [],
             // What was paid ahead for this order and not rejected: it stays credit if the order is cancelled.
             'paidAhead' => $order !== null
                 ? $orders->advances($order)->reject(fn (Payment $payment): bool => $payment->status === PaymentStatus::Rejected)
                     ->reduce(fn (string $sum, Payment $payment): string => bcadd($sum, $payment->amount, 2), '0.00')
                 : '0.00',
         ])->title($order !== null ? "الطلب #{$order->id}" : 'طلب مؤسسة جديد');
+    }
+
+    /**
+     * The institution's credit as it will be used, when part of it is kept
+     * for orders still to be delivered: paid ahead for this order, kept for
+     * its other orders, and the rest, taken off its next invoice. Each part
+     * with how it reads after the one before it; one part alone is all of it.
+     *
+     * @param  array{available: string, reserved: string, free: string, pending: string}  $credit
+     * @param  string  $forThis  of the reserved part, what is kept for this order
+     * @return list<array{lead: string, amount: ?string, what: string}>
+     */
+    private function creditParts(array $credit, string $forThis, ?Order $order): array
+    {
+        if (bccomp($credit['reserved'], '0', 2) <= 0) {
+            return [];
+        }
+
+        $parts = array_values(array_filter([
+            ['amount' => $forThis, 'what' => 'مدفوع مقدماً لهذا الطلب'],
+            ['amount' => bcsub($credit['reserved'], $forThis, 2), 'what' => $order === null ? 'محجوز لطلبات لم تُسلَّم' : 'محجوز لطلبات أخرى لم تُسلَّم'],
+            ['amount' => $credit['free'], 'what' => 'يُخصم من فاتورتها القادمة', 'free' => true],
+        ], fn (array $part): bool => bccomp($part['amount'], '0', 2) > 0));
+
+        if (count($parts) === 1) {
+            return [['lead' => 'كله', 'amount' => null, 'what' => $parts[0]['what']]];
+        }
+
+        return array_map(fn (array $part, int $index): array => [
+            'lead' => match (true) {
+                $index === 0 => 'منها',
+                isset($part['free']) => 'والباقي',
+                default => 'ومنها',
+            },
+            'amount' => $part['amount'],
+            'what' => $part['what'],
+        ], $parts, array_keys($parts));
     }
 
     private function order(): Order

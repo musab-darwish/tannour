@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Livewire\Institutions\Statement;
 use App\Livewire\Invoices\Show;
 use App\Livewire\Orders\Advance;
 use App\Livewire\Orders\Editor;
@@ -22,6 +23,7 @@ use App\Models\User;
 use App\Services\CancellationService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Support\Money;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -239,6 +241,64 @@ class AdvancePaymentTest extends TestCase
         Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $this->order])
             ->assertSee('لها رصيد دائن')
             ->assertSee('المدفوع مقدماً (500.00 ₪) يبقى رصيداً لـمدرسة الشهداء');
+    }
+
+    public function test_the_order_says_its_own_advance_is_kept_for_it(): void
+    {
+        $this->advance('500');
+        $this->advance('80', PaymentMethod::Transfer, reference: 'TX300');   // pending: not credit yet
+
+        $this->assertSame('500.00', $this->payments->reservedFor($this->order));
+        $this->assertSame(['500.00', '500.00', '0.00'], array_values(array_intersect_key($this->payments->credit($this->school), array_flip(['available', 'reserved', 'free']))));
+
+        Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $this->order])
+            ->assertSeeText(['لها رصيد دائن', 'كله مدفوع مقدماً لهذا الطلب', 'و'.Money::display('80.00').' بانتظار التأكيد']);
+
+        // Taking another order: the same money is kept for an order that is not this one.
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->school->id)
+            ->assertSeeText(['لها رصيد دائن', 'كله محجوز لطلبات لم تُسلَّم'])
+            ->assertDontSee('لهذا الطلب');
+
+        // Its order cancelled, the money is anyone's: nothing to split.
+        $this->orders->cancel($this->cashier, $this->order, 'ألغت المدرسة الطلب');
+
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->school->id)
+            ->assertSee('لها رصيد دائن')
+            ->assertDontSee('محجوز لطلبات')
+            ->assertDontSee('كله');
+    }
+
+    public function test_the_credit_on_an_order_splits_into_its_own_advance_other_orders_and_the_rest(): void
+    {
+        $this->advance('500');
+        $other = $this->orders->create($this->cashier, $this->school, Product::query()->sole(), '2026-11-19 07:00', '20', '11', '', (string) Str::uuid());
+        $this->orders->receiveAdvance($this->cashier, $other, '200', PaymentMethod::Cash, null, null, (string) Str::uuid());
+        $dropped = $this->orders->create($this->cashier, $this->school, Product::query()->sole(), '2026-11-20 07:00', '10', '11', '', (string) Str::uuid());
+        $this->orders->receiveAdvance($this->cashier, $dropped, '100', PaymentMethod::Cash, null, null, (string) Str::uuid());
+        $this->orders->cancel($this->cashier, $dropped, 'ألغت المدرسة الطلب');
+
+        $credit = $this->payments->credit($this->school);
+        $this->assertSame(['800.00', '700.00', '100.00'], [$credit['available'], $credit['reserved'], $credit['free']]);
+        $this->assertSame(['500.00', '200.00', '0.00'], [$this->payments->reservedFor($this->order), $this->payments->reservedFor($other), $this->payments->reservedFor($dropped)]);
+
+        Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $this->order])
+            ->assertSeeText([
+                'منها '.Money::display('500.00').' مدفوع مقدماً لهذا الطلب',
+                'ومنها '.Money::display('200.00').' محجوز لطلبات أخرى لم تُسلَّم',
+                'والباقي '.Money::display('100.00').' يُخصم من فاتورتها القادمة',
+            ]);
+
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->school->id)
+            ->assertSeeText(['منها '.Money::display('700.00').' محجوز لطلبات لم تُسلَّم', 'والباقي '.Money::display('100.00').' يُخصم من فاتورتها القادمة'])
+            ->assertDontSee('لهذا الطلب');
+
+        // Its statement words it as the payment page does.
+        $this->actingAs($this->cashier);
+        Livewire::test(Statement::class, ['customer' => $this->school])
+            ->assertSeeText('منها '.Money::display('700.00').' محجوز لطلبات لم تُسلَّم');
     }
 
     public function test_the_invoice_cancel_form_offers_credit_first_for_an_institution(): void

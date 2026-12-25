@@ -37,7 +37,7 @@
                 <dd class="text-lg font-bold text-success-ink">
                     <x-money :amount="$credit['available']" />
                     @if (bccomp($credit['reserved'], '0', 2) > 0)
-                        <span class="block text-sm font-medium text-ink-muted">منها <x-money :amount="$credit['reserved']" /> محجوز لطلبات</span>
+                        <span class="block text-sm font-medium text-ink-muted">منها <x-money :amount="$credit['reserved']" /> محجوز لطلبات لم تُسلَّم</span>
                     @endif
                 </dd>
             </div>

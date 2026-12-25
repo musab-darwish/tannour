@@ -234,6 +234,18 @@ class PaymentService
     }
 
     /**
+     * Of an institution's credit, what is kept for this order while it is
+     * still to be delivered: confirmed money paid ahead for it, less what
+     * left it since. On the order's screen it is not another order's.
+     */
+    public function reservedFor(Order $order): string
+    {
+        return $this->creditsOf($order->customer, PaymentStatus::Confirmed)
+            ->filter(fn (array $credit): bool => $credit['reserved'] && $credit['payment']->order_id === $order->id)
+            ->reduce(fn (string $sum, array $credit): string => bcadd($sum, $credit['left'], 2), '0.00');
+    }
+
+    /**
      * Each of the institution's payments with money left on it: its amount,
      * less what still holds money on invoices, less what was refunded from
      * it. Oldest first. Reserved while it was paid ahead for an order still

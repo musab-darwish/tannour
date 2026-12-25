@@ -140,13 +140,16 @@
                             </dd>
                         </div>
                         @if (bccomp($credit['available'], '0', 2) > 0 || bccomp($credit['pending'], '0', 2) > 0)
-                            {{-- Paid ahead or beyond its invoices: taken off what it owes next. --}}
+                            {{-- Paid ahead or beyond its invoices. What is kept for an order is said apart, as on its payment page: only the rest comes off its next invoice. --}}
                             <div class="col-span-2 border-t border-line pt-2">
                                 <dt class="text-sm text-ink-muted">لها رصيد دائن</dt>
                                 <dd class="font-bold text-success-ink">
                                     <x-money :amount="$credit['available']" />
+                                    @foreach ($creditParts as $part)
+                                        <span class="block text-sm font-medium text-ink-muted">{{ $part['lead'] }} @if ($part['amount'] !== null)<x-money :amount="$part['amount']" /> @endif{{ $part['what'] }}</span>
+                                    @endforeach
                                     @if (bccomp($credit['pending'], '0', 2) > 0)
-                                        <span class="text-sm font-medium text-warning-ink">و<x-money :amount="$credit['pending']" /> بانتظار التأكيد</span>
+                                        <span class="block text-sm font-medium text-warning-ink">و<x-money :amount="$credit['pending']" /> بانتظار التأكيد</span>
                                     @endif
                                 </dd>
                             </div>
