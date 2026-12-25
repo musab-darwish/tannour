@@ -47,6 +47,12 @@
                         <dt class="text-sm text-success-ink">سلّمه</dt>
                         <dd class="font-medium">{{ $order->deliveredBy?->name }}، <span class="tabular-nums">{{ $order->delivered_at?->translatedFormat('j F Y، H:i') }}</span></dd>
                     </div>
+                    @if ($order->invoice->recipient_name !== null)
+                        <div class="col-span-2">
+                            <dt class="text-sm text-success-ink">استلمه</dt>
+                            <dd class="font-medium">{{ $order->invoice->recipient_name }}</dd>
+                        </div>
+                    @endif
                 </dl>
             @endif
             @if ($order->cancelled_reason)
@@ -90,6 +96,7 @@
             @if ($noTransferAccounts)
                 @include('livewire.partials.no-transfer-accounts')
             @endif
+            <x-form.input name="recipientName" label="اسم المستلم (اختياري)" autocomplete="off" maxlength="120" hint="من أخذ الخبز من المؤسسة. إن تُرك فارغاً يُكتب على الفاتورة المطبوعة باليد مع التوقيع." />
 
             <x-form.actions>
                 <x-button wire:click="deliverNow" wire:loading.attr="disabled" wire:target="deliverNow">تأكيد التسليم</x-button>

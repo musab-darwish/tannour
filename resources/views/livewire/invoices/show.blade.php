@@ -52,6 +52,13 @@
                     @endif
                 </dd>
             </div>
+            @if ($invoice->recipient_name !== null)
+                {{-- An institution's bread, and who took it. --}}
+                <div>
+                    <dt class="text-sm text-ink-muted">المستلم</dt>
+                    <dd class="font-medium">{{ $invoice->recipient_name }}</dd>
+                </div>
+            @endif
             @if ($invoice->paper_reference !== null)
                 {{-- Sold while the internet was down: issued at the time on its page, entered later. --}}
                 <div>

@@ -61,6 +61,9 @@ class Index extends Component
     /** Kilos as typed, kept as text: never through a float. */
     public string $deliveredKg = '';
 
+    /** Who took the bread, when known: someone from the institution came for it. */
+    public string $recipientName = '';
+
     /**
      * Runs on every request, so a permission removed while the page is
      * open takes effect at once.
@@ -112,6 +115,7 @@ class Index extends Component
         $this->resetValidation();
         $this->deliveringId = $order->id;
         $this->deliveredKg = Numbers::trimDecimal($order->weight_kg);
+        $this->recipientName = '';
         $this->reviewingDelivery = false;
         $this->deliveryToken = (string) Str::uuid();
     }
@@ -119,7 +123,7 @@ class Index extends Component
     public function stopDelivering(): void
     {
         $this->resetValidation();
-        $this->reset('deliveringId', 'deliveredKg', 'reviewingDelivery', 'deliveryToken');
+        $this->reset('deliveringId', 'deliveredKg', 'recipientName', 'reviewingDelivery', 'deliveryToken');
     }
 
     /** Check the weight, then show what the invoice will say before issuing it. */
@@ -172,9 +176,13 @@ class Index extends Component
         }
 
         try {
-            $invoice = $orders->deliver(auth()->user(), $order, $this->deliveredKg, $this->deliveryToken);
+            $invoice = $orders->deliver(auth()->user(), $order, $this->deliveredKg, $this->deliveryToken, $this->recipientName);
         } catch (ValidationException $exception) {
             $errors = $exception->errors();
+
+            if (isset($errors['recipient_name'])) {
+                throw ValidationException::withMessages(['recipientName' => $errors['recipient_name']]);
+            }
 
             if (isset($errors['weight_kg'])) {
                 $this->reviewingDelivery = false;

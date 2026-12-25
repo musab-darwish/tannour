@@ -756,7 +756,7 @@ class DemoSeeder extends Seeder
 
     /**
      * The institutions' bread, a little more or less than asked: the
-     * invoice is issued from what was weighed.
+     * invoice is issued from what was weighed, with who took it when known.
      *
      * @param  iterable<Order>  $due
      */
@@ -771,8 +771,11 @@ class DemoSeeder extends Seeder
                 continue;
             }
 
+            // The shelter and the kitchen send someone for their bread; the school's goes with the bakery's driver.
+            $recipient = $order->customer_id === $this->institutions['school']->id ? '' : (string) $order->customer->contact_person;
+
             $orders->moveTo($this->users['baker'], $order, OrderStatus::Ready);
-            $orders->deliver($this->users['cashier'], $order->fresh(), bcadd($order->weight_kg, bcdiv((string) $this->random->getInt(-20, 15), '10', 1), 1), (string) Str::uuid());
+            $orders->deliver($this->users['cashier'], $order->fresh(), bcadd($order->weight_kg, bcdiv((string) $this->random->getInt(-20, 15), '10', 1), 1), (string) Str::uuid(), $recipient);
         }
     }
 

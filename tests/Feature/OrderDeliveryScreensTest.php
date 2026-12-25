@@ -91,6 +91,53 @@ class OrderDeliveryScreensTest extends TestCase
         $this->assertSame(OrderStatus::Delivered, $order->fresh()->status);
     }
 
+    public function test_who_took_the_bread_is_typed_while_reviewing(): void
+    {
+        $order = $this->order();
+
+        $page = Livewire::actingAs($this->cashier)->test(Index::class)
+            ->call('startDelivering', $order->id)
+            ->call('reviewDelivery')
+            ->assertSee('اسم المستلم (اختياري)')
+            ->set('recipientName', 'أب')
+            ->call('deliver')
+            ->assertHasErrors('recipientName')
+            ->assertSet('reviewingDelivery', true);   // still there, to correct it
+
+        $this->assertSame(0, Invoice::count());
+
+        $page->set('recipientName', 'أبو محمد')->call('deliver');
+
+        $invoice = Invoice::query()->sole();
+        $this->assertSame('أبو محمد', $invoice->recipient_name);
+        Livewire::actingAs($this->cashier)->test(Show::class, ['invoice' => $invoice])->assertSee('المستلم')->assertSee('أبو محمد');
+        Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $order])->assertSee('استلمه')->assertSee('أبو محمد');
+
+        // The next delivery starts without the last one's name.
+        Livewire::actingAs($this->cashier)->test(Index::class)
+            ->set('recipientName', 'قديم')
+            ->call('startDelivering', $this->order()->id)
+            ->assertSet('recipientName', '');
+    }
+
+    public function test_an_instant_delivery_takes_who_took_the_bread(): void
+    {
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->shelter->id)
+            ->set('weightKg', '20')
+            ->set('unitPrice', '5.50')
+            ->call('reviewNow')
+            ->assertSee('اسم المستلم (اختياري)')
+            ->set('recipientName', 'ab')
+            ->call('deliverNow')
+            ->assertHasErrors('recipientName')
+            ->assertSet('reviewingNow', true)
+            ->set('recipientName', 'أبو محمد')
+            ->call('deliverNow');
+
+        $this->assertSame('أبو محمد', Invoice::query()->sole()->recipient_name);
+    }
+
     public function test_the_review_warns_when_the_invoice_will_say_nowhere_to_transfer(): void
     {
         $order = $this->order();

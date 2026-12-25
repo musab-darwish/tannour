@@ -330,6 +330,46 @@ class OrderDeliveryTest extends TestCase
         $this->assertSame(OrderStatus::Ready, $order->fresh()->status);
     }
 
+    public function test_who_took_the_bread_goes_on_the_invoice_when_known(): void
+    {
+        $taken = $this->orders->deliver($this->cashier, $this->order(), '50', (string) Str::uuid(), "  أبو   محمد\n");
+        $byDriver = $this->deliver($this->order(), '50');
+
+        $this->assertSame('أبو محمد', $taken->recipient_name);
+        $this->assertNull($byDriver->recipient_name);
+        $entry = new ActivityEntry(Activity::query()->where('description', ActivityDescription::OrderDelivered->value)->where('subject_id', $taken->order_id)->sole());
+        $this->assertSame('أبو محمد', array_column($entry->changes(), 'new', 'label')['المستلم']);
+
+        // Printed for signing; the driver's has a line for the name, to write by hand.
+        $this->actingAs($this->cashier)->get(route('invoices.print', $taken))
+            ->assertSeeInOrder(['استلام الخبز', 'الاسم', 'أبو محمد', 'التوقيع']);
+        $this->actingAs($this->cashier)->get(route('invoices.print', $byDriver))
+            ->assertSeeInOrder(['استلام الخبز', 'الاسم', 'التوقيع']);
+
+        foreach (['ab', str_repeat('أ', 121)] as $name) {
+            $this->assertThrows(fn () => $this->orders->deliver($this->cashier, $this->order(), '50', (string) Str::uuid(), $name), ValidationException::class, 'اسم المستلم');
+        }
+        $this->assertThrows(fn () => $this->orders->deliverNow($this->cashier, $this->school, $this->bread, '20', '5.55', '', (string) Str::uuid(), 'ab'), ValidationException::class);
+        $this->assertSame(2, Invoice::count());   // nothing issued, no order taken, for a name refused
+        $this->assertSame(4, Order::count());
+
+        $now = $this->orders->deliverNow($this->cashier, $this->school, $this->bread, '20', '5.55', '', (string) Str::uuid(), 'الأستاذة سعاد');
+        $this->assertSame('الأستاذة سعاد', $now->recipient_name);
+
+        // Fixed once issued, and only ever on an institution's invoice.
+        $this->assertThrows(fn () => DB::table('invoices')->where('id', $taken->id)->update(['recipient_name' => 'غيره']), QueryException::class);
+        $this->assertThrows(fn () => DB::table('invoices')->where('id', $byDriver->id)->update(['recipient_name' => 'غيره']), QueryException::class);
+        $this->assertThrows(fn () => Invoice::factory()->create(['recipient_name' => 'أحد']), QueryException::class);
+    }
+
+    public function test_a_cancelled_institution_invoice_asks_nobody_to_sign(): void
+    {
+        $invoice = $this->deliver($this->order(), '50');
+        app(CancellationService::class)->cancel($invoice, $this->owner, 'وزن خطأ');
+
+        $this->actingAs($this->owner)->get(route('invoices.print', $invoice))->assertDontSee('استلام الخبز');
+    }
+
     public function test_an_institution_taking_its_bread_now_gets_its_order_and_invoice_at_once(): void
     {
         $token = (string) Str::uuid();

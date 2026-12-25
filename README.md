@@ -19,7 +19,7 @@ Baladi bakeries in Gaza sell bread by the kilo, bake flour that customers bring 
 ## What it does
 
 - **Selling:** a sale in two taps, by weight. Cash or transfer, thermal receipts, and shifts that close with a cash count. Sales written on paper while the internet was down are entered afterwards at the time they were made.
-- **Institutions:** orders for a given day, delivery by actual weight, invoices due later, payments ahead, a debt limit for each, account statements, and a printed receipt for each payment once its money has arrived.
+- **Institutions:** orders for a given day, delivery by actual weight with a line on the printed invoice for whoever takes the bread to sign, invoices due later, payments ahead, a debt limit for each, account statements, and a printed receipt for each payment once its money has arrived.
 - **Customers' flour:** it is weighed and checked, baked for a fee, and given back as a bread balance to draw from.
 - **Initiatives:** flour, fuel or money from a sponsor, with balances of their own. The bread is handed out free with proof of delivery, or sold for less, and the sponsor gets a report.
 - **Production:** every batch is recorded by the baker and confirmed by someone else.

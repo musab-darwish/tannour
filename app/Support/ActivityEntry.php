@@ -131,6 +131,7 @@ class ActivityEntry
         'paper_reference' => 'رقم الورقة في الدفتر',
         'sold_at' => 'وقت البيع',
         'delivered_kg' => 'الوزن المُسلَّم',
+        'recipient_name' => 'المستلم',
         'due_date' => 'تاريخ الاستحقاق',
         'contact' => 'للتواصل',
         'sponsor.name' => 'الجهة الداعمة',

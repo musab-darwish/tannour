@@ -123,4 +123,26 @@
             <p>احتفظ بالإيصال: تسحب به خبزك على دفعات.</p>
         @endif
     @endif
+
+    {{--
+        Signed by whoever took an institution's bread, so a delivery denied
+        later has a name and a signature behind it. The name is printed when
+        it was typed at the delivery; otherwise it is written here by hand.
+    --}}
+    @if ($isInstitution && ! $invoice->isCancelled())
+        <hr>
+        <p style="font-weight: 700">استلام الخبز</p>
+        <div class="row" style="align-items: flex-end; margin-top: 2mm">
+            <span>الاسم</span>
+            @if ($invoice->recipient_name !== null)
+                <span style="font-weight: 700">{{ $invoice->recipient_name }}</span>
+            @else
+                <span style="flex: 1; min-height: 7mm; border-bottom: 1px solid #000"></span>
+            @endif
+        </div>
+        <div class="row" style="align-items: flex-end; margin-top: 2mm">
+            <span>التوقيع</span>
+            <span style="flex: 1; min-height: 10mm; border-bottom: 1px solid #000"></span>
+        </div>
+    @endif
 </x-receipt>

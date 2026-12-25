@@ -62,6 +62,9 @@ class Editor extends Component
 
     public string $notes = '';
 
+    /** Who took the bread of an instant delivery, when known. */
+    public string $recipientName = '';
+
     public string $cancelReason = '';
 
     /** Reviewing an instant delivery: the form is set aside until confirmed or taken back. */
@@ -178,13 +181,14 @@ class Editor extends Component
         try {
             $this->showingErrors(function () use ($orders): void {
                 $institution = $this->chosenInstitution();
-                $invoice = $orders->deliverNow(auth()->user(), $institution, $this->chosenProduct(), $this->weightKg, $this->unitPrice, $this->notes, $this->requestToken);
+                $invoice = $orders->deliverNow(auth()->user(), $institution, $this->chosenProduct(), $this->weightKg, $this->unitPrice, $this->notes, $this->requestToken, $this->recipientName);
 
                 $this->toastAfterRedirect("سُلِّم الخبز لـ{$institution->name}، وصدرت الفاتورة {$invoice->number}.");
                 $this->redirectRoute('invoices.show', $invoice, navigate: true);
             });
         } catch (ValidationException $exception) {
-            $this->reviewingNow = false;
+            // The name is typed while reviewing: stay there to correct it.
+            $this->reviewingNow = array_key_exists('recipientName', $exception->errors());
 
             throw $exception;
         }
@@ -323,6 +327,7 @@ class Editor extends Component
                 'status' => 'deliverAt',
                 // Past the debt limit: said where the order is typed, since a smaller one may fit.
                 'credit_limit' => 'weightKg',
+                'recipient_name' => 'recipientName',
             ];
 
             throw ValidationException::withMessages(collect($exception->errors())

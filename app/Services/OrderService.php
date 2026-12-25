@@ -324,13 +324,15 @@ class OrderService
      * payment terms. Its number comes from the same series as every invoice.
      *
      * Delivered from any open status: a "ready" never pressed must not keep
-     * the van at the door. The same request twice delivers once.
+     * the van at the door. The same request twice delivers once. Who took
+     * the bread goes on the invoice when it is known as it is handed over.
      */
-    public function deliver(User $by, Order $order, string $deliveredKg, string $requestToken): Invoice
+    public function deliver(User $by, Order $order, string $deliveredKg, string $requestToken, string $recipientName = ''): Invoice
     {
         Gate::forUser($by)->authorize(Permission::ManageInstitutionInvoices->value);
 
         $this->ensureValidToken($requestToken);
+        $recipient = $this->recipientName($recipientName);
 
         $done = Invoice::query()->where('request_token', $requestToken)->first();
 
@@ -341,7 +343,7 @@ class OrderService
         $figures = $this->deliveryFigures($deliveredKg, $order->unit_price);
 
         try {
-            return DB::transaction(function () use ($by, $order, $figures, $requestToken): Invoice {
+            return DB::transaction(function () use ($by, $order, $figures, $recipient, $requestToken): Invoice {
                 $order = $this->lockedOpen($order);
 
                 // The same delivery sent twice at once waited here for the first.
@@ -360,6 +362,7 @@ class OrderService
                     'status' => InvoiceStatus::Unpaid,
                     'customer_id' => $order->customer_id,
                     'order_id' => $order->id,
+                    'recipient_name' => $recipient,
                     'issued_at' => now(),
                     'issued_by' => $by->id,
                     'subtotal' => $subtotal,
@@ -390,13 +393,14 @@ class OrderService
                 ]);
 
                 ActivityLog::record(ActivityDescription::OrderDelivered, $order, [
-                    'attributes' => [
+                    'attributes' => array_filter([
                         'weight_kg' => $order->weight_kg,
                         'delivered_kg' => $weight,
                         'number' => (string) $invoice->number,
                         'total' => $total,
                         'due_date' => $invoice->due_date?->toDateString(),
-                    ],
+                        'recipient_name' => $recipient,
+                    ], fn (?string $value): bool => $value !== null),
                 ], causer: $by);
 
                 // A payment ahead for this order, or other credit: taken off at once.
@@ -426,10 +430,12 @@ class OrderService
         string $unitPrice,
         string $notes,
         string $requestToken,
+        string $recipientName = '',
     ): Invoice {
         Gate::forUser($by)->authorize(Permission::ManageInstitutionInvoices->value);
 
         $this->ensureValidToken($requestToken);
+        $this->recipientName($recipientName);   // refused before the order is taken
 
         $done = Invoice::query()->where('request_token', $requestToken)->first();
 
@@ -439,11 +445,30 @@ class OrderService
                 : throw ValidationException::withMessages(['request' => 'طلب غير صالح. أعد تحميل الصفحة.']);
         }
 
-        return DB::transaction(function () use ($by, $institution, $product, $weightKg, $unitPrice, $notes, $requestToken): Invoice {
+        return DB::transaction(function () use ($by, $institution, $product, $weightKg, $unitPrice, $notes, $requestToken, $recipientName): Invoice {
             $order = $this->create($by, $institution, $product, now()->format('Y-m-d H:i'), $weightKg, $unitPrice, $notes, $requestToken);
 
-            return $this->deliver($by, $order, $weightKg, $requestToken);
+            return $this->deliver($by, $order, $weightKg, $requestToken, $recipientName);
         });
+    }
+
+    /**
+     * Who took the bread, as typed: optional, since the bakery's driver may
+     * take it and the name is then written on the printed invoice by hand.
+     */
+    private function recipientName(string $typed): ?string
+    {
+        $name = trim((string) preg_replace('/\s+/u', ' ', $typed));
+
+        if ($name === '') {
+            return null;
+        }
+
+        if (mb_strlen($name) < 3 || mb_strlen($name) > 120) {
+            throw ValidationException::withMessages(['recipient_name' => 'اكتب اسم المستلم كاملاً (من 3 أحرف حتى 120)، أو اتركه فارغاً.']);
+        }
+
+        return $name;
     }
 
     /**

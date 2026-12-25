@@ -134,6 +134,7 @@
                                         @if ($review['transfer_accounts'] === 0)
                                             @include('livewire.partials.no-transfer-accounts')
                                         @endif
+                                        <x-form.input name="recipientName" label="اسم المستلم (اختياري)" autocomplete="off" maxlength="120" hint="إن جاء أحد من المؤسسة لأخذ الخبز. وإن أخذه سائق المخبز فاتركه: يُكتب على الفاتورة المطبوعة باليد مع التوقيع." />
                                         <div class="flex flex-wrap gap-2 max-sm:*:flex-1">
                                             <x-button size="sm" wire:click="deliver" wire:loading.attr="disabled" wire:target="deliver">تأكيد التسليم</x-button>
                                             <x-button variant="secondary" size="sm" wire:click="backToWeight">تعديل الوزن</x-button>
