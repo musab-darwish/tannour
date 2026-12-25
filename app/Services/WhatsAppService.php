@@ -3,21 +3,26 @@
 namespace App\Services;
 
 use App\Enums\SettingKey;
+use App\Models\Customer;
 use App\Models\Invoice;
 use App\Support\DemoMode;
 use App\Support\Money;
 use App\Support\Numbers;
 
 /**
- * An institution's invoice sent on WhatsApp: a wa.me link that opens the
- * cashier's own WhatsApp on the institution's number with the message
- * ready. Text only, no public link to the invoice: nothing leaves the
+ * An institution's invoice, or a reminder of what it owes, sent on
+ * WhatsApp: a wa.me link that opens the cashier's own WhatsApp on the
+ * institution's number with the message ready. Text only, no public link
+ * to the invoice: nothing leaves the
  * bakery except through the cashier's phone, to the institution itself.
  * Opening the link sends nothing and changes nothing, so it is not logged.
  */
 class WhatsAppService
 {
-    public function __construct(private readonly SettingsService $settings) {}
+    public function __construct(
+        private readonly SettingsService $settings,
+        private readonly OrderService $orders,
+    ) {}
 
     /**
      * A phone number as wa.me wants it (country code, then the number, digits
@@ -99,6 +104,59 @@ class WhatsAppService
 
             $lines[] = "اكتبوا رقم الفاتورة {$invoice->number} في ملاحظة التحويل.";
         }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * The link to remind an institution of what it owes, or null when it
+     * owes nothing or its phone cannot take one. On the demo site it names
+     * no one, like the invoice's.
+     */
+    public function balanceLink(Customer $institution): ?string
+    {
+        if (bccomp($this->orders->institutionDebt($institution)['owed'], '0', 2) <= 0) {
+            return null;
+        }
+
+        if (DemoMode::on()) {
+            return 'https://wa.me/?text='.rawurlencode($this->balanceMessage($institution));
+        }
+
+        $number = $this->number($institution->phone);
+
+        return $number !== null ? "https://wa.me/{$number}?text=".rawurlencode($this->balanceMessage($institution)) : null;
+    }
+
+    /**
+     * What an institution owes in a few lines: all of it, the part past its
+     * due date, and where to pay, as the accounts are today.
+     */
+    public function balanceMessage(Customer $institution): string
+    {
+        $amount = fn (string $value): string => Money::format($value).' شيكل';
+        $debt = $this->orders->institutionDebt($institution);
+        $bakery = $this->settings->institutionIssuerSnapshot();
+
+        $lines = [
+            $bakery['bakery_name'],
+            "تذكير بحساب {$institution->name}",
+            'عليكم: '.$amount($debt['owed']),
+        ];
+
+        if (bccomp($debt['overdue'], '0', 2) > 0) {
+            $lines[] = 'منها متأخر عن موعده: '.$amount($debt['overdue']);
+        }
+
+        if ($bakery['transfer_accounts'] !== []) {
+            $lines[] = 'للدفع بالتحويل:';
+
+            foreach ($bakery['transfer_accounts'] as $account) {
+                $lines[] = "{$account['name']}: {$account['number']}".($account['holder'] ? " (باسم {$account['holder']})" : '');
+            }
+        }
+
+        $lines[] = 'شكراً لكم.';
 
         return implode("\n", $lines);
     }

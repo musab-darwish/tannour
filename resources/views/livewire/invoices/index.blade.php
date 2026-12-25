@@ -55,7 +55,7 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-ink-muted" aria-live="polite">
-            <span class="font-medium text-ink tabular-nums">{{ $totals->count }}</span> فاتورة،
+            <span class="font-medium text-ink">{{ (int) $totals->count > 0 ? \App\Support\Arabic::count((int) $totals->count, 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') : 'لا فواتير' }}</span>،
             مجموعها <x-money :amount="$totals->total" class="font-medium text-ink" />
             <span class="text-sm">(دون الملغاة)</span>
         </p>

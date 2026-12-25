@@ -172,7 +172,11 @@ class FlourDepositListTest extends TestCase
 
         Livewire::actingAs($this->cashier)->test(Index::class)
             ->assertSee('أرصدة راكدة')
-            ->assertSee(route('flour.deposits', ['stale' => 1]));
+            ->assertSee(route('flour.deposits', ['stale' => 1]))
+            ->assertSeeText('منذ 30 يوماً أو أكثر');
+
+        $this->setting([SettingKey::StaleDepositDays->value => '7']);
+        Livewire::actingAs($this->cashier)->test(Index::class)->assertSeeText('منذ 7 أيام أو أكثر');
     }
 
     public function test_the_home_page_shows_the_bakery_s_own_flour_to_whoever_sees_the_figures(): void

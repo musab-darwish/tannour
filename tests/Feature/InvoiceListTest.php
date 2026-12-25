@@ -73,7 +73,8 @@ class InvoiceListTest extends TestCase
         Livewire::test(Index::class)
             ->assertSee(route('invoices.show', $mine))
             ->assertDontSee(route('invoices.show', $theirs))
-            ->assertDontSee('الكاشير');
+            ->assertDontSee('الكاشير')
+            ->assertSeeText('فاتورة واحدة،');
 
         $this->get(route('invoices.show', $mine))->assertOk();
         $this->get(route('invoices.show', $theirs))->assertForbidden();

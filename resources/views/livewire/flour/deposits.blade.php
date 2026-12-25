@@ -37,7 +37,7 @@
     <p class="text-ink-muted" aria-live="polite">
         الإيصالات الفعّالة <span class="font-medium text-ink tabular-nums">{{ $activeCount }}</span>،
         وأرصدتها <span class="font-medium text-ink"><span dir="ltr" class="tabular-nums">{{ $trim($breadOwed) }}</span> كغ خبز</span>.
-        الراكد: لم يُسحب منه منذ <span class="tabular-nums">{{ $staleDays }}</span> يوماً.
+        الراكد: لم يُسحب منه منذ {{ \App\Support\Arabic::count((int) $staleDays, 'يوم واحد', 'يومين', 'أيام', 'يوماً') }}.
     </p>
 
     <div class="transition-opacity duration-150" wire:loading.class="opacity-50" wire:target="search, status, staleOnly, nextPage, previousPage, gotoPage">

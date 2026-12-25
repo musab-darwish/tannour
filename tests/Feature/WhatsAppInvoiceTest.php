@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\DefaultRole;
 use App\Enums\PaymentMethod;
 use App\Enums\SettingKey;
+use App\Livewire\Institutions\Statement;
 use App\Livewire\Invoices\Show;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -12,6 +13,7 @@ use App\Models\Product;
 use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\CancellationService;
+use App\Services\InstitutionPaymentService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\SettingsService;
@@ -156,5 +158,48 @@ class WhatsAppInvoiceTest extends TestCase
         }
 
         return $values;
+    }
+
+    // ---- A reminder of what is owed, from the statement ---------------------------
+
+    public function test_the_statement_reminds_an_institution_of_what_it_owes(): void
+    {
+        $first = $this->invoice();                       // 1100.00, due 21 December
+        $this->travelTo(Carbon::parse('2026-12-23 08:00', 'Asia/Gaza'));
+        $orders = app(OrderService::class);
+        $order = $orders->create($this->cashier, $this->school, Product::query()->sole(), '2026-12-23 12:00', '100', '11', '', (string) Str::uuid());
+        $orders->deliver($this->cashier, $order, '100', (string) Str::uuid());   // 1100.00, not late yet
+        app(InstitutionPaymentService::class)->receive($this->owner, $this->school, '300', PaymentMethod::Transfer, TransferMethod::query()->sole(), 'TX5501', $first->id, (string) Str::uuid());
+
+        $message = $this->whatsApp->balanceMessage($this->school);
+        $this->assertSame(implode("\n", [
+            app(SettingsService::class)->get(SettingKey::BakeryName),
+            'تذكير بحساب مدرسة الشهداء',
+            'عليكم: 1,900.00 شيكل',
+            'منها متأخر عن موعده: 800.00 شيكل',
+            'للدفع بالتحويل:',
+            'بنك فلسطين: 1234567 (باسم مخبز تنّور)',
+            'شكراً لكم.',
+        ]), $message);
+
+        $this->actingAs($this->cashier);
+        Livewire::test(Statement::class, ['customer' => $this->school])
+            ->assertSee('https://wa.me/970599111222?text='.rawurlencode($message), false)
+            ->assertSeeText('تذكير على واتساب')
+            ->assertSeeText('(فاتورة واحدة)');
+    }
+
+    public function test_no_reminder_without_a_debt_or_a_usable_number(): void
+    {
+        $this->actingAs($this->cashier);
+        Livewire::test(Statement::class, ['customer' => $this->school])->assertDontSeeText('تذكير على واتساب');
+        $this->assertNull($this->whatsApp->balanceLink($this->school));
+
+        $this->invoice();
+        $this->school->update(['phone' => '12345']);
+        $this->assertNull($this->whatsApp->balanceLink($this->school->fresh()));
+        Livewire::test(Statement::class, ['customer' => $this->school])
+            ->assertDontSeeText('تذكير على واتساب')
+            ->assertSeeText('رقم جوال المؤسسة لا يصلح لواتساب');
     }
 }

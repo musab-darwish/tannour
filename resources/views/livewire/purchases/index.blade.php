@@ -39,7 +39,7 @@
     </section>
 
     <p class="text-ink-muted" aria-live="polite">
-        <span class="font-medium text-ink tabular-nums">{{ $totals->count }}</span> فاتورة،
+        <span class="font-medium text-ink">{{ (int) $totals->count > 0 ? \App\Support\Arabic::count((int) $totals->count, 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') : 'لا فواتير' }}</span>،
         مجموعها <x-money :amount="$totals->total" class="font-medium text-ink" />،
         والمستحق للموردين منها <x-money :amount="$totals->due" :class="bccomp((string) $totals->due, '0', 2) > 0 ? 'font-medium text-danger-ink' : 'font-medium text-ink'" />
         <span class="text-sm">(دون الملغاة)</span>

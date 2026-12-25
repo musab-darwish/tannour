@@ -18,7 +18,7 @@
         >
             <span>
                 <span class="font-bold">أرصدة راكدة (<span class="tabular-nums">{{ $staleCount }}</span>):</span>
-                لم يُسحب منها خبز منذ <span class="tabular-nums">{{ $staleDays }}</span> يوماً أو أكثر.
+                لم يُسحب منها خبز منذ {{ \App\Support\Arabic::count((int) $staleDays, 'يوم واحد', 'يومين', 'أيام', 'يوماً') }} أو أكثر.
             </span>
             <span class="font-medium underline-offset-4">عرضها</span>
         </a>

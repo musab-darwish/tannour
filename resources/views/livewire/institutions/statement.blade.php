@@ -28,7 +28,7 @@
                 <dd @class(['text-lg font-bold', 'text-danger-ink' => bccomp($debt['overdue'], '0', 2) > 0])>
                     <x-money :amount="$debt['overdue']" />
                     @if ($debt['overdue_invoices'] > 0)
-                        <span class="text-sm font-medium">(<span class="tabular-nums">{{ $debt['overdue_invoices'] }}</span> فاتورة)</span>
+                        <span class="text-sm font-medium">({{ \App\Support\Arabic::count($debt['overdue_invoices'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }})</span>
                     @endif
                 </dd>
             </div>
@@ -55,7 +55,15 @@
             @endif
             {{-- A new tab, not a navigation: the printed page prints itself. --}}
             <a href="{{ route('institutions.statement.print', ['customer' => $institution, 'from' => $from, 'to' => $to]) }}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink transition-[background-color,color,transform] duration-150 hover:bg-wheat-soft active:scale-[0.98]">طباعة الكشف</a>
+            @if ($whatsAppLink !== null)
+                {{-- Opens the cashier's own WhatsApp with what it owes: nothing is sent from here. --}}
+                <a href="{{ $whatsAppLink }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink transition-[background-color,color,transform] duration-150 hover:bg-wheat-soft active:scale-[0.98]">تذكير على واتساب</a>
+            @endif
         </div>
+
+        @if (bccomp($debt['owed'], '0', 2) > 0 && ! $phoneUsable && ! \App\Support\DemoMode::on())
+            <p class="text-sm text-ink-muted">رقم جوال المؤسسة لا يصلح لواتساب. عدّله من بيانات المؤسسة في شاشة العملاء لإرسال تذكير.</p>
+        @endif
     </section>
 
     <section class="flex flex-col gap-3" aria-labelledby="statement-title">

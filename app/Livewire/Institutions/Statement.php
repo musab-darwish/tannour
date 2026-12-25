@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Services\InstitutionStatementService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Services\WhatsAppService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -59,7 +60,7 @@ class Statement extends Component
         $this->settlePeriod(app(InstitutionStatementService::class));
     }
 
-    public function render(InstitutionStatementService $statements, OrderService $orders, PaymentService $payments): View
+    public function render(InstitutionStatementService $statements, OrderService $orders, PaymentService $payments, WhatsAppService $whatsApp): View
     {
         $institution = $this->institution();
         $period = $statements->period($this->from, $this->to);
@@ -72,6 +73,8 @@ class Statement extends Component
             'statement' => $statements->statement($institution, $period['from'], $period['to']),
             'period' => $period,
             'canPay' => Gate::allows(Permission::RecordPayments->value),
+            'whatsAppLink' => $whatsApp->balanceLink($institution),
+            'phoneUsable' => $whatsApp->number($institution->phone) !== null,
         ])->title("كشف حساب {$institution->name}");
     }
 
