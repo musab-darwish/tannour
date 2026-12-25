@@ -2,10 +2,12 @@
 
 namespace App\Livewire\ProductCounts;
 
+use App\Enums\OrderStatus;
 use App\Enums\Permission;
 use App\Enums\SettingKey;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductCount;
 use App\Services\ProductCountService;
@@ -127,9 +129,19 @@ class Index extends Component
 
         $difference = $expected !== null && $actual !== null ? bcsub($actual, $expected, 3) : null;
 
+        // Set aside for an institution and not delivered yet: still in the bakery, so it is weighed with the rest.
+        $readyOrders = Order::query()
+            ->with('customer')
+            ->where('product_id', $product->id ?? 0)
+            ->where('status', OrderStatus::Ready)
+            ->orderBy('deliver_at')
+            ->get();
+
         return view('livewire.product-counts.index', [
             'products' => Product::query()->active()->orderBy('id')->get(),
             'product' => $product,
+            'readyOrders' => $readyOrders,
+            'readyKg' => $readyOrders->reduce(fn (string $sum, Order $order): string => bcadd($sum, $order->weight_kg, 3), '0.000'),
             'preview' => $preview,
             'today' => WorkDay::today(),
             'waste' => $waste,

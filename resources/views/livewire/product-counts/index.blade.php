@@ -77,6 +77,19 @@
                     </dl>
                 @endif
 
+                {{-- Ready for an institution but not delivered: still in the bakery, so it must be on the scale. --}}
+                @if ($readyOrders->isNotEmpty())
+                    <div class="flex flex-col gap-2 rounded-md bg-warning-soft px-4 py-3 text-warning-ink" role="status">
+                        <p class="font-bold">خبز جاهز لم يُسلَّم بعد: {!! $kg($readyKg) !!}</p>
+                        <ul class="flex flex-col gap-0.5 text-sm">
+                            @foreach ($readyOrders as $order)
+                                <li wire:key="ready-{{ $order->id }}">{{ $order->customer->name }}: {!! $kg($order->weight_kg) !!}، للتسليم {{ $order->deliver_at->translatedFormat('l H:i') }}</li>
+                            @endforeach
+                        </ul>
+                        <p class="text-sm">ما زال في المخبز، فزِنه مع الباقي. وإن كان قد خرج، فسجّل تسليمه قبل العدّ.</p>
+                    </div>
+                @endif
+
                 <div class="grid gap-5 sm:grid-cols-2">
                     <x-form.input name="actualKg" :label="$preview['is_opening'] ? 'الخبز على الرف الآن (كغ)' : 'المتبقي الفعلي بالوزن (كغ)'" inputmode="decimal" autocomplete="off" blur ltr />
 

@@ -3,12 +3,15 @@
 namespace Tests\Feature;
 
 use App\Enums\DefaultRole;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PriceType;
 use App\Enums\StockDirection;
 use App\Enums\StockMovementType;
 use App\Livewire\ProductCounts\Index;
+use App\Models\Customer;
 use App\Models\Material;
+use App\Models\Order;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\ProductCount;
@@ -117,6 +120,30 @@ class ProductCountScreenTest extends TestCase
         $count = ProductCount::query()->latest('id')->first();
         $this->assertSame('-0.500', $count->difference_kg);
         $this->assertSame($this->monitor->id, $count->counted_by);
+    }
+
+    public function test_bread_ready_for_an_institution_but_not_delivered_is_pointed_out(): void
+    {
+        $this->aDayAfterTheOpening();
+        $school = Customer::factory()->institution()->create(['name' => 'مدرسة النور']);
+        $ready = ['customer_id' => $school->id, 'product_id' => $this->bread->id, 'status' => OrderStatus::Ready];
+        Order::factory()->create([...$ready, 'weight_kg' => '20.000']);
+        Order::factory()->create([...$ready, 'weight_kg' => '5.500']);
+        // Not ready, or another bread: not on this shelf yet.
+        Order::factory()->create([...$ready, 'status' => OrderStatus::Preparing]);
+        Order::factory()->create([...$ready, 'product_id' => Product::factory()->create()->id]);
+
+        Livewire::test(Index::class)
+            ->assertSeeText('خبز جاهز لم يُسلَّم بعد: 25.5 كغ')
+            ->assertSeeTextInOrder(['مدرسة النور', '20 كغ', 'مدرسة النور', '5.5 كغ'])
+            ->assertSeeText('زِنه مع الباقي');
+    }
+
+    public function test_no_ready_order_no_note(): void
+    {
+        $this->aDayAfterTheOpening();
+
+        Livewire::test(Index::class)->assertDontSeeText('لم يُسلَّم');
     }
 
     public function test_a_difference_past_the_limit_is_warned_before_saving_and_flagged_after(): void
