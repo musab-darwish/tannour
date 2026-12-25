@@ -71,4 +71,35 @@
             </x-form.actions>
         </form>
     @endif
+
+    @if ($bought->isNotEmpty())
+        <section class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="bought-title">
+            <h2 id="bought-title" class="text-lg font-bold">ما اشتريته في هذه الوردية</h2>
+
+            <ul class="flex flex-col divide-y divide-line">
+                @foreach ($bought as $purchase)
+                    <li wire:key="bought-{{ $purchase->id }}" class="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
+                        <p class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                            <span class="flex flex-wrap items-baseline gap-x-2">
+                                <span class="font-bold">{{ $purchase->supplier->name }}</span>
+                                <span class="text-sm text-ink-muted tabular-nums">{{ $purchase->created_at?->format('H:i') }}</span>
+                                @if ($purchase->supplier_reference)
+                                    <span class="text-sm text-ink-muted">إيصال <span dir="ltr" class="tabular-nums">{{ $purchase->supplier_reference }}</span></span>
+                                @endif
+                                @if ($purchase->status === \App\Enums\InvoiceStatus::Cancelled)
+                                    <x-badge tone="danger">ملغى</x-badge>
+                                @endif
+                            </span>
+                            <x-money :amount="$purchase->total" class="font-medium" />
+                        </p>
+                        <p class="text-sm text-ink-muted">
+                            @foreach ($purchase->items as $item)
+                                <span class="whitespace-nowrap">{{ $item->material->name }} <span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($item->quantity) }}</span> {{ $item->material->unit->symbol() }}</span>@if (! $loop->last)، @endif
+                            @endforeach
+                        </p>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
 </div>

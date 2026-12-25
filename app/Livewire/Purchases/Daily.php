@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\SettingKey;
 use App\Livewire\Concerns\EditsPurchaseLines;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
 use App\Services\SettingsService;
@@ -119,6 +120,15 @@ class Daily extends Component
             'limit' => $settings->get(SettingKey::MaxCashierPurchase),
             'suppliers' => Supplier::query()->active()->orderBy('name')->get(),
             'preview' => $preview,
+            // What this cashier bought from the drawer since the shift opened: the bills
+            // themselves are for whoever manages purchases, but each buyer sees their own.
+            'bought' => $shift === null ? collect() : Purchase::query()
+                ->with(['supplier', 'items.material'])
+                ->where('is_daily', true)
+                ->where('recorded_by', auth()->id())
+                ->where('created_at', '>=', $shift->opened_at)
+                ->latest('id')
+                ->get(),
             ...$this->linesViewData(),
         ]);
     }

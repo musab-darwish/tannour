@@ -205,6 +205,27 @@ class DailyPurchaseTest extends TestCase
         $this->actingAs($this->cashier)->get(route('shift'))->assertSee('دُفع للمورد مشتريات نقدية متفرقة');
     }
 
+    public function test_the_cashier_sees_what_they_bought_in_this_shift(): void
+    {
+        // Bought before this shift opened (at 06:00), and by a colleague: not theirs to see here.
+        $this->travelTo(today()->setTime(5, 0));
+        $this->buy('12');
+        $this->travelTo(today()->setTime(10, 0));
+        $colleague = User::factory()->create()->assignRole(DefaultRole::Cashier);
+        Shift::factory()->for($colleague)->create();
+        $this->buy('31', $colleague);
+
+        Livewire::actingAs($this->cashier)->test(Daily::class)->assertDontSeeText('ما اشتريته في هذه الوردية');
+
+        $this->buy('45');
+
+        Livewire::actingAs($this->cashier)->test(Daily::class)
+            ->assertSeeText('ما اشتريته في هذه الوردية')
+            ->assertSeeTextInOrder(['مشتريات نقدية متفرقة', '45.00', 'خميرة 5 كغ'])
+            ->assertDontSeeText('12.00')
+            ->assertDontSeeText('31.00');
+    }
+
     public function test_without_an_open_shift_the_screen_sends_the_cashier_to_open_one(): void
     {
         Livewire::actingAs(User::factory()->create()->assignRole(DefaultRole::Cashier))
