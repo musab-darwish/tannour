@@ -23,6 +23,7 @@ use App\Services\OrderService;
 use App\Services\ProductCountService;
 use App\Services\SaleService;
 use App\Support\ActivityEntry;
+use App\Support\Money;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -145,6 +146,27 @@ class OrderDeliveryTest extends TestCase
         $this->actingAs($this->cashier);
         $this->view('invoices.print', ['invoice' => $invoice, 'copyNumber' => 0, 'hasLogo' => false])->assertSee('للدفع بالتحويل');
         $this->view('invoices.print', ['invoice' => $paid, 'copyNumber' => 0, 'hasLogo' => false])->assertDontSee('للدفع بالتحويل');
+    }
+
+    public function test_a_reprinted_invoice_says_what_was_paid_and_what_is_left(): void
+    {
+        $invoice = $this->deliver($this->order(), '50');
+        $this->actingAs($this->cashier);
+        $print = fn (Invoice $invoice) => $this->view('invoices.print', ['invoice' => $invoice, 'copyNumber' => 0, 'hasLogo' => false]);
+
+        // Nothing paid yet: the total is what is owed, no extra lines.
+        $print($invoice)->assertDontSee('المدفوع حتى الطباعة')->assertDontSee('المتبقي');
+
+        $part = (clone $invoice)->forceFill(['paid' => '100.00']);
+        $print($part)
+            ->assertSeeInOrder(['الإجمالي', 'المدفوع حتى الطباعة', '100.00 شيكل', 'المتبقي', Money::format($part->balance()).' شيكل']);
+
+        $paid = (clone $invoice)->forceFill(['paid' => $invoice->total]);
+        $print($paid)->assertSee('مدفوعة بالكامل')->assertDontSee('المتبقي');
+
+        // A cancelled invoice is owed by nobody.
+        $cancelled = (clone $part)->forceFill(['status' => InvoiceStatus::Cancelled]);
+        $print($cancelled)->assertDontSee('المتبقي');
     }
 
     public function test_an_invoice_paid_at_the_counter_lists_no_accounts(): void

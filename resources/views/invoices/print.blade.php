@@ -62,6 +62,16 @@
 
     <div class="row total"><span>الإجمالي</span><span>{{ $amount($invoice->total) }}</span></div>
 
+    {{-- An institution's invoice reprinted after paying some or all of it: what was paid by then, and what is left. --}}
+    @if ($invoice->type === \App\Enums\InvoiceType::Institution && ! $invoice->isCancelled() && bccomp($invoice->paid, '0', 2) > 0)
+        @if (bccomp($invoice->balance(), '0', 2) > 0)
+            <div class="row"><span>المدفوع حتى الطباعة</span><span>{{ $amount($invoice->paid) }}</span></div>
+            <div class="row" style="font-weight: 700"><span>المتبقي</span><span>{{ $amount($invoice->balance()) }}</span></div>
+        @else
+            <p style="font-weight: 700">مدفوعة بالكامل.</p>
+        @endif
+    @endif
+
     @if ($payment)
         <hr>
         <div class="row"><span>الدفع</span><span>{{ $payment->methodLabel() }}</span></div>
