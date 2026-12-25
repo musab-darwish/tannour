@@ -27,11 +27,11 @@ Baladi bakeries in Gaza sell bread by the kilo, bake flour that customers bring 
 - **Stock and purchases:** materials, suppliers and their accounts, and stock counts with approval.
 - **Workers and pay:** attendance, advances paid back in instalments, bonuses and deductions, and payrolls that cannot change once approved, with payslips.
 - **Expenses:** rent, electricity, gas and the rest, paid from the drawer or from outside it.
-- **Reports:** sales, production and waste, shifts, debts, stock, workers, and what a kilo of bread really costs, for any run of working days. Each one prints.
-- **The owner's home page:** today's figures, sales over the last 30 days, the cost of a kilo against its price month by month, and alerts for whatever needs someone.
+- **Reports:** sales (the shop's apart from the institutions'), production and waste, shifts, debts, stock, workers, and what a kilo of bread really costs, for any run of working days. Each one prints.
+- **The owner's home page:** today's figures (the shop's sales kept apart from the bread institutions take now and pay for later), the shop's sales over the last 30 days, the cost of a kilo against its price month by month, and alerts for whatever needs someone.
 - **People:** a role for each job, and a log of changes that nobody can edit.
 
-![Sales over the last 30 days, and the cost of a kilo against its selling price](docs/screenshots/charts.png)
+![The shop's sales over the last 30 days, and the cost of a kilo against its selling price](docs/screenshots/charts.png)
 
 | | |
 | --- | --- |
@@ -53,7 +53,7 @@ Laravel 13, Livewire 4, Tailwind 4 and MySQL 8.4, on PHP 8.5. It uses no outside
 - **Money and weights are exact:** `decimal` columns and BCMath, never floats.
 - **The database guards the books too:** triggers refuse to change prices or the activity log after they are saved, and nothing financial is deleted, only cancelled with a reason.
 - **Two people at once, or one double tap, cannot spend the same balance or sell twice:** row locks and one-time request tokens.
-- **More than 1,100 tests** run on real MySQL. Every push is also checked by Larastan and Pint, and for known vulnerabilities.
+- **More than 1,200 tests** run on real MySQL. Every push is also checked by Larastan and Pint, and for known vulnerabilities.
 
 The reasons behind these choices are in the [case study](docs/CASE-STUDY.md).
 

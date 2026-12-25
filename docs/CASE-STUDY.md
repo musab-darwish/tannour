@@ -38,13 +38,13 @@ Customers' flour, and flour from a sponsor, go into the same store as the bakery
 The screens check permissions, but screens can have mistakes, so the database refuses too:
 
 - **Triggers** block editing or deleting saved prices and log entries.
-- An invoice keeps the price, the bakery's details and the payment accounts **as they were when it was issued**.
+- An invoice keeps the price, the bakery's details, the payment accounts and the name of whoever took an institution's bread **as they were when it was issued**.
 - Nothing financial is deleted. It is cancelled, by someone with permission and with a written reason.
 - Invoice numbers come from one locked counter, so none is skipped or used twice.
 
 ### 4. Did the transfer really arrive?
 
-A payment from an institution waits until the accountant finds it in the bank's app, then confirms or rejects it. A transfer number works **once**, even when it is typed with spaces, dashes or Arabic digits. If an institution pays more than it owes, the rest becomes credit and goes to its next invoice.
+A payment from an institution waits until the accountant finds it in the bank's app, then confirms or rejects it. A transfer number works **once**, even when it is typed with spaces, dashes or Arabic digits. If an institution pays more than it owes, the rest becomes credit and goes to its next invoice. Credit never waits beside a debt: whenever money comes free, from a payment, a cancelled order or a cancelled invoice, it pays the oldest unpaid invoice at once. Money paid ahead for an order waits for that order, and the order form says which part of the credit is kept for orders, so nobody counts it twice.
 
 ![An institution's account statement](screenshots/statement.png)
 
@@ -53,6 +53,7 @@ A payment from an institution waits until the accountant finds it in the bank's 
 - The common weights are large buttons, so a usual cash sale is **two taps**.
 - Tapping "save" twice on a slow connection makes one sale: each form carries a one-time token.
 - Phones that type ٦٫٥ instead of 6.5 are understood.
+- A shelter that orders the same bread every day gets its next order, like the last, in one tap, and the form warns when it already has an order for that day.
 - Every screen works at 375 pixels wide, with tables turning into cards.
 
 <img src="screenshots/sell-phone.png" alt="Selling on a phone" width="280">
@@ -87,6 +88,7 @@ A sponsor may give flour, fuel or money, and wants to know what became of it. Ea
 | Tests on MySQL, not SQLite | SQLite has no true `decimal`, and here every gram and agora counts. |
 | Stock is the sum of its movements | No balance can be typed over, so every kilo has a reason. |
 | Demo data made through the real services | Two months of demo life obey every rule of the system, and so test it too. |
+| The shop's sales apart from the institutions' deliveries | An institution's bread is paid for later. Counted with the shop's cash, one school's order made a quiet day look busy, so the home page, its chart and the sales report keep the two apart. |
 | A debt limit refuses the order, not the delivery | The limit counts what an institution owes with the orders it has open, so it bites when the bakery agrees to bake, not when the van is at the door with bread already baked. |
 | A payroll is frozen when approved | A later change to a wage or to attendance cannot change what a worker was paid. A mistake is cancelled with a reason, and the period approved again. |
 | Alerts worked out when the page opens, not stored | An alert goes away by itself once its cause is fixed, and there is nothing to keep in step. |
@@ -98,10 +100,11 @@ A sponsor may give flour, fuel or money, and wants to know what became of it. Ea
 - **The demo week that travelled in time.** The first version of the demo data cancelled a sale before it had been issued. Each record was valid alone; only their order was wrong. The week is now an agenda carried out by the clock, and a test checks that time only moves forward.
 - **The test that failed now and then.** The same week used PHP's shared random generator, and the Faker library resets that generator whenever one of its objects is freed. It showed up only when the whole suite ran on a fresh copy of the project. The demo data now has a generator of its own.
 - **The demo that stopped the test's clock.** To play out two months, the demo data moves the clock from one moment to the next, and puts it back when it is done. It put it back to the real time, not to the time the test had frozen, so the rest of that test ran in the present and found no waste in a week that had some. It now puts back whatever clock it found.
+- **The credit that waited beside a debt.** To check the new split of an institution's credit on the order form, I cancelled an order a shelter had paid ahead, while the shelter still owed money. The screen showed both side by side: a debt of 4,587 shekels, and 50 shekels of credit that nobody had used. Credit was applied when an invoice was issued or a payment came in, but not when a cancellation set money free. Until the next invoice, the statement and the WhatsApp reminder would have asked for money already paid, and the credit could even have been refunded to an institution that owed. Credit is now applied at every moment it can appear: a delivery, a payment, a confirmed transfer, a cancelled order or a cancelled invoice.
 - **The paid invoice that asked for money.** Taking the screenshots for this page showed a fully paid invoice still printing "pay by transfer to...". A school could have paid twice. The rule now lives in one place, used by the paper, the screen and the WhatsApp message.
 
 ## What is missing
 
 - **The internet.** If the connection drops, the system stops. The cashier writes sales in a numbered paper book, and once the connection is back each page is entered at the time written on it, so it lands in its shift and its bread count. The system itself still cannot sell offline, on purpose: invoice numbers, duplicate transfers and locks all live on the server.
-- **A live demo.** The server scripts are ready and rehearsed in CI on an empty Ubuntu; the site waits for a server.
+- **A live demo.** The project is shown here, and runs on your own machine in a few minutes ([Run it](../README.md#run-it)). The server scripts are ready and rehearsed in CI on an empty Ubuntu, but no server runs them.
 - **A real bakery.** The rules come from my understanding of how such bakeries work, and only daily use will show which of them are wrong.
