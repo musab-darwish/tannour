@@ -353,6 +353,9 @@ class OrderService
                 'attributes' => ['weight_kg' => $order->weight_kg, 'note' => $reason],
             ], causer: $by);
 
+            // What was paid ahead for it is no longer kept for it: taken off what the institution owes at once.
+            $this->payments->applyCredit($order->customer, $by);
+
             return $order;
         });
     }
@@ -534,8 +537,8 @@ class OrderService
     /**
      * An institution pays ahead for its order, before delivery. The money
      * waits for the order: on delivery it is taken off the order's invoice
-     * (PaymentService::applyCredit()); if the order is cancelled it stays
-     * the institution's credit. A transfer is pending unless whoever records
+     * (PaymentService::applyCredit()); if the order is cancelled it is the
+     * institution's credit, taken off what it owes at once. A transfer is pending unless whoever records
      * it may confirm transfers. The same request twice records it once.
      */
     public function receiveAdvance(

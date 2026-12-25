@@ -279,7 +279,7 @@
 
                 <x-confirm
                     :title="'إلغاء الطلب #'.$order->id.'؟'"
-                    :message="'يبقى الطلب في السجل ملغى بسببه، ولا يُعاد فتحه.'.(bccomp($paidAhead, '0', 2) > 0 ? ' والمدفوع مقدماً ('.\App\Support\Money::display($paidAhead).') يبقى رصيداً لـ'.$order->customer->name.'، يُخصم من فاتورتها القادمة.' : '')"
+                    :message="'يبقى الطلب في السجل ملغى بسببه، ولا يُعاد فتحه.'.(bccomp($paidAhead, '0', 2) > 0 ? ' والمدفوع مقدماً ('.\App\Support\Money::display($paidAhead).') يبقى رصيداً لـ'.$order->customer->name.(bccomp($debt['owed'], '0', 2) > 0 ? '، يُخصم في الحال مما عليها، وما زاد من فاتورتها القادمة.' : '، يُخصم من فاتورتها القادمة.') : '')"
                     confirm-label="إلغاء الطلب"
                     cancel-label="تراجع"
                     wire:click="cancel"

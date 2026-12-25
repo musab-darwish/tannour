@@ -205,7 +205,7 @@ class PaymentService
 
     /**
      * An institution's credit: what its payments brought in beyond the
-     * invoices they settle, to be taken off its next invoices. Only money
+     * invoices they settle, to be taken off what it owes. Only money
      * known to have arrived is credit; what pending transfers would add is
      * shown apart, and a rejected transfer adds nothing.
      *
@@ -281,7 +281,11 @@ class PaymentService
     /**
      * Take an institution's credit off what it owes, and return what was
      * applied. Run whenever credit or debt appears: an invoice issued on
-     * delivery, a transfer confirmed.
+     * delivery, a payment recorded or a transfer confirmed, an order paid
+     * ahead cancelled, an invoice's money given back as credit. So credit
+     * that is free never sits beside an unpaid invoice: the institution is
+     * never reminded of a debt it has already paid, nor given back money
+     * while it owes.
      *
      * - Only confirmed money is applied.
      * - A payment made ahead for an order waits for that order: while the
@@ -299,7 +303,7 @@ class PaymentService
      */
     public function applyCredit(Customer $customer, User $by): array
     {
-        if (Gate::forUser($by)->none([Permission::ManageInstitutionInvoices->value, Permission::ConfirmTransfers->value, Permission::RecordPayments->value])) {
+        if (Gate::forUser($by)->none([Permission::ManageInstitutionInvoices->value, Permission::ConfirmTransfers->value, Permission::RecordPayments->value, Permission::CancelInvoices->value])) {
             throw new AuthorizationException('لا تملك صلاحية تخصيص الرصيد الدائن.');
         }
 

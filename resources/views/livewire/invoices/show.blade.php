@@ -245,7 +245,7 @@
                     <p class="leading-relaxed">
                         ستُلغى الفاتورة {{ $invoice->number }}
                         @if (bccomp($invoice->paid, '0', 2) > 0 && $refundMethod === \App\Livewire\Invoices\Show::TO_CREDIT)
-                            ويعود <x-money :amount="$invoice->paid" class="font-bold" /> رصيداً لـ{{ $invoice->customer?->name }}، يُخصم من فاتورتها القادمة. لا يخرج نقد من الدرج.
+                            ويعود <x-money :amount="$invoice->paid" class="font-bold" /> رصيداً لـ{{ $invoice->customer?->name }}، يُخصم مما عليها أو من فاتورتها القادمة. لا يخرج نقد من الدرج.
                         @elseif (bccomp($invoice->paid, '0', 2) > 0)
                             ويُرد <x-money :amount="$invoice->paid" class="font-bold" />
                             @if ($refundMethod === 'cash')
@@ -299,7 +299,7 @@
                         </div>
 
                         @if ($refundMethod === \App\Livewire\Invoices\Show::TO_CREDIT)
-                            <p class="text-sm text-ink-muted">لا يخرج نقد: يبقى المبلغ للمؤسسة ويُخصم من فاتورتها القادمة.</p>
+                            <p class="text-sm text-ink-muted">لا يخرج نقد: يبقى المبلغ للمؤسسة، ويُخصم مما عليها أو من فاتورتها القادمة.</p>
                         @elseif ($refundMethod === 'cash')
                             <x-form.select name="refundShiftId" label="من درج وردية" wire:model="refundShiftId" hint="الوردية المفتوحة التي يخرج النقد من درجها.">
                                 <option value="">اختر...</option>

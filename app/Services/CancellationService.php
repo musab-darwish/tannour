@@ -102,8 +102,9 @@ class CancellationService
                     $invoice->refresh();
                 } elseif ($invoice->type === InvoiceType::Institution) {
                     // Nothing leaves the drawer: what it was paid is the
-                    // institution's credit again (PaymentService::credit()),
-                    // taken off its next invoice.
+                    // institution's credit again (PaymentService::credit()):
+                    // kept for the order again if paid ahead for it, else
+                    // taken off what it owes (below), or off its next invoice.
                     $toCredit = $invoice->paid;
                 } else {
                     throw ValidationException::withMessages(['refund_method' => 'الفاتورة مدفوعة: اختر كيف يُرد المبلغ.']);
@@ -138,6 +139,11 @@ class CancellationService
                     'note' => $reason,
                 ],
             ], causer: $canceller);
+
+            // Money given back as credit, and not kept for the reopened order: taken off what the institution owes at once.
+            if ($toCredit !== null && $invoice->customer !== null) {
+                $this->payments->applyCredit($invoice->customer, $canceller);
+            }
 
             return $invoice;
         });

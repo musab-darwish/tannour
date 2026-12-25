@@ -6,6 +6,7 @@ use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\Permission;
 use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -14,6 +15,7 @@ use App\Models\Product;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
+use App\Services\CancellationService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Support\ActivityEntry;
@@ -101,7 +103,7 @@ class CreditApplicationTest extends TestCase
         $this->assertSame('400.00', $this->payments->credit($this->school)['available']);
     }
 
-    public function test_a_payment_ahead_waits_for_its_order_and_turns_to_credit_if_it_is_cancelled(): void
+    public function test_a_payment_ahead_waits_for_its_order_and_pays_the_oldest_debt_once_it_is_cancelled(): void
     {
         $older = $this->deliver($this->order());   // 1100.00 owed already
         $later = $this->order();
@@ -111,11 +113,33 @@ class CreditApplicationTest extends TestCase
         $other = $this->deliver($this->order(), '50');
         $this->assertSame(['0.00', '0.00'], [$older->fresh()->paid, $other->fresh()->paid]);
 
-        // The order is cancelled: the 300 is plain credit, for the oldest invoice at the next chance.
+        // The order is cancelled: the 300 is plain credit, taken off the oldest invoice at once,
+        // not left beside a debt until the next invoice.
         $this->orders->cancel($this->cashier, $later, 'ألغت المدرسة الطلب');
-        $newest = $this->deliver($this->order(), '10');
 
-        $this->assertSame(['300.00', '0.00', '0.00'], [$older->fresh()->paid, $other->fresh()->paid, $newest->paid]);
+        $this->assertSame(['300.00', '0.00'], [$older->fresh()->paid, $other->fresh()->paid]);
+        $this->assertSame('0.00', $this->payments->credit($this->school)['available']);
+        $this->assertSame('1350.00', $this->orders->institutionDebt($this->school)['owed']);
+    }
+
+    public function test_an_invoices_money_given_back_as_credit_pays_the_oldest_debt_at_once(): void
+    {
+        $order = $this->order();
+        $this->ahead($order, '500.00');
+        $wrong = $this->deliver($order);   // 1100.00, 500 of it paid ahead
+        $this->payments->receive($this->cashier, '600.00', PaymentMethod::Cash, [$wrong->id => '600.00'], customer: $this->school);
+        $owed = $this->deliver($this->order(), '20');   // 220.00, not paid
+        $this->assertSame(InvoiceStatus::Paid, $wrong->fresh()->status);
+
+        // Whoever may only cancel invoices still sends the credit where it belongs.
+        $auditor = User::factory()->create()->givePermissionTo(Permission::CancelInvoices->value);
+        app(CancellationService::class)->cancel($wrong->fresh(), $auditor, 'كُتب الوزن خطأ');
+
+        // The 500 is kept for its order, open again; the other 600 paid the 220 at once.
+        $this->assertSame([InvoiceStatus::Paid, '220.00'], [$owed->fresh()->status, $owed->fresh()->paid]);
+        $credit = $this->payments->credit($this->school);
+        $this->assertSame(['880.00', '500.00', '380.00'], [$credit['available'], $credit['reserved'], $credit['free']]);
+        $this->assertSame('500.00', $this->payments->reservedFor($order->fresh()));
     }
 
     public function test_a_confirmed_transfer_beyond_its_invoice_pays_the_oldest_debt(): void

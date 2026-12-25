@@ -240,7 +240,17 @@ class AdvancePaymentTest extends TestCase
 
         Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $this->order])
             ->assertSee('لها رصيد دائن')
-            ->assertSee('المدفوع مقدماً (500.00 ₪) يبقى رصيداً لـمدرسة الشهداء');
+            ->assertSee('المدفوع مقدماً (500.00 ₪) يبقى رصيداً لـمدرسة الشهداء، يُخصم من فاتورتها القادمة.');
+    }
+
+    public function test_cancelling_says_the_money_paid_ahead_pays_what_is_owed_first(): void
+    {
+        $earlier = $this->orders->create($this->cashier, $this->school, Product::query()->sole(), '2026-11-18 10:00', '20', '11', '', (string) Str::uuid());
+        $this->orders->deliver($this->cashier, $earlier, '20', (string) Str::uuid());   // 220.00 owed
+        $this->advance('500');
+
+        Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $this->order])
+            ->assertSee('المدفوع مقدماً (500.00 ₪) يبقى رصيداً لـمدرسة الشهداء، يُخصم في الحال مما عليها، وما زاد من فاتورتها القادمة.');
     }
 
     public function test_the_order_says_its_own_advance_is_kept_for_it(): void
@@ -313,7 +323,7 @@ class AdvancePaymentTest extends TestCase
             ->set('reason', 'كُتب الوزن خطأ')
             ->call('review')
             ->assertHasNoErrors()
-            ->assertSee('رصيداً لـمدرسة الشهداء')
+            ->assertSee('رصيداً لـمدرسة الشهداء، يُخصم مما عليها أو من فاتورتها القادمة.')
             ->call('cancel')
             ->assertDispatched('toast');
 
