@@ -11,10 +11,15 @@ namespace App\Support;
  */
 final class DemoMode
 {
-    /** Who a visitor may enter as (the accounts DemoSeeder makes), and what each is there to see. */
+    /**
+     * Who a visitor may enter as (the accounts DemoSeeder makes), and what
+     * each is there to see. Both cashiers, so that whoever comes in the
+     * afternoon, when the morning shift is closed, finds the open one.
+     */
     public const array ACCOUNTS = [
         'owner' => 'يرى كل شيء',
-        'cashier' => 'يبيع ويسلّم الطلبات',
+        'cashier' => 'كاشير الصباح',
+        'cashier2' => 'كاشير المساء',
         'accountant' => 'المشتريات والجرد والتحويلات',
         'monitor' => 'يتحقق من الإنتاج ويعدّ الخبز',
         'baker' => 'يسجّل الإنتاج ويجهّز الطلبات',

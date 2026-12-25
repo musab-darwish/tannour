@@ -69,6 +69,19 @@ class DemoModeTest extends TestCase
         $this->assertAuthenticatedAs($this->owner);
     }
 
+    public function test_the_morning_and_the_evening_cashier_each_have_a_card(): void
+    {
+        User::factory()->create(['username' => 'cashier'])->assignRole(DefaultRole::Cashier);
+        $evening = User::factory()->create(['username' => 'cashier2'])->assignRole(DefaultRole::Cashier);
+        $this->turnOn();
+
+        Livewire::test(Login::class)
+            ->assertSeeInOrder(['صاحب المخبز', 'كاشير الصباح', 'كاشير المساء'])
+            ->call('enterAs', 'cashier2')
+            ->assertRedirect();
+        $this->assertAuthenticatedAs($evening);
+    }
+
     public function test_what_would_spoil_it_for_the_next_visitor_is_refused_by_the_services(): void
     {
         $method = TransferMethod::factory()->create(['name' => 'بنك']);
