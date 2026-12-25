@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\Numbers;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -89,6 +90,7 @@ class PaymentService
      * @param  bool  $logged  false when the caller logs the whole operation itself (a sale is one entry, not two)
      * @param  ?Order  $order  the institution's order it was paid for, ahead of delivery
      * @param  ?string  $requestToken  for a payment recorded on its own; the caller checks it first and holds the transaction
+     * @param  ?CarbonInterface  $receivedAt  when the money was taken, if before now: a sale entered from the paper book
      */
     public function receive(
         User $receiver,
@@ -102,6 +104,7 @@ class PaymentService
         bool $logged = true,
         ?Order $order = null,
         ?string $requestToken = null,
+        ?CarbonInterface $receivedAt = null,
     ): Payment {
         // Money is taken by whoever sells, takes flour in, or records payments; its callers check their own step too.
         if (Gate::forUser($receiver)->none([Permission::CreateSales->value, Permission::ManageFlourDeposits->value, Permission::RecordPayments->value])) {
@@ -132,7 +135,7 @@ class PaymentService
         }
 
         try {
-            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged, $order, $requestToken): Payment {
+            return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged, $order, $requestToken, $receivedAt): Payment {
                 $shift = $this->receiverShift($receiver, $method);
                 $invoices = $this->lockedInvoices(array_keys($allocations));
 
@@ -155,7 +158,8 @@ class PaymentService
                     'reference' => $reference,
                     'request_token' => $requestToken,
                     'status' => $confirmed ? PaymentStatus::Confirmed : PaymentStatus::Pending,
-                    'received_at' => now(),
+                    // A sale from the paper book was paid when it was made, not when entered.
+                    'received_at' => $receivedAt ?? now(),
                     'received_by' => $receiver->id,
                     'confirmed_at' => $confirmed ? now() : null,
                     'confirmed_by' => $confirmed ? $receiver->id : null,

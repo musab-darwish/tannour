@@ -101,6 +101,9 @@
                                     @if ($invoice->type !== \App\Enums\InvoiceType::Direct)
                                         <x-badge>{{ $invoice->type->label() }}</x-badge>
                                     @endif
+                                    @if ($invoice->paper_reference !== null)
+                                        <x-badge tone="warning">من الدفتر</x-badge>
+                                    @endif
                                     @if ($invoice->customer)
                                         <span class="text-sm font-normal text-ink-muted">{{ $invoice->customer->name }}</span>
                                     @endif

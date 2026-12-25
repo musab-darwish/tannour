@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\ActivityDescription;
+use App\Enums\DefaultRole;
+use App\Enums\PaymentMethod;
+use App\Enums\PriceType;
+use App\Livewire\Sales\PaperBook;
+use App\Models\Activity;
+use App\Models\Initiative;
+use App\Models\Invoice;
+use App\Models\Price;
+use App\Models\Product;
+use App\Models\Shift;
+use App\Models\TransferMethod;
+use App\Models\User;
+use App\Services\ProductCountService;
+use App\Services\SaleService;
+use App\Services\ShiftService;
+use App\Support\ActivityEntry;
+use App\Support\Money;
+use Carbon\CarbonImmutable;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Sales written in the paper book while the internet was down, entered
+ * once it is back: at the moment they were made, into the shift open then.
+ */
+class PaperSaleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $cashier;
+
+    private Product $bread;
+
+    private Shift $shift;
+
+    private SaleService $sales;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolesAndPermissionsSeeder::class);
+        // Monday 16 November, 12:00 in Gaza: the internet came back at noon.
+        $this->travelTo(Carbon::parse('2026-11-16 12:00', 'Asia/Gaza'));
+
+        $this->owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+        $this->cashier = User::factory()->create(['name' => 'سامي'])->assignRole(DefaultRole::Cashier);
+        $this->shift = Shift::factory()->for($this->cashier)->openedAt(Carbon::parse('2026-11-16 06:00', 'Asia/Gaza'))->create();
+        $this->bread = Product::query()->sole();
+        $this->price('6.00', '2026-11-01 04:00');
+        $this->sales = app(SaleService::class);
+    }
+
+    private function price(string $value, string $from): void
+    {
+        Price::factory()->ofType(PriceType::BreadPerKg, $value)->forProduct($this->bread)->startingAt(Carbon::parse($from, 'Asia/Gaza'))->create(['created_by' => $this->owner->id]);
+    }
+
+    private function fromPaper(string $at, string $page, string $kilos = '2', PaymentMethod $method = PaymentMethod::Cash, ?string $reference = null, ?string $token = null): Invoice
+    {
+        return $this->sales->sellDirect(
+            cashier: $this->cashier,
+            requestToken: $token ?? (string) Str::uuid(),
+            quantity: $kilos,
+            method: $method,
+            transferMethod: $method === PaymentMethod::Transfer ? TransferMethod::factory()->create() : null,
+            reference: $reference,
+            soldAt: CarbonImmutable::parse("2026-11-16 {$at}", 'Asia/Gaza'),
+            paperReference: $page,
+        );
+    }
+
+    private function refusal(string $field, callable $action): string
+    {
+        try {
+            $action();
+        } catch (ValidationException $exception) {
+            return $exception->errors()[$field][0] ?? throw $exception;
+        }
+
+        $this->fail('The sale from the paper book was entered.');
+    }
+
+    public function test_a_sale_from_the_paper_book_is_issued_when_it_was_made_into_its_shift_and_is_logged(): void
+    {
+        $this->sales->sellDirect($this->cashier, (string) Str::uuid(), '1', PaymentMethod::Cash);   // just now, number 1
+
+        $invoice = $this->fromPaper('10:20', '١٧', '2.5');
+
+        $this->assertSame(2, $invoice->number);
+        $this->assertSame('17', $invoice->paper_reference);
+        $this->assertSame('2026-11-16 10:20', $invoice->issued_at->timezone('Asia/Gaza')->format('Y-m-d H:i'));
+        $this->assertSame($this->shift->id, $invoice->shift_id);
+        $this->assertSame('15.00', $invoice->total);
+        $this->assertSame('2026-11-16 10:20', $invoice->payments->sole()->received_at->timezone('Asia/Gaza')->format('Y-m-d H:i'));
+
+        // Its money is in the drawer it went into.
+        $this->assertSame('21.00', app(ShiftService::class)->summary($this->shift)['cash_in']);
+
+        $entry = new ActivityEntry(Activity::query()->where('description', ActivityDescription::PaperSaleEntered->value)->sole());
+        $this->assertSame('سامي', $entry->actorName());
+        $changes = collect($entry->changes())->mapWithKeys(fn (array $change): array => [$change['label'] => $change['new']]);
+        $this->assertSame('17', $changes['رقم الورقة في الدفتر']);
+        $this->assertSame('16 نوفمبر 2026، 10:20', $changes['وقت البيع']);
+        // An ordinary sale stays out of the log.
+        $this->assertSame(1, Activity::query()->where('log_name', 'sales')->count());
+    }
+
+    public function test_it_is_sold_at_the_price_of_its_moment(): void
+    {
+        $this->price('6.50', '2026-11-16 11:00');
+
+        $this->assertSame('12.00', $this->fromPaper('10:59', '1')->total);
+        $this->assertSame('13.00', $this->fromPaper('11:00', '2')->total);
+    }
+
+    public function test_it_belongs_to_the_shift_open_then_and_never_to_the_future(): void
+    {
+        $this->assertSame(
+            'ورديتك فُتحت الساعة 06:00 يوم 16 نوفمبر، بعد وقت هذا البيع. بيع الدفتر يدخل الوردية التي كانت مفتوحة وقتها.',
+            $this->refusal('sold_at', fn () => $this->fromPaper('05:59', '1')),
+        );
+        $this->assertSame('وقت البيع لم يأتِ بعد. راجع الساعة.', $this->refusal('sold_at', fn () => $this->fromPaper('12:01', '1')));
+        $this->fromPaper('06:00', '1');
+        $this->fromPaper('12:00', '2');
+
+        app(ShiftService::class)->close($this->shift, $this->cashier, app(ShiftService::class)->summary($this->shift)['expected'], '0');
+        $this->assertSame('بيع الدفتر يدخل ورديتك المفتوحة، ولا وردية مفتوحة لك.', $this->refusal('sold_at', fn () => $this->fromPaper('11:00', '3')));
+        $this->assertSame(2, Invoice::query()->count());
+    }
+
+    public function test_the_same_page_goes_in_once_a_shift_and_the_same_request_twice_is_one_sale(): void
+    {
+        $token = (string) Str::uuid();
+        $first = $this->fromPaper('09:00', '5', token: $token);
+
+        $this->assertTrue($first->is($this->fromPaper('09:00', '5', token: $token)));
+        $this->assertSame("الورقة 5 أُدخلت في هذه الوردية: الفاتورة {$first->number}.", $this->refusal('paper_reference', fn () => $this->fromPaper('09:30', '٥')));
+
+        // A new shift starts its own pages (a new book, or the same one later).
+        $this->travelTo(Carbon::parse('2026-11-17 12:00', 'Asia/Gaza'));
+        app(ShiftService::class)->close($this->shift, $this->cashier, app(ShiftService::class)->summary($this->shift)['expected'], '0');
+        Shift::factory()->for($this->cashier)->openedAt(Carbon::parse('2026-11-17 06:00', 'Asia/Gaza'))->create();
+        $this->assertSame('5', $this->sales->sellDirect($this->cashier, (string) Str::uuid(), '1', PaymentMethod::Cash, soldAt: CarbonImmutable::parse('2026-11-17 08:00', 'Asia/Gaza'), paperReference: '5')->paper_reference);
+    }
+
+    public function test_the_page_and_the_moment_go_together_and_only_for_an_ordinary_sale(): void
+    {
+        foreach (['', '0', '017', 'ب12', '1234567'] as $wrong) {
+            $this->assertSame('اكتب رقم الورقة في الدفتر (أرقام فقط).', $this->refusal('paper_reference', fn () => $this->fromPaper('09:00', $wrong)));
+        }
+
+        $this->assertSame('اكتب وقت البيع كما في الدفتر.', $this->refusal('sold_at', fn () => $this->sales->sellDirect($this->cashier, (string) Str::uuid(), '1', PaymentMethod::Cash, paperReference: '3')));
+        $this->refusal('paper_reference', fn () => $this->sales->sellDirect($this->cashier, (string) Str::uuid(), '1', PaymentMethod::Cash, soldAt: CarbonImmutable::parse('2026-11-16 09:00', 'Asia/Gaza')));
+
+        $initiative = Initiative::factory()->subsidized()->create();
+        $this->assertSame(
+            'بيع الدفتر بيع عادي: خبز المبادرات يُباع والشبكة تعمل.',
+            $this->refusal('initiative', fn () => $this->sales->sellDirect($this->cashier, (string) Str::uuid(), '1', PaymentMethod::Cash, initiative: $initiative, soldAt: CarbonImmutable::parse('2026-11-16 09:00', 'Asia/Gaza'), paperReference: '3')),
+        );
+        $this->assertSame(0, Invoice::query()->count());
+    }
+
+    public function test_a_transfer_from_the_paper_book_keeps_its_number_unique(): void
+    {
+        $invoice = $this->fromPaper('09:00', '1', method: PaymentMethod::Transfer, reference: 'tx-4455');
+
+        $this->assertSame('TX4455', $invoice->payments->sole()->reference);
+        $this->assertSame('0.00', app(ShiftService::class)->summary($this->shift)['cash_in']);
+    }
+
+    public function test_bread_counted_after_the_sale_but_before_it_was_entered_keeps_its_count(): void
+    {
+        $counts = app(ProductCountService::class);
+        $this->travelTo(Carbon::parse('2026-11-16 11:00', 'Asia/Gaza'));
+        $counts->record($this->owner, $this->bread, '40', '0', '', (string) Str::uuid());   // the opening count
+        $this->travelTo(Carbon::parse('2026-11-16 12:00', 'Asia/Gaza'));
+
+        $this->fromPaper('10:30', '1', '3');
+        $this->fromPaper('11:30', '2', '4');
+
+        // Only the sale after the count comes off what the next count expects.
+        $this->assertSame('4.000', $counts->preview($this->bread)['sold']);
+    }
+
+    public function test_the_database_never_changes_a_paper_page(): void
+    {
+        $invoice = $this->fromPaper('09:00', '1');
+
+        try {
+            DB::table('invoices')->where('id', $invoice->id)->update(['paper_reference' => '2']);
+            $this->fail('A paper page changed.');
+        } catch (QueryException) {
+            $this->assertSame('1', $invoice->fresh()->paper_reference);
+        }
+    }
+
+    // ---- The screen -------------------------------------------------------------
+
+    public function test_the_cashier_enters_the_book_page_after_page(): void
+    {
+        $this->actingAs($this->cashier);
+        $this->get(route('sell'))->assertSeeText('أدخل مبيعات الدفتر');
+
+        Livewire::test(PaperBook::class)
+            ->assertSeeText('فتدخل ورديتك المفتوحة منذ')
+            ->set('page', '١٧')
+            ->set('time', '10:20')
+            ->set('quantity', '2.5')
+            ->assertSeeText(Money::display('15.00'))
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('page', '18')
+            ->assertSet('time', '')
+            ->assertSet('quantity', '')
+            ->assertSeeText('ما أُدخل من الدفتر في هذه الوردية')
+            ->assertSeeText('ورقة واحدة، مجموعها')
+            // A time typed wrong, and the same page again, each under its field.
+            ->set('time', '25:00')
+            ->set('quantity', '1')
+            ->call('save')
+            ->assertHasErrors('time')
+            ->set('page', '17')
+            ->set('time', '11:00')
+            ->call('save')
+            ->assertHasErrors('page');
+
+        $invoice = Invoice::query()->sole();
+        $this->assertSame('2026-11-16 10:20', $invoice->issued_at->timezone('Asia/Gaza')->format('Y-m-d H:i'));
+
+        // Back on the page later: it carries on from the last page.
+        Livewire::test(PaperBook::class)->assertSet('page', '18');
+
+        $this->get(route('invoices.show', $invoice))->assertSeeText('من دفتر الانقطاع')->assertSeeText('الورقة 17، أُدخلت 16 نوفمبر، 12:00');
+        $this->get(route('invoices.print', $invoice))->assertSeeText('الورقة 17');
+        $this->get(route('invoices.index'))->assertSeeText('من الدفتر');
+    }
+
+    public function test_a_time_not_come_yet_today_is_yesterdays(): void
+    {
+        // A night shift, its book entered after midnight.
+        $this->travelTo(Carbon::parse('2026-11-17 01:30', 'Asia/Gaza'));
+        $this->actingAs($this->cashier);
+
+        Livewire::test(PaperBook::class)
+            ->set('page', '1')
+            ->set('time', '23:40')
+            ->set('quantity', '1')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame('2026-11-16 23:40', Invoice::query()->sole()->issued_at->timezone('Asia/Gaza')->format('Y-m-d H:i'));
+    }
+
+    public function test_without_an_open_shift_or_the_permission_there_is_nothing_to_enter(): void
+    {
+        app(ShiftService::class)->close($this->shift, $this->cashier, app(ShiftService::class)->summary($this->shift)['expected'], '0');
+        $this->actingAs($this->cashier);
+        Livewire::test(PaperBook::class)->assertSeeText('مبيعات الدفتر تدخل ورديتك المفتوحة، ولا وردية مفتوحة لك.')->assertDontSee('إدخال الورقة');
+
+        $this->actingAs(User::factory()->create()->assignRole(DefaultRole::ProductionManager));
+        $this->get(route('sell.paper'))->assertForbidden();
+    }
+}

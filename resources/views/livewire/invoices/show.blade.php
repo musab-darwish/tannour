@@ -52,6 +52,13 @@
                     @endif
                 </dd>
             </div>
+            @if ($invoice->paper_reference !== null)
+                {{-- Sold while the internet was down: issued at the time on its page, entered later. --}}
+                <div>
+                    <dt class="text-sm text-ink-muted">من دفتر الانقطاع</dt>
+                    <dd class="font-medium">الورقة <span class="tabular-nums">{{ $invoice->paper_reference }}</span>، أُدخلت <span class="tabular-nums">{{ $invoice->created_at?->translatedFormat('j F، H:i') }}</span></dd>
+                </div>
+            @endif
             @if ($invoice->initiative)
                 <div>
                     <dt class="text-sm text-ink-muted">بيع مدعوم من مبادرة</dt>
@@ -97,7 +104,7 @@
                 @foreach ($invoice->items as $item)
                     <tr wire:key="item-{{ $item->id }}">
                         <td class="cell-title">{{ $item->description }}</td>
-                        <td data-label="الكمية"><span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($item->quantity) }}</span> {{ $item->unit->symbol() }}</td>
+                        <td data-label="الكمية"><span><span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal($item->quantity) }}</span> {{ $item->unit->symbol() }}</span></td>
                         <td data-label="السعر"><x-money :amount="$item->unit_price" /></td>
                         <td data-label="المبلغ" class="font-medium"><x-money :amount="$item->total" /></td>
                     </tr>

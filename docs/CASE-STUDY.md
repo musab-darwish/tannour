@@ -102,6 +102,6 @@ A sponsor may give flour, fuel or money, and wants to know what became of it. Ea
 
 ## What is missing
 
-- **The internet.** If the connection drops, selling stops. The plan is a paper book for those hours and a way to enter its sales afterwards.
+- **The internet.** If the connection drops, the system stops. The cashier writes sales in a numbered paper book, and once the connection is back each page is entered at the time written on it, so it lands in its shift and its bread count. The system itself still cannot sell offline, on purpose: invoice numbers, duplicate transfers and locks all live on the server.
 - **A live demo.** The server scripts are ready and rehearsed in CI on an empty Ubuntu; the site waits for a server.
 - **A real bakery.** The rules come from my understanding of how such bakeries work, and only daily use will show which of them are wrong.

@@ -72,6 +72,10 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->middleware('can:'.Permission::CreateSales->value)
             ->name('sell');
 
+        Route::livewire('/sell/paper', Sales\PaperBook::class)
+            ->middleware('can:'.Permission::CreateSales->value)
+            ->name('sell.paper');
+
         Route::livewire('/shift', Shifts\Current::class)
             ->middleware('can:'.Permission::ManageShifts->value)
             ->name('shift');

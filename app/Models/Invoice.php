@@ -35,9 +35,10 @@ use LogicException;
  * @property int $printed_count
  * @property ?Carbon $due_date an institution invoice's: delivery day + the institution's payment terms
  * @property ?Carbon $cancelled_at
+ * @property ?string $paper_reference its page in the paper book, for a sale made while the internet was down
  */
 #[Fillable([
-    'number', 'type', 'status', 'customer_id', 'order_id', 'initiative_id', 'shift_id', 'issued_at', 'issued_by',
+    'number', 'type', 'status', 'customer_id', 'order_id', 'initiative_id', 'paper_reference', 'shift_id', 'issued_at', 'issued_by',
     'subtotal', 'discount', 'discount_reason', 'rounding', 'total', 'paid', 'due_date',
     'issuer', 'request_token', 'printed_count', 'cancelled_at', 'cancelled_by', 'cancelled_reason',
 ])]

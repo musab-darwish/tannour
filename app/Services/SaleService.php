@@ -25,6 +25,8 @@ use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\NationalId;
 use App\Support\Numbers;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -45,6 +47,14 @@ use Illuminate\Validation\ValidationException;
  * ready for a new sale). The same token twice — a double click, or a
  * request resent over a shaky network — returns the invoice already
  * saved instead of making a second one.
+ *
+ * A sale from the paper book: while the internet was down the cashier
+ * wrote sales in a numbered book, the money went into the drawer, and they
+ * are entered once it is back. Each is issued at the moment it was made,
+ * at the price then, into the cashier's open shift (which was open then),
+ * with the number of its page; the same page twice in a shift is refused.
+ * Unlike an ordinary sale it is logged: an invoice issued in the past is
+ * an exception.
  */
 class SaleService
 {
@@ -85,6 +95,8 @@ class SaleService
         ?string $discountReason = null,
         ?Initiative $initiative = null,
         string $personId = '',
+        ?CarbonImmutable $soldAt = null,
+        ?string $paperReference = null,
     ): Invoice {
         Gate::forUser($cashier)->authorize(Permission::CreateSales->value);
 
@@ -96,11 +108,13 @@ class SaleService
             return $existing;
         }
 
+        $paperReference = $this->paperSale($soldAt, $paperReference, $initiative);
+
         $discount = $discount !== null && trim($discount) !== '' ? trim($discount) : '0.00';
         $discountReason = $discountReason !== null && trim($discountReason) !== '' ? trim($discountReason) : null;
 
         ['product' => $product, 'unit_price' => $unitPrice, 'subtotal' => $lineTotal, 'discount' => $discount, 'rounding' => $rounding, 'total' => $total]
-            = $this->quote($quantity, $product, $discount, $initiative);
+            = $this->quote($quantity, $product, $discount, $initiative, $soldAt);
 
         if (bccomp($discount, '0', 2) > 0) {
             $this->ensureDiscountAllowed($cashier, $discount, $lineTotal, $discountReason);
@@ -109,17 +123,24 @@ class SaleService
         try {
             $issue = fn (): Invoice => $this->sequences->issue(
                 SequenceName::Invoices,
-                function (int $number) use ($cashier, $requestToken, $quantity, $method, $transferMethod, $reference, $product, $unitPrice, $lineTotal, $discount, $discountReason, $rounding, $total, $initiative): Invoice {
+                function (int $number) use ($cashier, $requestToken, $quantity, $method, $transferMethod, $reference, $product, $unitPrice, $lineTotal, $discount, $discountReason, $rounding, $total, $initiative, $soldAt, $paperReference): Invoice {
+                    // A locking read: it sees the shift as it is now (not as the
+                    // transaction first saw it), and holds it, so the invoice and
+                    // its payment always land in the same shift, or in none.
+                    $shift = Shift::query()->open()->where('user_id', $cashier->id)->lockForUpdate()->first();
+
+                    if ($paperReference !== null) {
+                        $this->ensurePaperSaleFits($shift, $soldAt, $paperReference);
+                    }
+
                     $invoice = Invoice::create([
                         'number' => $number,
                         'type' => InvoiceType::Direct,
                         'status' => InvoiceStatus::Unpaid,
                         'initiative_id' => $initiative?->id,
-                        // A locking read: it sees the shift as it is now (not as the
-                        // transaction first saw it), and holds it, so the invoice and
-                        // its payment always land in the same shift, or in none.
-                        'shift_id' => Shift::query()->open()->where('user_id', $cashier->id)->lockForUpdate()->value('id'),
-                        'issued_at' => now(),
+                        'paper_reference' => $paperReference,
+                        'shift_id' => $shift?->id,
+                        'issued_at' => $soldAt ?? now(),
                         'issued_by' => $cashier->id,
                         'subtotal' => $lineTotal,
                         'discount' => $discount,
@@ -153,7 +174,19 @@ class SaleService
                         transferMethod: $transferMethod,
                         reference: $reference,
                         logged: false,
+                        receivedAt: $soldAt,
                     );
+
+                    if ($paperReference !== null) {
+                        ActivityLog::record(ActivityDescription::PaperSaleEntered, $invoice, [
+                            'attributes' => [
+                                'number' => (string) $invoice->number,
+                                'paper_reference' => $paperReference,
+                                'sold_at' => $invoice->issued_at->toIso8601String(),
+                                'total' => $total,
+                            ],
+                        ], causer: $cashier);
+                    }
 
                     // A discount is an exception, so it is logged.
                     if (bccomp($discount, '0', 2) > 0) {
@@ -206,7 +239,10 @@ class SaleService
         } catch (UniqueConstraintViolationException $exception) {
             // The same request arrived twice at the same moment: the first
             // one saved, this one hit the unique token. Return the saved one.
-            return $this->alreadySaved($requestToken, $cashier) ?? throw $exception;
+            // (Or the same paper page, entered from two screens at once.)
+            return $this->alreadySaved($requestToken, $cashier) ?? throw ($paperReference !== null
+                ? ValidationException::withMessages(['paper_reference' => "الورقة {$paperReference} أُدخلت للتو في هذه الوردية."])
+                : $exception);
         }
     }
 
@@ -217,15 +253,16 @@ class SaleService
      * saving, from the same code.
      *
      * @param  ?Initiative  $initiative  sold at its subsidized price
+     * @param  ?DateTimeInterface  $at  a sale from the paper book: the price at that moment
      * @return array{product: Product, unit_price: string, subtotal: string, discount: string, rounding: string, total: string}
      */
-    public function quote(string $quantity, ?Product $product = null, string $discount = '0.00', ?Initiative $initiative = null): array
+    public function quote(string $quantity, ?Product $product = null, string $discount = '0.00', ?Initiative $initiative = null, ?DateTimeInterface $at = null): array
     {
         $this->ensureValidQuantity($quantity);
         $this->ensureValidDiscount($discount);
 
         $product = $this->productOnSale($product);
-        $unitPrice = $this->priceOf($product)->value;
+        $unitPrice = $this->priceOf($product, $at)->value;
 
         if ($initiative !== null) {
             $unitPrice = $this->subsidizedPrice($initiative, $unitPrice);
@@ -288,12 +325,66 @@ class SaleService
     }
 
     /**
-     * The sale price of $product in force now; refused when none is set.
+     * The sale price of $product in force now (or at $at); refused when none is set.
      */
-    public function priceOf(Product $product): Price
+    public function priceOf(Product $product, ?DateTimeInterface $at = null): Price
     {
-        return $this->prices->current(PriceType::BreadPerKg, $product)
+        return $this->prices->current(PriceType::BreadPerKg, $product, $at)
             ?? throw ValidationException::withMessages(['product' => "لم يُحدَّد سعر بيع {$product->name} بعد."]);
+    }
+
+    /**
+     * The page number of a sale from the paper book, tidied, or null for an
+     * ordinary sale. Both the moment and the page, or neither; and only an
+     * ordinary sale: an initiative's bread is sold with the network up.
+     */
+    private function paperSale(?CarbonImmutable $soldAt, ?string $paperReference, ?Initiative $initiative): ?string
+    {
+        if ($soldAt === null && $paperReference === null) {
+            return null;
+        }
+
+        $page = Numbers::normalizeDigits(trim((string) $paperReference));
+
+        if (preg_match('/^[1-9]\d{0,5}$/', $page) !== 1) {
+            throw ValidationException::withMessages(['paper_reference' => 'اكتب رقم الورقة في الدفتر (أرقام فقط).']);
+        }
+
+        if ($soldAt === null) {
+            throw ValidationException::withMessages(['sold_at' => 'اكتب وقت البيع كما في الدفتر.']);
+        }
+
+        if ($initiative !== null) {
+            throw ValidationException::withMessages(['initiative' => 'بيع الدفتر بيع عادي: خبز المبادرات يُباع والشبكة تعمل.']);
+        }
+
+        return $page;
+    }
+
+    /**
+     * A sale from the paper book goes into the shift that was open when it
+     * was made: the cashier's open one, opened before it. Not in the future,
+     * and the same page once per shift.
+     */
+    private function ensurePaperSaleFits(?Shift $shift, ?CarbonImmutable $soldAt, string $page): void
+    {
+        if ($shift === null) {
+            throw ValidationException::withMessages(['sold_at' => 'بيع الدفتر يدخل ورديتك المفتوحة، ولا وردية مفتوحة لك.']);
+        }
+
+        if ($soldAt === null || $soldAt->gt(now())) {
+            throw ValidationException::withMessages(['sold_at' => 'وقت البيع لم يأتِ بعد. راجع الساعة.']);
+        }
+
+        if ($soldAt->lt($shift->opened_at)) {
+            throw ValidationException::withMessages(['sold_at' => 'ورديتك فُتحت الساعة '.$shift->opened_at->format('H:i').' يوم '.$shift->opened_at->translatedFormat('j F').'، بعد وقت هذا البيع. بيع الدفتر يدخل الوردية التي كانت مفتوحة وقتها.']);
+        }
+
+        $entered = Invoice::query()->where('shift_id', $shift->id)->where('paper_reference', $page)->first();
+
+        if ($entered !== null) {
+            throw ValidationException::withMessages(['paper_reference' => "الورقة {$page} أُدخلت في هذه الوردية: الفاتورة {$entered->number}."]);
+        }
     }
 
     /** The buyer's hash, once sure they stay within the day's limit. A cancelled sale does not count. */

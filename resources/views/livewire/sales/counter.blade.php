@@ -242,6 +242,12 @@
                 </ul>
             </section>
         @endif
+
+        {{-- After the internet was down: the sales written in the paper book, at their own times. --}}
+        <p class="text-sm text-ink-muted">
+            انقطع الإنترنت وكتبتَ المبيعات في الدفتر؟
+            <a href="{{ route('sell.paper') }}" wire:navigate class="font-medium text-crust underline-offset-4 hover:underline">أدخل مبيعات الدفتر</a>
+        </p>
     </div>
 
     {{-- Prints the invoice out of sight: the page inside prints itself once loaded. --}}

@@ -37,6 +37,7 @@ enum ActivityDescription: string
     case InvoiceIssued = 'invoice.issued';
     case InvoiceReprinted = 'invoice.reprinted';
     case DiscountGiven = 'invoice.discounted';
+    case PaperSaleEntered = 'invoice.from-paper';
     case InvoiceCancelled = 'invoice.cancelled';
     case PaymentReceived = 'payment.received';
     case PaymentConfirmed = 'payment.confirmed';
@@ -138,6 +139,7 @@ enum ActivityDescription: string
             self::InvoiceIssued => 'أصدر فاتورة',
             self::InvoiceReprinted => 'أعاد طباعة فاتورة',
             self::DiscountGiven => 'أعطى خصماً',
+            self::PaperSaleEntered => 'أدخل بيعاً من دفتر الانقطاع',
             self::InvoiceCancelled => 'ألغى فاتورة',
             self::PaymentReceived => 'استلم دفعة',
             self::PaymentConfirmed => 'أكّد وصول حوالة',
@@ -219,7 +221,7 @@ enum ActivityDescription: string
             self::SequenceStarted => ActivityLogName::Settings,
             self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
             self::ShiftOpened, self::ShiftClosed, self::DrawerCashMoved => ActivityLogName::Shifts,
-            self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::InvoiceCancelled,
+            self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::PaperSaleEntered, self::InvoiceCancelled,
             self::PaymentReceived, self::PaymentConfirmed, self::PaymentRejected, self::CreditApplied, self::CreditRefunded => ActivityLogName::Sales,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,
             self::BackupCreated, self::BackupFailed => ActivityLogName::System,

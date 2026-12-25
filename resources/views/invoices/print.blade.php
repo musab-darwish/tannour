@@ -20,6 +20,9 @@
 
     <div class="row"><span>فاتورة رقم</span><span style="font-weight: 700">{{ $invoice->number }}</span></div>
     <div class="row"><span>التاريخ</span><span class="ltr">{{ $invoice->issued_at->format('Y-m-d H:i') }}</span></div>
+    @if ($invoice->paper_reference !== null)
+        <div class="row"><span>من الدفتر</span><span>الورقة {{ $invoice->paper_reference }}</span></div>
+    @endif
     <div class="row"><span>الكاشير</span><span>{{ $invoice->issuedBy->name }}</span></div>
     @if ($invoice->customer)
         <div class="row"><span>الزبون</span><span>{{ $invoice->customer->name }}</span></div>
