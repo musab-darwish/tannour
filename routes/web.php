@@ -8,6 +8,7 @@ use App\Http\Controllers\DebtReportPrintController;
 use App\Http\Controllers\FlourWithdrawalPrintController;
 use App\Http\Controllers\InitiativeProofController;
 use App\Http\Controllers\InitiativeReportController;
+use App\Http\Controllers\InstitutionPaymentReceiptController;
 use App\Http\Controllers\InstitutionStatementPrintController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\PayrollPayslipsPrintController;
@@ -268,6 +269,11 @@ Route::middleware(['auth', 'auth.session', EnsureUserIsActive::class])->group(fu
             ->can('viewStatement', 'customer')
             ->whereNumber('customer')
             ->name('institutions.statement.print');
+
+        // The controller checks the payment's institution, and that its money has arrived.
+        Route::get('/institutions/payments/{payment}/receipt', InstitutionPaymentReceiptController::class)
+            ->whereNumber('payment')
+            ->name('institutions.payments.receipt');
 
         Route::livewire('/transfers/pending', Transfers\Pending::class)
             ->middleware('can:'.Permission::ConfirmTransfers->value)

@@ -5,7 +5,7 @@
         : (bccomp($balance, '0', 2) < 0 ? ['لها', bcmul($balance, '-1', 2), 'text-success-ink'] : ['', '0.00', 'text-ink']);
 @endphp
 
-<div class="mx-auto flex max-w-4xl flex-col gap-5">
+<div class="mx-auto flex max-w-4xl flex-col gap-5" x-data x-on:print-receipt.window="$refs.printer.src = $event.detail.url + '?at=' + Date.now()">
     {{-- Where it stands now. --}}
     <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -108,9 +108,12 @@
                                         @if ($entry['payment']->reference)
                                             <span dir="ltr" class="text-sm font-normal text-ink-muted">{{ $entry['payment']->reference }}</span>
                                         @endif
-                                        @unless ($entry['counted'])
+                                        @if ($entry['counted'])
+                                            {{-- Proof for the institution's accountant: only once the money is here. --}}
+                                            <button type="button" class="py-1 text-sm font-normal text-crust underline-offset-4 hover:underline" x-on:click="$dispatch('print-receipt', { url: '{{ route('institutions.payments.receipt', $entry['payment']) }}' })">طباعة إيصال</button>
+                                        @else
                                             <x-badge tone="warning">بانتظار التأكيد، لا تُحسب</x-badge>
-                                        @endunless
+                                        @endif
                                     @else
                                         <span>ردّ لها: {{ $entry['payment']->methodLabel() }}</span>
                                         @if ($entry['payment']->note)
@@ -145,4 +148,7 @@
             </x-table>
         </div>
     </section>
+
+    {{-- Prints a payment receipt out of sight: the page inside prints itself once loaded. --}}
+    <iframe x-ref="printer" title="طباعة الإيصال" tabindex="-1" aria-hidden="true" class="pointer-events-none fixed start-0 top-0 size-0 border-0 opacity-0"></iframe>
 </div>
