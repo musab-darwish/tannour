@@ -57,7 +57,7 @@ class CostReportService
      *     price: array{kg: string, total: string, price: ?string, margin: ?string, margin_percent: ?string},
      *     account: array{bread_sales: string, flour_service: string, revenue: string, flour: string, materials: string, expenses: string, damaged: string, count_short: string, profit: string},
      *     unknown_costs: list<string>,
-     *     short_period: bool,
+     *     whole_months: bool,
      * }
      */
     public function report(User $by, ReportPeriod $period): array
@@ -198,7 +198,7 @@ class CostReportService
                 'profit' => $profit,
             ],
             'unknown_costs' => array_values(array_unique($unknown)),
-            'short_period' => $period->days() < 7,
+            'whole_months' => $period->isWholeMonths(),
         ];
     }
 

@@ -101,6 +101,18 @@ final readonly class ReportPeriod
     }
 
     /**
+     * Whether it is whole calendar months, all of them over: from a 1st to
+     * the last day of a month that has ended. Money dated by the day it was
+     * paid (the rent, the wages) only adds up fairly over such a period.
+     */
+    public function isWholeMonths(): bool
+    {
+        return $this->from->day === 1
+            && $this->to->day === $this->to->daysInMonth
+            && ! $this->isOpen();
+    }
+
+    /**
      * Every day in it, oldest first.
      *
      * @return list<CarbonImmutable>

@@ -21,9 +21,9 @@
         <p>{{ $period->label() }}@unless ($period->isSingleDay()) (عدد الأيام: {{ $period->days() }})@endunless</p>
     </x-slot>
 
-    @if ($report['short_period'])
-        <p><strong>تنبيه:</strong> المصاريف بتاريخ صرفها، فالفترة القصيرة قد لا تعكس التكلفة الحقيقية.</p>
-    @endif
+    @unless ($report['whole_months'])
+        <p><strong>تنبيه:</strong> المصاريف والرواتب بتاريخ صرفها، فالفترة التي ليست أشهراً كاملة قد تُظهر تكلفة أقل أو أكثر من حقيقتها. الأشهر الكاملة أدق.</p>
+    @endunless
     @if ($report['unknown_costs'] !== [])
         <p><strong>بلا سعر شراء معروف:</strong> {{ implode('، ', $report['unknown_costs']) }} (حُسبت بلا تكلفة).</p>
     @endif

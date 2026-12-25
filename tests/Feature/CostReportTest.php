@@ -111,7 +111,6 @@ class CostReportTest extends TestCase
         $this->assertSame(['materials_cost' => '4.00', 'expenses_total' => '360.00', 'total' => '364.00', 'per_kilo' => '2.0222'], collect($report['shared'])->only(['materials_cost', 'expenses_total', 'total', 'per_kilo'])->all());
         $this->assertSame('3.6889', $report['per_kilo']);
         $this->assertSame([], $report['unknown_costs']);
-        $this->assertFalse($report['short_period']);
     }
 
     public function test_the_selling_price_against_the_cost_and_the_period_account(): void
@@ -132,7 +131,7 @@ class CostReportTest extends TestCase
         );
     }
 
-    public function test_a_material_never_bought_is_named_and_a_short_period_warned(): void
+    public function test_a_material_never_bought_is_named(): void
     {
         $yeast = Material::factory()->create(['name' => 'خميرة']);
         $batch = ProductionBatch::factory()->create(['produced_at' => '2026-11-17 07:00']);
@@ -141,7 +140,35 @@ class CostReportTest extends TestCase
         $report = $this->report('2026-11-17', '2026-11-17');
 
         $this->assertSame(['خميرة'], $report['unknown_costs']);
-        $this->assertTrue($report['short_period']);
+    }
+
+    /**
+     * The expenses and the wages count on the day they are paid, so only
+     * whole months that are over add up fairly; any other period says so.
+     */
+    public function test_a_period_that_is_not_whole_months_that_are_over_carries_a_note(): void
+    {
+        foreach ([
+            'a month' => ['2026-10-01', '2026-10-31', true],
+            'two months' => ['2026-09-01', '2026-10-31', true],
+            'a day' => ['2026-11-17', '2026-11-17', false],
+            'this month so far' => ['2026-11-01', '2026-11-18', false],
+            'this month, not over yet' => ['2026-11-01', '2026-11-30', false],
+            'not from the 1st' => ['2026-10-02', '2026-10-31', false],
+            'to the middle of a month' => ['2026-10-01', '2026-11-15', false],
+        ] as $case => [$from, $to, $whole]) {
+            $this->assertSame($whole, $this->report($from, $to)['whole_months'], $case);
+        }
+
+        $note = 'الفترة التي ليست أشهراً كاملة';
+
+        Livewire::actingAs($this->owner)->test(Cost::class)
+            ->set('from', '2026-11-01')->set('to', '2026-11-18')->assertSee($note)
+            ->set('from', '2026-10-01')->set('to', '2026-10-31')->assertDontSee($note);
+
+        $this->actingAs($this->owner)
+            ->get(route('reports.cost.print', ['from' => '2026-11-01', 'to' => '2026-11-18']))
+            ->assertSee($note);
     }
 
     public function test_the_screen_and_its_print_page_show_the_report_and_the_tab_only_to_who_sees_profits(): void

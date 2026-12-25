@@ -65,7 +65,7 @@ A bakery that only follows the street's price finds out it was losing money when
 - Customers' and sponsors' flour cost the bakery nothing. So flour is divided over **the bakery's own bread** only, while salt, yeast, gas, rent and wages are divided over **all** the good bread, because every loaf used the oven and the hands.
 - Bread burnt in the oven stays inside the cost: it is part of what a good kilo costs.
 
-In the made-up bakery a kilo cost about 4.18 shekels in November and sold for 5.62 on average, across shop, subsidised and institution prices. The month so far, below, looks cheaper only because the monthly wages are paid at its end. So the home page compares whole months: it draws the two figures month by month, and raises an alert when a month's cost rises more than a set percentage over the month before.
+In the made-up bakery a kilo cost about 4.18 shekels in November and sold for 5.62 on average, across shop, subsidised and institution prices. December's first 24 days, below, look cheaper only because wages count on the day they are paid, and the last two weeks' wages are not paid yet. The report says so whenever a period is not whole months, and the home page compares whole months only: it draws the two figures month by month, and raises an alert when a month's cost rises more than a set percentage over the month before.
 
 ![The cost of a kilo, worked out step by step](screenshots/cost.png)
 

@@ -22,11 +22,11 @@
 
     <x-report.period :period="$period" :presets="$presets" :print-href="route('reports.cost.print', ['from' => $from, 'to' => $to])" />
 
-    @if ($report['short_period'])
+    @unless ($report['whole_months'])
         <p class="rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-ink">
-            المصاريف بتاريخ صرفها، فالفترة القصيرة قد لا تعكس التكلفة الحقيقية (إيجار الشهر يُصرف في يوم). الشهر أدق.
+            المصاريف والرواتب بتاريخ صرفها، فالفترة التي ليست أشهراً كاملة قد تُظهر تكلفة أقل أو أكثر من حقيقتها. الأشهر الكاملة أدق.
         </p>
-    @endif
+    @endunless
 
     @if ($report['unknown_costs'] !== [])
         <p class="rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-ink">
