@@ -120,8 +120,10 @@ class InstitutionPaymentReceiptTest extends TestCase
             ->get(route('institutions.payments.receipt', $payment))
             ->assertForbidden();
 
-        // A counter sale's payment has its invoice, not a receipt.
+        // A counter sale's payment has its invoice, not a receipt; nor has a flour fee, even for the owner.
         $sale = Payment::factory()->create(['customer_id' => null]);
         $this->actingAs($this->cashier)->get(route('institutions.payments.receipt', $sale))->assertNotFound();
+        $fee = Payment::factory()->create(['customer_id' => Customer::factory()->create()->id]);
+        $this->actingAs(User::factory()->create()->assignRole(DefaultRole::Owner))->get(route('institutions.payments.receipt', $fee))->assertNotFound();
     }
 }

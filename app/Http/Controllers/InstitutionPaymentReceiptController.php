@@ -26,6 +26,9 @@ class InstitutionPaymentReceiptController extends Controller
 
         $payment->load(['customer', 'receivedBy', 'transferMethod', 'allocations.invoice', 'creditRefunds', 'order']);
 
+        // A flour fee names its customer too, and the owner passes every policy: an institution's only.
+        abort_unless($payment->customer?->isInstitution() === true, 404);
+
         Gate::authorize('viewStatement', $payment->customer);
 
         abort_unless($payment->status === PaymentStatus::Confirmed, 404);
