@@ -21,6 +21,8 @@ use App\Services\InitiativeReceiptService;
 use App\Services\InitiativeReportService;
 use App\Services\ShiftService;
 use App\Support\ActivityEntry;
+use App\Support\Money;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -329,11 +331,11 @@ class ExpenseTest extends TestCase
         $balances = app(InitiativeBalanceService::class);
         $receipts->receive($this->accountant, $initiative, null, '500', (string) Str::uuid());
 
-        $repair = $this->spend(['category_id' => (string) $this->category('صيانة')->id, 'amount' => '300', 'initiative_id' => (string) $initiative->id]);
+        $repair = $this->spend(['category_id' => (string) $this->category('صيانة')->id, 'amount' => '300', 'spent_on' => '2026-12-06', 'initiative_id' => (string) $initiative->id]);
         $this->assertSame('200.00', $balances->moneyOf($initiative));
 
         try {
-            $this->spend(['amount' => '200.01', 'initiative_id' => (string) $initiative->id]);
+            $this->spend(['amount' => '200.01', 'spent_on' => '2026-12-06', 'initiative_id' => (string) $initiative->id]);
             $this->fail('Spent more than the initiative has.');
         } catch (ValidationException $exception) {
             $this->assertStringContainsString('200.00', $exception->errors()['initiative_id'][0]);
@@ -353,6 +355,51 @@ class ExpenseTest extends TestCase
         $this->assertSame('500.00', $balances->moneyOf($initiative));
         $receipts->cancel($this->accountant, $donation->fresh() ?? $donation, 'سُجّل خطأ');
         $this->assertSame('0.00', $balances->moneyOf($initiative));
+    }
+
+    public function test_an_initiative_spends_no_money_before_it_arrived(): void
+    {
+        $initiative = Initiative::factory()->create(['name' => 'خبز الشتاء']);
+        $receipts = app(InitiativeReceiptService::class);
+        $pay = fn (string $amount, string $on): Expense => $this->spend(['amount' => $amount, 'spent_on' => $on, 'initiative_id' => (string) $initiative->id]);
+
+        // 300 arrived on the 3rd and 200 more on the 6th.
+        $this->travelTo('2026-12-03 10:00');
+        $receipts->receive($this->accountant, $initiative, null, '300', (string) Str::uuid());
+        $this->travelTo('2026-12-06 10:00');
+        $receipts->receive($this->accountant, $initiative, null, '200', (string) Str::uuid());
+
+        // Before the first money: nothing to pay from.
+        try {
+            $pay('100', '2026-12-02');
+            $this->fail('Spent money before it arrived.');
+        } catch (ValidationException $exception) {
+            $this->assertSame('لم يكن من مال خبز الشتاء شيء متاح يوم 2 ديسمبر: لا يُصرف مال قبل وصوله. سجّل المصروف بتاريخ وصول المال أو بعده.', $exception->errors()['initiative_id'][0]);
+        }
+
+        // On the 4th only the first 300 had come; 250 is fine, then 100 more that day is not.
+        $pay('250', '2026-12-04');
+
+        try {
+            $pay('100', '2026-12-04');
+            $this->fail('Spent more than had arrived by then.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('مال خبز الشتاء يتسع لمصروف بتاريخ 4 ديسمبر حتى '.Money::display('50.00').' فقط', $exception->errors()['initiative_id'][0]);
+        }
+
+        // An earlier day may not take what a later expense already counted on.
+        try {
+            $pay('60', '2026-12-03');
+            $this->fail('An earlier expense left the 4th short.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('بتاريخ 3 ديسمبر حتى '.Money::display('50.00'), $exception->errors()['initiative_id'][0]);
+        }
+
+        // From the 6th the rest is there; no period report starts below zero.
+        $pay('250', '2026-12-06');
+        $this->assertSame('0.00', app(InitiativeBalanceService::class)->moneyOf($initiative));
+        $report = app(InitiativeReportService::class)->report($initiative, CarbonImmutable::parse('2026-12-05'), CarbonImmutable::parse('2026-12-06'));
+        $this->assertSame('50.00', $report['money']['before']);
     }
 
     public function test_the_initiative_report_shows_what_its_money_was_spent_on(): void

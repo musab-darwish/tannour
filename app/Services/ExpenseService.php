@@ -14,6 +14,7 @@ use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\Numbers;
 use App\Support\WorkDay;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -116,6 +117,8 @@ class ExpenseService
                     if (bccomp($attributes['amount'], $left, 2) > 0) {
                         throw ValidationException::withMessages(['initiative_id' => 'بقي من مال '.$initiative->name.' '.Money::display($left).' فقط.']);
                     }
+
+                    $this->ensureMoneyHadArrived($initiative, $attributes['amount'], CarbonImmutable::parse($attributes['spent_on']));
                 }
 
                 $shift = null;
@@ -186,6 +189,27 @@ class ExpenseService
 
             return $expense;
         });
+    }
+
+    /**
+     * Money is spent after it arrives: an expense dated before enough of the
+     * initiative's money came in is refused, or a period report would start
+     * below zero.
+     */
+    private function ensureMoneyHadArrived(Initiative $initiative, string $amount, CarbonImmutable $day): void
+    {
+        $room = $this->balances->moneyFrom($initiative, $day);
+
+        if (bccomp($amount, $room, 2) <= 0) {
+            return;
+        }
+
+        $date = $day->translatedFormat('j F');
+
+        throw ValidationException::withMessages(['initiative_id' => bccomp($room, '0', 2) <= 0
+            ? "لم يكن من مال {$initiative->name} شيء متاح يوم {$date}: لا يُصرف مال قبل وصوله. سجّل المصروف بتاريخ وصول المال أو بعده."
+            : "مال {$initiative->name} يتسع لمصروف بتاريخ {$date} حتى ".Money::display($room).' فقط: لا يُصرف مال قبل وصوله، وما بعده محسوب لمصاريف لاحقة.',
+        ]);
     }
 
     /**

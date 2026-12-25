@@ -12,6 +12,8 @@ use App\Models\InitiativeReceipt;
 use App\Models\InvoiceItem;
 use App\Models\Material;
 use App\Models\ProductionBatch;
+use App\Support\WorkDay;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -66,6 +68,32 @@ class InitiativeBalanceService
         $spent = (string) Expense::query()->standing()->where('initiative_id', $initiative->id)->sum('amount');
 
         return bcsub($received, $spent, 2);
+    }
+
+    /**
+     * What an expense dated $day may still take from the initiative's money:
+     * the least the money stood at, at the end of that working day or of
+     * any later day something was spent. Money is spent after it arrives,
+     * so no day ends below zero and no period report starts below it.
+     */
+    public function moneyFrom(Initiative $initiative, CarbonImmutable $day): string
+    {
+        $receipts = InitiativeReceipt::query()->standing()->where('initiative_id', $initiative->id);
+        $expenses = Expense::query()->standing()->where('initiative_id', $initiative->id);
+
+        $endOf = fn (CarbonImmutable $on): string => bcsub(
+            (string) (clone $receipts)->where('created_at', '<', WorkDay::end($on))->sum('amount'),
+            (string) (clone $expenses)->whereDate('spent_on', '<=', $on->toDateString())->sum('amount'),
+            2,
+        );
+
+        $lesser = fn (string $a, string $b): string => bccomp($a, $b, 2) <= 0 ? $a : $b;
+        $later = (clone $expenses)->whereDate('spent_on', '>', $day->toDateString())->toBase()->distinct()->pluck('spent_on');
+
+        return $later->reduce(
+            fn (string $least, mixed $on): string => $lesser($least, $endOf(CarbonImmutable::parse((string) $on))),
+            $lesser($endOf($day), $this->moneyOf($initiative)),
+        );
     }
 
     public function breadOf(Initiative $initiative): string
