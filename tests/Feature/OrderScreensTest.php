@@ -176,6 +176,83 @@ class OrderScreensTest extends TestCase
         $this->assertSame('5.50', $order->unit_price);
     }
 
+    public function test_a_new_order_is_taken_like_the_previous_one_in_one_tap(): void
+    {
+        Price::factory()->ofType(PriceType::BreadPerKg, '6.00')->forProduct($this->bread)->startingAt(now()->subDay())->create(['created_by' => $this->owner->id]);
+        $orders = app(OrderService::class);
+        $orders->deliver($this->cashier, $this->order('2026-11-14 06:30', '120', ['notes' => 'عند البوابة']), '118', (string) Str::uuid());
+        $orders->cancel($this->cashier, $this->order('2026-11-15 07:00', '999'), 'كُتب خطأ');   // cancelled: never the one copied
+
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->assertDontSee('مثل الطلب السابق')   // no institution yet
+            ->call('chooseCustomer', $this->shelter->id)
+            ->assertSee(['آخر طلب', '120', 'السبت 14 نوفمبر', '06:30', 'مثل الطلب السابق'])
+            ->assertSee('سعر البيع الآن')       // agreed at 5.50, selling at 6.00 now
+            ->assertDontSee('999')
+            ->call('copyPrevious')
+            ->assertSet('deliverAt', '2026-11-17T06:30')   // the day chosen, at its usual hour
+            ->assertSet('weightKg', '120')
+            ->assertSet('unitPrice', '5.50')
+            ->assertSet('notes', 'عند البوابة')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        // Copying tomorrow's order takes the day after, not the same day twice.
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->shelter->id)
+            ->assertSee('الثلاثاء 17 نوفمبر')
+            ->call('copyPrevious')
+            ->assertSet('deliverAt', '2026-11-18T06:30')
+            ->assertDontSee('لها في هذا اليوم');
+
+        $this->assertSame(3, Order::count());
+    }
+
+    public function test_only_a_new_order_with_an_institution_that_ordered_before_copies(): void
+    {
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->shelter->id)
+            ->assertDontSee('مثل الطلب السابق')
+            ->call('copyPrevious')
+            ->assertSet('weightKg', '');
+
+        $order = $this->order('2026-11-17 07:00', '50');
+        $this->order('2026-11-20 07:00', '80');
+
+        Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $order])
+            ->assertDontSee('مثل الطلب السابق')
+            ->call('copyPrevious')
+            ->assertSet('weightKg', '50');   // an order being changed stays as it is
+    }
+
+    public function test_the_form_points_out_another_open_order_on_the_same_working_day(): void
+    {
+        $orders = app(OrderService::class);
+        $morning = $this->order('2026-11-17 07:00', '50');
+        $night = $this->order('2026-11-18 02:00', '30');   // before 04:00: still the 17th's working day
+        $delivered = $this->order('2026-11-17 09:00', '20');
+        $orders->deliver($this->cashier, $delivered, '20', (string) Str::uuid());
+        $cancelled = $this->order('2026-11-17 10:00', '10');
+        $orders->cancel($this->cashier, $cancelled, 'ألغته المؤسسة');
+
+        Livewire::actingAs($this->cashier)->test(Editor::class)
+            ->call('chooseCustomer', $this->shelter->id)   // the form starts on the 17th
+            ->assertSee('لها في هذا اليوم طلبان مفتوحان آخران')
+            ->assertSee([route('orders.edit', $morning), route('orders.edit', $night)])
+            ->assertDontSee(route('orders.edit', $delivered))
+            ->assertDontSee(route('orders.edit', $cancelled))
+            ->set('deliverAt', '2026-11-19T07:00')
+            ->assertDontSee('لها في هذا اليوم')
+            ->set('deliverAt', 'غير صالح')
+            ->assertDontSee('لها في هذا اليوم');
+
+        // Changing an order: the others of its day, never itself.
+        Livewire::actingAs($this->cashier)->test(Editor::class, ['order' => $morning])
+            ->assertSee('لها في هذا اليوم طلب مفتوح آخر')
+            ->assertSee(route('orders.edit', $night))
+            ->assertDontSee(route('orders.edit', $morning));
+    }
+
     public function test_the_form_says_what_is_missing_under_its_field(): void
     {
         Livewire::actingAs($this->cashier)->test(Editor::class)

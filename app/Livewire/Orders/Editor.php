@@ -15,6 +15,7 @@ use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\SettingsService;
 use App\Support\Numbers;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -115,6 +116,40 @@ class Editor extends Component
             $this->reset('customerSearch');
             $this->resetValidation('customer');
         }
+    }
+
+    /**
+     * Fill the form like the institution's latest order: the same bread,
+     * weight, agreed price, notes and hour. On the day already chosen, or
+     * the day after that order if it is later, so copying tomorrow's order
+     * takes the day after. Only while taking a new order; the order copied
+     * is found here, never named by the browser.
+     */
+    public function copyPrevious(OrderService $orders): void
+    {
+        $institution = $this->orderId === null && $this->customerId !== null ? Customer::query()->find($this->customerId) : null;
+        $previous = $institution !== null ? $orders->previousOrder($institution) : null;
+
+        if ($previous === null) {
+            return;
+        }
+
+        $typedDay = substr(Numbers::normalizeDigits(trim($this->deliverAt)), 0, 10);
+        $chosen = (preg_match('/^\d{4}-\d{2}-\d{2}$/', $typedDay) === 1 ? CarbonImmutable::createFromFormat('!Y-m-d', $typedDay, config('app.timezone')) : null)
+            ?: CarbonImmutable::now()->addDay()->startOfDay();
+        $dayAfter = $previous->deliver_at->toImmutable()->addDay()->startOfDay();
+        $day = $dayAfter->gt($chosen) ? $dayAfter : $chosen;
+
+        $this->deliverAt = $day->format('Y-m-d').'T'.$previous->deliver_at->format('H:i');
+        $this->weightKg = Numbers::trimDecimal($previous->weight_kg);
+        $this->unitPrice = $previous->unit_price;
+        $this->notes = $previous->notes ?? '';
+
+        if ($previous->product->is_active) {
+            $this->productId = (string) $previous->product_id;
+        }
+
+        $this->resetValidation();
     }
 
     public function changeCustomer(): void
@@ -225,6 +260,7 @@ class Editor extends Component
             ? Order::query()->with(['customer', 'product', 'createdBy', 'cancelledBy', 'deliveredBy', 'invoice.items', 'invoices' => fn ($invoices) => $invoices->where('status', InvoiceStatus::Cancelled)->with('cancelledBy')->orderBy('id')])->find($this->orderId)
             : null;
         $institution = $this->customerId !== null ? Customer::query()->find($this->customerId) : null;
+        $previous = $order === null && $institution !== null ? $orders->previousOrder($institution) : null;
 
         return view('livewire.orders.editor', [
             'order' => $order,
@@ -236,6 +272,12 @@ class Editor extends Component
             'matches' => $this->matches(),
             'products' => Product::query()->active()->orderBy('id')->get(),
             'estimate' => $this->estimate(),
+            'previous' => $previous,
+            'previousPriceNow' => $previous !== null ? $orders->suggestedPrice($previous->product) : null,
+            // Another order of the institution for the same working day: maybe the same one twice.
+            'sameDay' => $institution !== null && ($order === null || $order->status->isOpen())
+                ? $orders->openOrdersOn($institution, $this->deliverAt, $order)
+                : collect(),
             'now' => $now = $this->instantReview($orders, $institution),
             'noTransferAccounts' => $now !== null && app(SettingsService::class)->institutionIssuerSnapshot()['transfer_accounts'] === [],
             'dueDate' => $institution !== null ? today()->addDays($institution->paymentTermsDays()) : null,

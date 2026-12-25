@@ -80,6 +80,47 @@ class OrderService
     }
 
     /**
+     * An institution's latest order that was not cancelled: a shelter
+     * ordering the same bread every day takes the next one like it.
+     */
+    public function previousOrder(Customer $institution): ?Order
+    {
+        return Order::query()
+            ->with('product')
+            ->where('customer_id', $institution->id)
+            ->where('status', '!=', OrderStatus::Cancelled)
+            ->latest('deliver_at')
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * The institution's open orders for the working day of a delivery time
+     * as typed, besides the one being edited: the same order taken twice
+     * is easy to miss once an order can be copied in one tap. Nothing for
+     * a time that does not read.
+     *
+     * @return EloquentCollection<int, Order>
+     */
+    public function openOrdersOn(Customer $institution, string $deliverAt, ?Order $except = null): EloquentCollection
+    {
+        try {
+            $day = WorkDay::of($this->deliveryTime($deliverAt));
+        } catch (ValidationException) {
+            return new EloquentCollection;
+        }
+
+        return Order::query()
+            ->where('customer_id', $institution->id)
+            ->whereIn('status', OrderStatus::open())
+            ->where('deliver_at', '>=', WorkDay::start($day))
+            ->where('deliver_at', '<', WorkDay::end($day))
+            ->when($except !== null, fn ($orders) => $orders->whereKeyNot($except?->id))
+            ->orderBy('deliver_at')
+            ->get();
+    }
+
+    /**
      * What an institution owes now, and how much of it is past its due date:
      * shown while taking its order. Only confirmed payments count, as on
      * the invoice itself.

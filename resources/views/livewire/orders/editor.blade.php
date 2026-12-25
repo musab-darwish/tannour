@@ -135,7 +135,7 @@
                             <dd @class(['text-lg font-bold', 'text-danger-ink' => bccomp($debt['overdue'], '0', 2) > 0])>
                                 <x-money :amount="$debt['overdue']" />
                                 @if ($debt['overdue_invoices'] > 0)
-                                    <span class="text-sm font-medium">({{ \App\Support\Arabic::count($debt['overdue_invoices'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }})</span>
+                                    <span class="text-sm font-medium whitespace-nowrap">({{ \App\Support\Arabic::count($debt['overdue_invoices'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }})</span>
                                 @endif
                             </dd>
                         </div>
@@ -196,6 +196,20 @@
             <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="order-title">
                 <h2 id="order-title" class="text-lg font-bold">الطلب</h2>
 
+                @if ($previous)
+                    {{-- A shelter orders the same bread every day: the next order like the last, in one tap. --}}
+                    <div class="flex animate-fade-in flex-wrap items-center justify-between gap-3 rounded-md bg-dough px-3 py-3">
+                        <p>
+                            <span class="block text-sm text-ink-muted">آخر طلب، #<span class="tabular-nums">{{ $previous->id }}</span>، موعده <span class="tabular-nums">{{ $previous->deliver_at->translatedFormat('l j F') }}</span></span>
+                            <span class="font-medium"><span dir="ltr" class="tabular-nums">{{ $trim($previous->weight_kg) }}</span> كغ بـ<x-money :amount="$previous->unit_price" />، الساعة <span class="tabular-nums">{{ $previous->deliver_at->format('H:i') }}</span></span>
+                            @if ($previousPriceNow !== null && bccomp($previousPriceNow, $previous->unit_price, 2) !== 0)
+                                <span class="block text-sm text-warning-ink">سعر البيع الآن <x-money :amount="$previousPriceNow" />: عدّل السعر إن اتُّفق على غيره.</span>
+                            @endif
+                        </p>
+                        <x-button variant="secondary" size="sm" wire:click="copyPrevious" wire:loading.attr="disabled" wire:target="copyPrevious">مثل الطلب السابق</x-button>
+                    </div>
+                @endif
+
                 @if ($order === null && $products->count() > 1)
                     <x-form.select name="productId" label="الخبز" wire:model="productId">
                         @foreach ($products as $product)
@@ -204,7 +218,23 @@
                     </x-form.select>
                 @endif
 
-                <x-form.input name="deliverAt" label="موعد التسليم" type="datetime-local" ltr />
+                <x-form.input name="deliverAt" label="موعد التسليم" type="datetime-local" blur ltr />
+
+                @if ($sameDay->isNotEmpty())
+                    {{-- The same order taken twice is easy to miss. --}}
+                    <div role="status" class="flex animate-fade-in flex-col gap-1 rounded-md bg-warning-soft px-3 py-3 text-sm text-warning-ink">
+                        <p class="font-bold">لها في هذا اليوم {{ \App\Support\Arabic::count($sameDay->count(), 'طلب مفتوح آخر', 'طلبان مفتوحان آخران', 'طلبات مفتوحة أخرى', 'طلباً مفتوحاً آخر') }}:</p>
+                        <ul class="flex flex-col gap-0.5">
+                            @foreach ($sameDay as $other)
+                                <li wire:key="same-day-{{ $other->id }}">
+                                    <a href="{{ route('orders.edit', $other) }}" wire:navigate class="font-medium underline-offset-4 hover:underline">الطلب #<span class="tabular-nums">{{ $other->id }}</span></a>:
+                                    <span dir="ltr" class="tabular-nums">{{ $trim($other->weight_kg) }}</span> كغ الساعة <span class="tabular-nums">{{ $other->deliver_at->format('H:i') }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                        <p>تأكد أنه ليس الطلب نفسه مرتين.</p>
+                    </div>
+                @endif
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <x-form.input name="weightKg" label="الوزن المطلوب (كغ)" inputmode="decimal" autocomplete="off" blur ltr />
