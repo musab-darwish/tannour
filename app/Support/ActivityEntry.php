@@ -127,6 +127,7 @@ class ActivityEntry
         'unit_price' => 'سعر الكيلو',
         'status' => 'الحالة',
         'payment_terms_days' => 'مهلة الدفع (يوماً)',
+        'credit_limit' => 'حد الدين',
         'delivered_kg' => 'الوزن المُسلَّم',
         'due_date' => 'تاريخ الاستحقاق',
         'contact' => 'للتواصل',
@@ -405,14 +406,14 @@ class ActivityEntry
         }
 
         if ($value === null || $value === '') {
-            return '—';
+            return $field === 'credit_limit' ? 'بلا حد' : '—';
         }
 
         return match ($field) {
             'is_active' => $value ? 'فعّال' : 'موقوف',
             'must_change_password' => $value ? 'نعم' : 'لا',
             'max_discount_percent' => $value.'%',
-            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price' => Money::display((string) $value),
+            'value', 'opening_cash', 'amount', 'total', 'counted_cash', 'expected_cash', 'difference', 'cash_left', 'subtotal', 'discount', 'refund', 'credit', 'unit_price', 'subsidized_price', 'credit_limit' => Money::display((string) $value),
             'weight_kg', 'delivered_kg', 'per_person_limit_kg' => Numbers::trimDecimal((string) $value).' كغ',
             'due_date', 'started_on', 'wage_from', 'work_day', 'spent_on', 'given_on', 'applies_on', 'period_from', 'period_to' => Carbon::parse((string) $value)->translatedFormat('j F Y'),
             'wage' => Money::display((string) $value),

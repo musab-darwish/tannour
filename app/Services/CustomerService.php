@@ -17,6 +17,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Creates, edits and archives customers, for whoever manages customers
  * (checked here). Changes reach the activity log through the model itself.
+ *
+ * An institution's debt limit is set only by whoever may set debt limits:
+ * anyone else saves the customer with its limit as it was.
  */
 class CustomerService
 {
@@ -36,6 +39,18 @@ class CustomerService
             'notes' => ['nullable', 'string', 'max:1000'],
             // Days to pay a delivery; empty means the bakery's default, zero means on the day.
             'payment_terms_days' => ['nullable', 'regex:/^\d{1,3}$/', 'integer', 'min:0', 'max:365'],
+            // The most it may owe, with its open orders; empty means no limit.
+            'credit_limit' => ['nullable', 'regex:/^\d{1,7}(\.\d{1,2})?$/'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function messages(): array
+    {
+        return [
+            'credit_limit.regex' => 'حد الدين مبلغ بالشيكل، بخانتين عشريتين على الأكثر. اتركه فارغاً بلا حد.',
         ];
     }
 
@@ -59,12 +74,14 @@ class CustomerService
             'address' => $text($input['address'] ?? ''),
             'notes' => is_string($input['notes'] ?? null) ? trim($input['notes']) : ($input['notes'] ?? null),
             'payment_terms_days' => is_string($input['payment_terms_days'] ?? null) ? Numbers::normalizeDigits($input['payment_terms_days']) : ($input['payment_terms_days'] ?? ''),
+            'credit_limit' => is_string($input['credit_limit'] ?? null) ? Numbers::normalizeDigits($input['credit_limit']) : ($input['credit_limit'] ?? ''),
         ];
 
         if (($clean['type'] ?? null) !== CustomerType::Institution->value) {
             $clean['contact_person'] = '';
             $clean['address'] = '';
             $clean['payment_terms_days'] = '';
+            $clean['credit_limit'] = '';
         }
 
         return $clean;
@@ -79,12 +96,13 @@ class CustomerService
 
         $data = self::clean($input);
 
-        Validator::make($data, self::rules())->validate();
+        Validator::make($data, self::rules(), self::messages())->validate();
 
         $attributes = array_map(fn (mixed $value): mixed => $value === '' ? null : $value, $data);
+        $mayLimit = Gate::forUser($by)->allows(Permission::SetCreditLimits->value);
 
         if ($customer) {
-            return DB::transaction(function () use ($customer, $attributes): Customer {
+            return DB::transaction(function () use ($customer, $attributes, $mayLimit): Customer {
                 // Locked so an invoice issued at this moment cannot slip in between.
                 $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
 
@@ -94,13 +112,38 @@ class CustomerService
                     ]);
                 }
 
+                $this->ensureMayChangeLimit($mayLimit, $attributes, $customer->credit_limit);
                 $customer->update($attributes);
 
                 return $customer;
             });
         }
 
+        $this->ensureMayChangeLimit($mayLimit, $attributes, null);
+
         return Customer::create($attributes);
+    }
+
+    /**
+     * Whoever may not set debt limits saves the limit as it was. An
+     * individual has none, so turning a customer into one clears it.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function ensureMayChangeLimit(bool $mayLimit, array $attributes, ?string $current): void
+    {
+        $new = $attributes['credit_limit'];
+        $same = $new === null || $current === null
+            ? $new === $current
+            : bccomp((string) $new, $current, 2) === 0;
+
+        if ($mayLimit || $same || ($attributes['type'] !== CustomerType::Institution->value)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'credit_limit' => 'حد الدين يضبطه من يملك صلاحية «'.Permission::SetCreditLimits->label().'».',
+        ]);
     }
 
     public function setActive(User $by, Customer $customer, bool $active): Customer

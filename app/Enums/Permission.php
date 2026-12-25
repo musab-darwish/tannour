@@ -53,6 +53,7 @@ enum Permission: string
     case CorrectFlourWithdrawals = 'flour-withdrawals.correct';
     case RefundCredit = 'credit.refund';
     case ApprovePayroll = 'payroll.approve';
+    case SetCreditLimits = 'credit-limits.set';
 
     // Administration
     case ViewReports = 'reports.view';
@@ -79,6 +80,7 @@ enum Permission: string
             self::CorrectFlourWithdrawals,
             self::RefundCredit,
             self::ApprovePayroll,
+            self::SetCreditLimits,
         ];
     }
 
@@ -98,7 +100,7 @@ enum Permission: string
             self::ManageInitiatives => 'المبادرات',
             self::GiveDiscount, self::CancelInvoices, self::ManagePrices, self::ApproveStockCount,
             self::ConfirmTransfers, self::ViewProfit, self::CloseOthersShifts, self::CorrectFlourWithdrawals, self::RefundCredit,
-            self::ApprovePayroll => 'صلاحيات حساسة',
+            self::ApprovePayroll, self::SetCreditLimits => 'صلاحيات حساسة',
             self::ViewReports, self::ManageSettings, self::ManageUsers, self::ManageRoles, self::ViewActivityLog => 'الإدارة',
         };
     }
@@ -135,6 +137,7 @@ enum Permission: string
             self::CorrectFlourWithdrawals => 'تصحيح سحب خبز خاطئ',
             self::RefundCredit => 'ردّ رصيد مؤسسة',
             self::ApprovePayroll => 'اعتماد مسير الرواتب وإلغاؤه',
+            self::SetCreditLimits => 'ضبط حد دين المؤسسات',
             self::ViewReports => 'التقارير',
             self::ManageSettings => 'الإعدادات',
             self::ManageUsers => 'إدارة المستخدمين',

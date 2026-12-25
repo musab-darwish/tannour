@@ -25,8 +25,9 @@ use Spatie\Activitylog\Support\LogOptions;
  *
  * @property CustomerType $type
  * @property ?int $payment_terms_days an institution's own days to pay; null: the bakery's default
+ * @property ?string $credit_limit the most an institution may owe, with its open orders; null: no limit
  */
-#[Fillable(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'payment_terms_days', 'is_active'])]
+#[Fillable(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'payment_terms_days', 'credit_limit', 'is_active'])]
 class Customer extends Model
 {
     /** @use HasFactory<CustomerFactory> */
@@ -54,6 +55,7 @@ class Customer extends Model
         return [
             'type' => CustomerType::class,
             'payment_terms_days' => 'integer',
+            'credit_limit' => 'decimal:2',
             'is_active' => 'boolean',
         ];
     }
@@ -62,7 +64,7 @@ class Customer extends Model
     {
         return LogOptions::defaults()
             ->useLogName(ActivityLogName::Customers)
-            ->logOnly(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'payment_terms_days', 'is_active'])
+            ->logOnly(['type', 'name', 'phone', 'contact_person', 'address', 'notes', 'payment_terms_days', 'credit_limit', 'is_active'])
             ->logOnlyDirty()
             ->dontLogIfAttributesChangedOnly(['updated_at'])
             ->dontLogEmptyChanges()

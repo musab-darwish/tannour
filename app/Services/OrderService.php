@@ -46,6 +46,12 @@ use Spatie\Activitylog\Support\CauserResolver;
  *
  * Lock order, as everywhere: the order before its invoice; on delivery,
  * then the institution, its payments and its invoices (applyCredit()).
+ * Taking or changing an order locks the institution too, after the order,
+ * so two orders taken at once cannot both fit under its debt limit.
+ *
+ * The debt limit holds on taking an order, and on changing one to more:
+ * an order already taken is delivered whatever it comes to, since its
+ * bread is baked.
  *
  * The request token works as in a sale: the same request twice takes the
  * order once.
@@ -75,8 +81,8 @@ class OrderService
 
     /**
      * What an institution owes now, and how much of it is past its due date:
-     * shown while taking its order, in place of a debt limit (decided for
-     * phase 6). Only confirmed payments count, as on the invoice itself.
+     * shown while taking its order. Only confirmed payments count, as on
+     * the invoice itself.
      *
      * @return array{owed: string, overdue: string, overdue_invoices: int}
      */
@@ -98,6 +104,69 @@ class OrderService
             'overdue' => $remaining($overdue),
             'overdue_invoices' => (clone $overdue)->count(),
         ];
+    }
+
+    /**
+     * How near an institution is to its debt limit. What counts towards it:
+     * what it owes on its invoices, with its open orders at their agreed
+     * price, less the confirmed money it has paid ahead or beyond its
+     * invoices. A transfer waiting to be confirmed does not count yet, as
+     * everywhere. "Used" may be below zero: credit beyond everything owed
+     * leaves room above the limit itself.
+     *
+     * @return array{limit: ?string, used: string, room: ?string}
+     */
+    public function creditUse(Customer $institution, ?Order $except = null): array
+    {
+        $openOrders = Order::query()
+            ->where('customer_id', $institution->id)
+            ->whereIn('status', OrderStatus::open())
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except?->id))
+            ->get(['weight_kg', 'unit_price'])
+            ->reduce(fn (string $sum, Order $order): string => bcadd($sum, $order->estimatedTotal(), 2), '0.00');
+
+        $used = bcsub(
+            bcadd($this->institutionDebt($institution)['owed'], $openOrders, 2),
+            $this->payments->credit($institution)['available'],
+            2,
+        );
+        $limit = $institution->credit_limit;
+
+        return [
+            'limit' => $limit,
+            'used' => $used,
+            'room' => match (true) {
+                $limit === null => null,
+                bccomp($limit, $used, 2) > 0 => bcsub($limit, $used, 2),
+                default => '0.00',
+            },
+        ];
+    }
+
+    /**
+     * Refuse an order that would take the institution past its debt limit.
+     * Public for the instant delivery's review; create() checks it again,
+     * with the institution locked.
+     */
+    public function ensureWithinCreditLimit(Customer $institution, string $orderTotal, ?Order $except = null): void
+    {
+        if ($institution->credit_limit === null) {
+            return;
+        }
+
+        ['used' => $used, 'room' => $room] = $this->creditUse($institution, $except);
+
+        if (bccomp(bcadd($used, $orderTotal, 2), $institution->credit_limit, 2) <= 0) {
+            return;
+        }
+
+        $owes = Money::display(bccomp($used, '0', 2) > 0 ? $used : '0.00');
+        $limit = Money::display($institution->credit_limit);
+
+        throw ValidationException::withMessages(['credit_limit' => bccomp((string) $room, '0', 2) > 0
+            ? "حد دين {$institution->name} {$limit}، وعليها مع طلباتها المفتوحة {$owes}، فلا يتسع إلا لطلب بـ ".Money::display((string) $room).'. خفّف الطلب، أو اطلب منها دفعة.'
+            : "بلغت {$institution->name} حد دينها ({$limit}): عليها مع طلباتها المفتوحة {$owes}. اطلب منها دفعة قبل طلب جديد.",
+        ]);
     }
 
     /**
@@ -134,14 +203,19 @@ class OrderService
         $terms = $this->prepare($deliverAt, $weightKg, $unitPrice, $notes);
 
         try {
-            return $this->causer->withCauser($by, fn (): Order => Order::create([
-                'customer_id' => $institution->id,
-                'product_id' => $product->id,
-                ...$terms,
-                'status' => OrderStatus::New,
-                'created_by' => $by->id,
-                'request_token' => $requestToken,
-            ]));
+            return DB::transaction(function () use ($by, $institution, $product, $terms, $requestToken): Order {
+                $institution = Customer::query()->lockForUpdate()->findOrFail($institution->id);
+                $this->ensureWithinCreditLimit($institution, InvoiceItem::lineTotal($terms['weight_kg'], $terms['unit_price']));
+
+                return $this->causer->withCauser($by, fn (): Order => Order::create([
+                    'customer_id' => $institution->id,
+                    'product_id' => $product->id,
+                    ...$terms,
+                    'status' => OrderStatus::New,
+                    'created_by' => $by->id,
+                    'request_token' => $requestToken,
+                ]));
+            });
         } catch (UniqueConstraintViolationException $exception) {
             $done = Order::query()->where('request_token', $requestToken)->first();
 
@@ -161,6 +235,14 @@ class OrderService
 
         return DB::transaction(function () use ($by, $order, $terms): Order {
             $order = $this->lockedOpen($order);
+            $before = $order->estimatedTotal();
+            $after = InvoiceItem::lineTotal($terms['weight_kg'], $terms['unit_price']);
+
+            // Only more needs room: a new time or a smaller order is never refused.
+            if (bccomp($after, $before, 2) > 0) {
+                $institution = Customer::query()->lockForUpdate()->findOrFail($order->customer_id);
+                $this->ensureWithinCreditLimit($institution, $after, except: $order);
+            }
 
             $this->causer->withCauser($by, fn (): bool => $order->update($terms));
 

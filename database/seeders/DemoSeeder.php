@@ -38,6 +38,7 @@ use App\Services\AdjustmentService;
 use App\Services\AdvanceService;
 use App\Services\AttendanceService;
 use App\Services\CancellationService;
+use App\Services\CustomerService;
 use App\Services\ExpenseService;
 use App\Services\FlourService;
 use App\Services\InitiativeBreadService;
@@ -217,7 +218,10 @@ class DemoSeeder extends Seeder
                 $this->live($day->setTime(23, 59));
             }
 
-            $this->at($this->realNow, fn () => $this->upcomingOrders());
+            $this->at($this->realNow, function (): void {
+                $this->upcomingOrders();
+                $this->limitTheSchool();
+            });
             $this->live();
         } finally {
             Carbon::setTestNow($clock);
@@ -725,6 +729,29 @@ class DemoSeeder extends Seeder
         if ($kitchen !== null) {
             app(OrderService::class)->moveTo($this->users['baker'], $kitchen, OrderStatus::Preparing);
         }
+    }
+
+    /**
+     * Right now, the owner gives the school a debt limit: what it owes with
+     * its open orders, and room for a few more days, rounded up to a
+     * thousand. Its order screen shows the limit and the room left.
+     */
+    private function limitTheSchool(): void
+    {
+        $school = $this->institutions['school']->fresh() ?? throw new RuntimeException('The school is gone.');
+        $used = app(OrderService::class)->creditUse($school)['used'];
+        $thousands = bcadd(bcdiv(bcadd(bccomp($used, '0', 2) > 0 ? $used : '0', '2000', 2), '1000', 0), '1', 0);
+
+        app(CustomerService::class)->save($this->users['owner'], $school, [
+            'type' => $school->type->value,
+            'name' => $school->name,
+            'phone' => $school->phone,
+            'contact_person' => (string) $school->contact_person,
+            'address' => (string) $school->address,
+            'notes' => (string) $school->notes,
+            'payment_terms_days' => (string) $school->payment_terms_days,
+            'credit_limit' => bcmul($thousands, '1000', 2),
+        ]);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Livewire\Forms;
 use App\Enums\CustomerType;
 use App\Models\Customer;
 use App\Services\CustomerService;
+use App\Support\Numbers;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Form;
@@ -33,6 +34,9 @@ class CustomerForm extends Form
     /** Empty: the bakery's default. */
     public string $payment_terms_days = '';
 
+    /** Empty: no limit. Only whoever may set debt limits changes it. */
+    public string $credit_limit = '';
+
     public function setCustomer(Customer $customer): void
     {
         $this->customer = $customer;
@@ -43,6 +47,7 @@ class CustomerForm extends Form
         $this->address = (string) $customer->address;
         $this->notes = (string) $customer->notes;
         $this->payment_terms_days = (string) $customer->payment_terms_days;
+        $this->credit_limit = Numbers::trimDecimal((string) $customer->credit_limit);
     }
 
     public function isInstitution(): bool
@@ -61,7 +66,7 @@ class CustomerForm extends Form
             }
         }
 
-        $this->validate(CustomerService::rules());
+        $this->validate(CustomerService::rules(), CustomerService::messages());
 
         try {
             return $customers->save(auth()->user(), $this->customer, $input);

@@ -87,6 +87,7 @@ A sponsor may give flour, fuel or money, and wants to know what became of it. Ea
 | Tests on MySQL, not SQLite | SQLite has no true `decimal`, and here every gram and agora counts. |
 | Stock is the sum of its movements | No balance can be typed over, so every kilo has a reason. |
 | Demo data made through the real services | Two months of demo life obey every rule of the system, and so test it too. |
+| A debt limit refuses the order, not the delivery | The limit counts what an institution owes with the orders it has open, so it bites when the bakery agrees to bake, not when the van is at the door with bread already baked. |
 | A payroll is frozen when approved | A later change to a wage or to attendance cannot change what a worker was paid. A mistake is cancelled with a reason, and the period approved again. |
 | Alerts worked out when the page opens, not stored | An alert goes away by itself once its cause is fixed, and there is nothing to keep in step. |
 | Charts drawn on the server, without a library | Nothing extra to download, the bakery's own colours, and a table of the figures under each chart for screen readers. |
@@ -102,6 +103,5 @@ A sponsor may give flour, fuel or money, and wants to know what became of it. Ea
 ## What is missing
 
 - **The internet.** If the connection drops, selling stops. The plan is a paper book for those hours and a way to enter its sales afterwards.
-- **A ceiling on debt.** An institution can owe without limit. The owner sees what is late in the alerts and all of it in the debts report, but nothing stops the next delivery.
 - **A live demo.** The server scripts are ready and rehearsed in CI on an empty Ubuntu; the site waits for a server.
 - **A real bakery.** The rules come from my understanding of how such bakeries work, and only daily use will show which of them are wrong.

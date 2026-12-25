@@ -117,7 +117,7 @@
                         @endif
                     </div>
 
-                    {{-- In place of a debt limit: what it owes now, before giving it more. --}}
+                    {{-- What it owes now, before giving it more. --}}
                     <dl class="grid grid-cols-2 gap-3 rounded-md bg-dough px-3 py-3" aria-live="polite">
                         <div>
                             <dt class="text-sm text-ink-muted">عليها الآن</dt>
@@ -128,7 +128,7 @@
                             <dd @class(['text-lg font-bold', 'text-danger-ink' => bccomp($debt['overdue'], '0', 2) > 0])>
                                 <x-money :amount="$debt['overdue']" />
                                 @if ($debt['overdue_invoices'] > 0)
-                                    <span class="text-sm font-medium">(<span class="tabular-nums">{{ $debt['overdue_invoices'] }}</span> فاتورة)</span>
+                                    <span class="text-sm font-medium">({{ \App\Support\Arabic::count($debt['overdue_invoices'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }})</span>
                                 @endif
                             </dd>
                         </div>
@@ -142,6 +142,20 @@
                                         <span class="text-sm font-medium text-warning-ink">و<x-money :amount="$credit['pending']" /> بانتظار التأكيد</span>
                                     @endif
                                 </dd>
+                            </div>
+                        @endif
+                        @if ($creditUse !== null)
+                            {{-- Its debt limit: what it owes with its other open orders, and what is left for this one. --}}
+                            <div class="col-span-2 border-t border-line pt-2">
+                                <dt class="text-sm text-ink-muted">حد الدين <x-money :amount="$creditUse['limit']" /></dt>
+                                <dd @class(['font-bold', 'text-danger-ink' => bccomp($creditUse['room'], '0', 2) === 0])>
+                                    @if (bccomp($creditUse['room'], '0', 2) > 0)
+                                        يتسع {{ $order === null ? 'لطلب' : 'لهذا الطلب' }} حتى <x-money :amount="$creditUse['room']" />
+                                    @else
+                                        بلغت حدها، فلا يتسع لطلب جديد
+                                    @endif
+                                </dd>
+                                <dd class="text-sm text-ink-muted">بعد ما عليها مع طلباتها المفتوحة{{ $order === null ? '' : ' الأخرى' }}{{ bccomp($credit['available'], '0', 2) > 0 ? '، ورصيدها الدائن مطروح منه' : '' }}.</dd>
                             </div>
                         @endif
                     </dl>

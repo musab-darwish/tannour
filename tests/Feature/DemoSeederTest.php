@@ -133,6 +133,11 @@ class DemoSeederTest extends TestCase
         $this->assertSame(0, app(OrderService::class)->institutionDebt($school)['overdue_invoices']);
         $this->assertSame(0, app(OrderService::class)->institutionDebt($kitchen)['overdue_invoices']);
         $this->assertSame(1, bccomp(app(PaymentService::class)->credit($school)['free'], '0', 2));
+        // The school has a debt limit, with room for more orders.
+        $room = app(OrderService::class)->creditUse($school)['room'];
+        $this->assertNotNull($room);
+        $this->assertSame(1, bccomp($room, '2000', 2));
+        $this->assertNull($shelter->credit_limit);
 
         // The mill is paid each Monday for the week before: only its latest delivery is owed.
         $mill = Supplier::query()->where('name', 'مطحنة غزة الكبرى')->sole();

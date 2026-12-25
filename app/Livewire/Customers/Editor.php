@@ -61,6 +61,7 @@ class Editor extends Component
             'types' => CustomerType::cases(),
             'samePhone' => $customers->samePhone($this->form->phone, $this->form->customer),
             'typeLocked' => $this->form->customer?->hasLockedType() ?? false,
+            'mayLimit' => Gate::allows(Permission::SetCreditLimits->value),
         ])->title(match (true) {
             $this->form->customer !== null => 'تعديل عميل',
             $this->form->isInstitution() => 'مؤسسة جديدة',

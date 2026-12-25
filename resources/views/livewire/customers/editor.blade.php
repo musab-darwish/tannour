@@ -69,6 +69,24 @@
                     :hint="'تُستحق فاتورة كل تسليم بعد هذه الأيام. فارغة: الافتراضية ('.\App\Support\Arabic::count((int) $defaultTerms, 'يوم واحد', 'يومان', 'أيام', 'يوماً').'). صفر: يوم التسليم.'"
                     ltr
                 />
+
+                @if ($mayLimit)
+                    <x-form.input
+                        name="form.credit_limit"
+                        label="حد الدين بالشيكل (اختياري)"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        hint="أكثر ما يكون عليها مع طلباتها المفتوحة، فيُرفض الطلب الذي يتجاوزه. فارغ: بلا حد."
+                        ltr
+                    />
+                @elseif ($form->credit_limit !== '')
+                    {{-- Set by whoever may set debt limits; shown, not changed, here. --}}
+                    <div class="flex flex-col gap-1">
+                        <p class="font-medium">حد الدين</p>
+                        <p class="text-lg font-bold"><x-money :amount="$form->credit_limit" /></p>
+                        <p class="text-sm text-ink-muted">يضبطه من يملك صلاحية «{{ \App\Enums\Permission::SetCreditLimits->label() }}».</p>
+                    </div>
+                @endif
             </div>
         @endif
 

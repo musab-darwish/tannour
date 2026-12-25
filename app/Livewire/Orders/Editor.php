@@ -26,8 +26,8 @@ use Livewire\Component;
 
 /**
  * One screen to take an institution's order and to change or cancel it
- * while it is open. Choosing the institution shows what it already owes
- * and how much of that is overdue (in place of a debt limit). The price
+ * while it is open. Choosing the institution shows what it already owes,
+ * how much of that is overdue, and its debt limit if it has one. The price
  * starts as the bread's current selling price, to be agreed.
  *
  * A delivered or cancelled order opens read-only.
@@ -154,9 +154,10 @@ class Editor extends Component
         $this->resetValidation();
 
         $this->showingErrors(function () use ($orders): void {
-            $this->chosenInstitution();
+            $institution = $this->chosenInstitution();
             $this->chosenProduct();
             $orders->deliveryFigures($this->weightKg, $this->unitPrice);
+            $orders->ensureWithinCreditLimit($institution, (string) $this->estimate());
         });
 
         $this->reviewingNow = true;
@@ -226,6 +227,8 @@ class Editor extends Component
             'editable' => $order === null || $order->status->isOpen(),
             'institution' => $institution,
             'debt' => $institution !== null ? $orders->institutionDebt($institution) : null,
+            // Without this order: the room is what this order may come to.
+            'creditUse' => $institution?->credit_limit !== null ? $orders->creditUse($institution, $order) : null,
             'matches' => $this->matches(),
             'products' => Product::query()->active()->orderBy('id')->get(),
             'estimate' => $this->estimate(),
@@ -318,6 +321,8 @@ class Editor extends Component
                 'product' => 'productId',
                 'request' => 'deliverAt',
                 'status' => 'deliverAt',
+                // Past the debt limit: said where the order is typed, since a smaller one may fit.
+                'credit_limit' => 'weightKg',
             ];
 
             throw ValidationException::withMessages(collect($exception->errors())
