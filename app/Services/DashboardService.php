@@ -17,9 +17,11 @@ use App\Models\User;
 use App\Support\ReportPeriod;
 use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -106,7 +108,10 @@ class DashboardService
     }
 
     /**
-     * @return array{sales_count: int, sales_total: string, cash: string, transfers: string, discounts_count: int, discounts_total: string, cancelled_count: int, bread: string, waste: string, waste_percent: ?string, pending_batches: int}
+     * Today's figures. on_credit is what institutions still owe of today's
+     * sales: delivered now, paid later, so in the sales and not in a drawer.
+     *
+     * @return array{sales_count: int, sales_total: string, on_credit: string, cash: string, transfers: string, discounts_count: int, discounts_total: string, cancelled_count: int, bread: string, waste: string, waste_percent: ?string, pending_batches: int}
      */
     public function today(): array
     {
@@ -124,6 +129,7 @@ class DashboardService
         return [
             'sales_count' => (clone $sales)->count(),
             'sales_total' => $this->sum(clone $sales, 'total'),
+            'on_credit' => $this->sum((clone $sales)->where('type', InvoiceType::Institution), DB::raw('total - paid')),
             'cash' => $received(PaymentMethod::Cash),
             'transfers' => $received(PaymentMethod::Transfer),
             'discounts_count' => (clone $sales)->where('discount', '>', 0)->count(),
@@ -204,7 +210,7 @@ class DashboardService
     /**
      * @param  Builder<Invoice>|Builder<Payment>  $query
      */
-    private function sum(Builder $query, string $column = 'amount'): string
+    private function sum(Builder $query, string|Expression $column = 'amount'): string
     {
         return bcadd((string) $query->sum($column), '0', 2);
     }

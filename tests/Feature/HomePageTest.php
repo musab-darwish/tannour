@@ -12,6 +12,7 @@ use App\Models\Shift;
 use App\Models\User;
 use App\Services\DashboardService;
 use App\Services\ShiftService;
+use App\Support\Money;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -110,6 +111,30 @@ class HomePageTest extends TestCase
             ->assertSee('أُلغيت اليوم فاتورة واحدة.')
             ->assertSee('الورديات المفتوحة')
             ->assertSee('سامي');
+    }
+
+    /**
+     * An institution's bread is delivered today and paid later: in the
+     * sales, not in a drawer. The card says how much of the sales that is.
+     */
+    public function test_the_sales_say_how_much_institutions_still_owe_of_today(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $owner = User::factory()->create()->assignRole(DefaultRole::Owner);
+        Invoice::factory()->create(['subtotal' => '13.00', 'total' => '13.00', 'paid' => '13.00']);
+
+        $this->assertSame('0.00', app(DashboardService::class)->today()['on_credit']);
+        $this->actingAs($owner)->get(route('home'))->assertDontSee('آجلة للمؤسسات');
+
+        // 50.00 delivered, 20.00 of it paid on the spot.
+        Invoice::factory()->forInstitution()->create(['subtotal' => '50.00', 'total' => '50.00', 'paid' => '20.00', 'status' => InvoiceStatus::PartiallyPaid]);
+        Invoice::factory()->forInstitution()->create(['subtotal' => '40.00', 'total' => '40.00']);
+        // Neither a cancelled one nor yesterday's.
+        Invoice::factory()->forInstitution()->create(['subtotal' => '99.00', 'total' => '99.00', 'status' => InvoiceStatus::Cancelled, 'cancelled_at' => now(), 'cancelled_by' => $owner->id, 'cancelled_reason' => 'خطأ']);
+        Invoice::factory()->forInstitution()->create(['subtotal' => '99.00', 'total' => '99.00', 'issued_at' => now()->subDay()]);
+
+        $this->assertSame('70.00', app(DashboardService::class)->today()['on_credit']);
+        $this->actingAs($owner)->get(route('home'))->assertSeeText('3 فواتير، منها '.Money::display('70.00').' آجلة للمؤسسات');
     }
 
     public function test_today_is_the_working_day_with_the_baking_the_drawers_and_the_debts(): void

@@ -94,16 +94,17 @@
                 @php
                     $invoices = fn (int $count): string => $count === 0 ? 'لا فواتير' : \App\Support\Arabic::count($count, 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة');
                 @endphp
+                {{-- An institution's bread is delivered now and paid later: in the sales, not in a drawer. --}}
                 @foreach ([
-                    ['المبيعات', $today['sales_total'], $invoices($today['sales_count'])],
-                    ['نقداً', $today['cash'], 'بعد المردود'],
-                    ['تحويلات', $today['transfers'], 'بعد المردود'],
-                    ['خصومات', $today['discounts_total'], $invoices($today['discounts_count'])],
-                ] as [$label, $amount, $note])
+                    ['المبيعات', $today['sales_total'], $invoices($today['sales_count']), bccomp($today['on_credit'], '0', 2) > 0 ? $today['on_credit'] : null],
+                    ['نقداً', $today['cash'], 'بعد المردود', null],
+                    ['تحويلات', $today['transfers'], 'بعد المردود', null],
+                    ['خصومات', $today['discounts_total'], $invoices($today['discounts_count']), null],
+                ] as [$label, $amount, $note, $onCredit])
                     <div class="rounded-lg border border-line bg-surface p-4">
                         <dt class="text-sm text-ink-muted">{{ $label }}</dt>
                         <dd class="mt-1 text-xl font-bold sm:text-2xl"><x-money :amount="$amount" /></dd>
-                        <dd class="text-sm text-ink-muted">{{ $note }}</dd>
+                        <dd class="text-sm text-ink-muted">{{ $note }}@if ($onCredit !== null)، منها <x-money :amount="$onCredit" /> آجلة للمؤسسات@endif</dd>
                     </div>
                 @endforeach
             </dl>
