@@ -34,10 +34,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // In the tests, a relation loaded one model at a time across a list
-        // (an N+1 query) fails, so none slips into a screen. Never on a
-        // running site: a visitor would get an error page instead of a slow one.
-        Model::preventLazyLoading($this->app->runningUnitTests());
+        // Strict models in the tests: a relation loaded one model at a time
+        // across a list (an N+1 query), a field dropped because it is not
+        // fillable, or a column read that was never selected each fails, so
+        // none slips into a screen. Never on a running site: a path the tests
+        // do not reach must not become an error page for a visitor.
+        Model::shouldBeStrict($this->app->runningUnitTests());
 
         // The password policy for every screen that sets a password.
         Password::defaults(fn (): Password => Password::min(8)->letters()->numbers());

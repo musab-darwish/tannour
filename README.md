@@ -53,7 +53,7 @@ Laravel 13, Livewire 4, Tailwind 4 and MySQL 8.4, on PHP 8.5. It uses no outside
 - **Money and weights are exact:** `decimal` columns and BCMath, never floats.
 - **The database guards the books too:** triggers refuse to change prices or the activity log after they are saved, and nothing financial is deleted, only cancelled with a reason.
 - **Two people at once, or one double tap, cannot spend the same balance or sell twice:** row locks and one-time request tokens.
-- **More than 1,200 tests** run on real MySQL, and fail on any N+1 query. Every push is also checked by Larastan and Pint, and for known vulnerabilities.
+- **More than 1,200 tests** run on real MySQL, and fail on any N+1 query or silently dropped field. Every push is also checked by Larastan and Pint, and for known vulnerabilities.
 
 The reasons behind these choices are in the [case study](docs/CASE-STUDY.md).
 
