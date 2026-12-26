@@ -59,7 +59,7 @@ The reasons behind these choices are in the [case study](docs/CASE-STUDY.md).
 
 ## Run it
 
-You need PHP 8.5, Composer, Node 22 or newer, and MySQL 8.4.
+You need PHP 8.5 with the `bcmath`, `pdo_mysql` and `zip` extensions, Composer, Node 22 or newer, and MySQL 8.4.
 
 1. Create the database and its user in MySQL, as an administrator:
 
