@@ -100,7 +100,7 @@ class ProductionDecisionTest extends TestCase
         $this->assertSame('500.000', $this->stock->balance(Material::flour()));
         $this->assertSame('10.000', $this->stock->balance($this->yeast));
 
-        $returns = StockMovement::query()->where('type', StockMovementType::ProductionReturn)->get();
+        $returns = StockMovement::query()->with('source')->where('type', StockMovementType::ProductionReturn)->get();
         $this->assertCount(2, $returns);
         $this->assertTrue($returns->every(fn (StockMovement $movement): bool => $movement->source->is($batch) && $movement->direction === StockDirection::In));
 

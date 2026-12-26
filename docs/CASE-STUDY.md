@@ -86,6 +86,7 @@ A sponsor may give flour, fuel or money, and wants to know what became of it. Ea
 | --- | --- |
 | Livewire, no separate API | One application to deploy and secure, for one bakery. |
 | Tests on MySQL, not SQLite | SQLite has no true `decimal`, and here every gram and agora counts. |
+| An N+1 query fails the tests | A list must not load each row's relations one query at a time. Only in the tests: on a running site, a visitor would get an error page instead of a slow one. |
 | Stock is the sum of its movements | No balance can be typed over, so every kilo has a reason. |
 | Demo data made through the real services | Two months of demo life obey every rule of the system, and so test it too. |
 | The shop's sales apart from the institutions' deliveries | An institution's bread is paid for later. Counted with the shop's cash, one school's order made a quiet day look busy, so the home page, its chart and the sales report keep the two apart. |

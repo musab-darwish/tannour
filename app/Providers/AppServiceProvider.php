@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\User;
 use App\Services\SettingsService;
 use App\Support\RefusedInDemo;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -33,6 +34,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // In the tests, a relation loaded one model at a time across a list
+        // (an N+1 query) fails, so none slips into a screen. Never on a
+        // running site: a visitor would get an error page instead of a slow one.
+        Model::preventLazyLoading($this->app->runningUnitTests());
+
         // The password policy for every screen that sets a password.
         Password::defaults(fn (): Password => Password::min(8)->letters()->numbers());
 
