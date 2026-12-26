@@ -7,6 +7,7 @@ use App\Enums\DefaultRole;
 use App\Enums\PaymentMethod;
 use App\Enums\PriceType;
 use App\Livewire\ProductCounts\Index as ProductCounts;
+use App\Livewire\Sales\Counter;
 use App\Livewire\Sales\PaperBook;
 use App\Models\Activity;
 use App\Models\Initiative;
@@ -292,6 +293,32 @@ class PaperSaleTest extends TestCase
         $this->get(route('invoices.show', $invoice))->assertSeeText('من دفتر الانقطاع')->assertSeeText('الورقة 17، أُدخلت 16 نوفمبر، 12:00');
         $this->get(route('invoices.print', $invoice))->assertSeeText('الورقة 17');
         $this->get(route('invoices.index'))->assertSeeText('من الدفتر');
+    }
+
+    public function test_a_shift_left_open_by_an_outage_past_the_start_of_the_day_takes_its_book_before_it_is_closed(): void
+    {
+        // Down from the evening, back the next morning, after the working day began at 4.
+        $this->travelTo(Carbon::parse('2026-11-17 07:00', 'Asia/Gaza'));
+        $this->assertTrue($this->shift->isLeftOver());
+
+        // Its cash is in that drawer already.
+        $evening = $this->fromPaper('22:30', '1');
+        $this->assertSame($this->shift->id, $evening->shift_id);
+        $this->assertSame($this->shift->id, $evening->payments()->sole()->shift_id);
+
+        // New cash still waits for the close.
+        $refused = $this->refusal('method', fn () => $this->sales->sellDirect(cashier: $this->cashier, requestToken: (string) Str::uuid(), quantity: '1', method: PaymentMethod::Cash));
+        $this->assertStringContainsString('منذ يوم سابق', $refused);
+
+        // Each screen says the book goes in first: after the close it cannot.
+        $this->actingAs($this->cashier);
+        Livewire::test(Counter::class)->assertSeeText('وإن كتبتَ فيها مبيعات في دفتر الانقطاع فأدخلها قبل إغلاقها');
+        Livewire::test(PaperBook::class)->assertSeeText('أدخل الدفتر كله فيها، ثم أغلقها بعدّ النقد قبل أي بيع نقدي جديد');
+        $this->get(route('shifts.close', $this->shift))->assertSeeText('إن كتبتَ فيها مبيعات في دفتر الانقطاع');
+
+        // So the count that closes it finds the book's cash recorded.
+        $closed = app(ShiftService::class)->close($this->shift, $this->cashier, bcadd($this->shift->opening_cash, '12.00', 2), '0.00');
+        $this->assertSame('0.00', $closed->difference);
     }
 
     public function test_a_time_not_come_yet_today_is_yesterdays(): void

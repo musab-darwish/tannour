@@ -18,8 +18,15 @@
             </div>
         @elseif ($shift->isLeftOver())
             <div role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-danger-soft px-4 py-3 text-danger-ink">
-                <p class="font-medium">ورديتك مفتوحة منذ {{ $shift->opened_at->translatedFormat('l j F') }}. أغلقها بعدّ النقد قبل البيع النقدي.</p>
-                <x-button-link :href="route('shift')" variant="secondary" size="sm">الوردية</x-button-link>
+                {{-- After an outage that ran past the start of the day: the book first, its cash is in this drawer. --}}
+                <p>
+                    <span class="font-medium">ورديتك مفتوحة منذ {{ $shift->opened_at->translatedFormat('l j F') }}. أغلقها بعدّ النقد قبل البيع النقدي.</span>
+                    وإن كتبتَ فيها مبيعات في دفتر الانقطاع فأدخلها قبل إغلاقها، فبعده لا تدخلها.
+                </p>
+                <div class="flex gap-2">
+                    <x-button-link :href="route('sell.paper')" variant="secondary" size="sm">مبيعات الدفتر</x-button-link>
+                    <x-button-link :href="route('shift')" variant="secondary" size="sm">الوردية</x-button-link>
+                </div>
             </div>
         @endif
 

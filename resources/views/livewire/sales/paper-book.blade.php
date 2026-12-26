@@ -15,6 +15,13 @@
             بسعر وقتها، وتُحسب في مطابقة الخبز في مكانها.
         </p>
 
+        @if ($shift->isLeftOver())
+            {{-- Its cash is in this drawer already, so the book goes in; new cash waits for the close. --}}
+            <p role="note" class="rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
+                ورديتك مفتوحة منذ يوم سابق. أدخل الدفتر كله فيها، ثم أغلقها بعدّ النقد قبل أي بيع نقدي جديد: بعد إغلاقها لا يدخلها الدفتر.
+            </p>
+        @endif
+
         <form wire:submit="save" class="flex flex-col gap-6" novalidate>
             <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="page-title">
                 <h2 id="page-title" class="text-lg font-bold">ورقة من الدفتر</h2>

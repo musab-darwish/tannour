@@ -136,7 +136,7 @@ class PaymentService
 
         try {
             return DB::transaction(function () use ($receiver, $amount, $method, $allocations, $transferMethod, $reference, $customer, $confirmed, $logged, $order, $requestToken, $receivedAt): Payment {
-                $shift = $this->receiverShift($receiver, $method);
+                $shift = $this->receiverShift($receiver, $method, $receivedAt);
                 $invoices = $this->lockedInvoices(array_keys($allocations));
 
                 foreach ($allocations as $invoiceId => $share) {
@@ -700,8 +700,14 @@ class PaymentService
      * Cash goes into the receiver's open shift, and cannot come in without
      * one. A transfer is linked to the shift if there is one, so the shift's
      * report can list its transfers apart from its cash.
+     *
+     * New cash waits while that shift is left over from an earlier day,
+     * until it is closed with a cash count. Cash taken earlier, written in
+     * the paper book while the system was down (an outage past the start of
+     * the working day leaves its shift over), is in that drawer already: it
+     * goes in, so the count that closes the shift finds it recorded.
      */
-    private function receiverShift(User $receiver, PaymentMethod $method): ?Shift
+    private function receiverShift(User $receiver, PaymentMethod $method, ?CarbonInterface $receivedAt): ?Shift
     {
         $shift = Shift::query()->open()->where('user_id', $receiver->id)->lockForUpdate()->first();
 
@@ -709,7 +715,7 @@ class PaymentService
             throw ValidationException::withMessages(['method' => 'لا يُستلم نقد بلا وردية مفتوحة. افتح وردية أولاً.']);
         }
 
-        if ($shift !== null && $shift->isLeftOver() && $method === PaymentMethod::Cash) {
+        if ($shift !== null && $shift->isLeftOver() && $method === PaymentMethod::Cash && $receivedAt === null) {
             throw ValidationException::withMessages(['method' => 'ورديتك مفتوحة منذ يوم سابق. أغلقها بعدّ النقد قبل استلام نقد جديد.']);
         }
 

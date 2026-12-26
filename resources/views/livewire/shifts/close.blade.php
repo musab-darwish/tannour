@@ -83,6 +83,19 @@
                 </p>
             @endunless
 
+            @if ($shift->isLeftOver())
+                {{-- Left open, maybe by an outage: its paper book goes in only while it is open. --}}
+                <p role="note" class="rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
+                    @if ($isOwn)
+                        ورديتك مفتوحة منذ يوم سابق. إن كتبتَ فيها مبيعات في دفتر الانقطاع
+                        <a href="{{ route('sell.paper') }}" wire:navigate class="font-medium underline underline-offset-4">فأدخلها أولاً</a>:
+                        بعد الإغلاق لا تدخلها، ويظهر نقدها زيادة.
+                    @else
+                        الوردية مفتوحة منذ يوم سابق. إن كتب {{ $shift->user->name }} فيها مبيعات في دفتر الانقطاع فليُدخلها أولاً: بعد الإغلاق لا تدخلها، ويظهر نقدها زيادة.
+                    @endif
+                </p>
+            @endif
+
             @if ($reviewing)
                 {{-- Step two: say exactly what will happen, before it becomes final. --}}
                 <div class="flex animate-fade-in flex-col gap-3 rounded-md bg-wheat-soft p-4">
