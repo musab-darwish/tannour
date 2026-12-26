@@ -12,6 +12,7 @@ use App\Models\Material;
 use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Numbers;
+use App\Support\WorkDay;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -95,7 +96,9 @@ class InitiativeReceiptService
     /**
      * Cancel one entered by mistake. What it brought into stock goes back
      * out, so it is refused once the store no longer holds it, or once the
-     * initiative's flour was baked.
+     * initiative's flour was baked. Money is refused once spent: by what is
+     * left now, and by what was left on each day from its arrival, since
+     * money that came later did not pay for what was spent before it.
      */
     public function cancel(User $by, InitiativeReceipt $receipt, string $reason): InitiativeReceipt
     {
@@ -120,7 +123,9 @@ class InitiativeReceiptService
                 throw ValidationException::withMessages(['reason' => 'خُبز من هذا الطحين، فلا يُلغى استلامه.']);
             }
 
-            if ($receipt->amount !== null && bccomp((string) $receipt->amount, $this->balances->moneyOf($initiative), 2) > 0) {
+            // Not once spent, nor once an expense dated before more money came
+            // counted on it: no period of the initiative's report starts below zero.
+            if ($receipt->amount !== null && bccomp((string) $receipt->amount, $this->balances->moneyFrom($initiative, WorkDay::of($receipt->created_at)), 2) > 0) {
                 throw ValidationException::withMessages(['reason' => 'صُرف من هذا المال، فلا يُلغى استلامه قبل إلغاء مصاريفه.']);
             }
 

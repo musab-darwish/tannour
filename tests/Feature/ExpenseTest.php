@@ -402,6 +402,31 @@ class ExpenseTest extends TestCase
         $this->assertSame('50.00', $report['money']['before']);
     }
 
+    public function test_money_spent_before_more_arrived_is_not_taken_back(): void
+    {
+        $initiative = Initiative::factory()->create();
+        $receipts = app(InitiativeReceiptService::class);
+
+        // 500 arrived on the 1st and 1,000 more on the 5th; 400 was spent on the 2nd.
+        $this->travelTo('2026-12-01 10:00');
+        $first = $receipts->receive($this->accountant, $initiative, null, '500', (string) Str::uuid());
+        $this->travelTo('2026-12-05 10:00');
+        $later = $receipts->receive($this->accountant, $initiative, null, '1000', (string) Str::uuid());
+        $this->spend(['amount' => '400', 'spent_on' => '2026-12-02', 'initiative_id' => (string) $initiative->id]);
+
+        // 1,100 is left, yet without the first the 2nd would have spent money that had not come.
+        try {
+            $receipts->cancel($this->accountant, $first, 'سُجّل خطأ');
+            $this->fail('Took back money spent before more arrived.');
+        } catch (ValidationException $exception) {
+            $this->assertSame('صُرف من هذا المال، فلا يُلغى استلامه قبل إلغاء مصاريفه.', $exception->errors()['reason'][0]);
+        }
+
+        // The later money, spent on nothing, can go.
+        $receipts->cancel($this->accountant, $later, 'سُجّل مرتين');
+        $this->assertSame('100.00', app(InitiativeBalanceService::class)->moneyOf($initiative));
+    }
+
     public function test_the_initiative_report_shows_what_its_money_was_spent_on(): void
     {
         $initiative = Initiative::factory()->create();
