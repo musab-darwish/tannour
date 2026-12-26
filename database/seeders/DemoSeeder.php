@@ -92,7 +92,9 @@ use RuntimeException;
  * handover, a shift closed by the owner, a rejected batch, flour lost with
  * no reason given, a customer's flour drawn as bread, a stock count, a
  * payment ahead, an overdue invoice, credit, a transfer waiting for the
- * accountant and one that never arrived. And a sponsor's initiative: its
+ * accountant and one that never arrived, a morning the internet was down
+ * whose sales were written in the paper book and entered once it was back,
+ * at their own times. And a sponsor's initiative: its
  * flour baked three nights, its bread given out to two camps and sold at
  * its subsidized price, a little gone stale.
  *
@@ -114,6 +116,9 @@ class DemoSeeder extends Seeder
 
     /** The initiative's bread on the second, fourth and sixth days. */
     private const array INITIATIVE_DAYS = [1, 3, 5];
+
+    /** The morning the internet was down, on the second day: from and until, hour and minute. */
+    private const array OUTAGE = ['day' => 1, 'from' => [8, 40], 'until' => [10, 10]];
 
     /** Days of the week when some flour is lost in the dough, with no reason recorded. */
     private const array FLOUR_LOST_DAYS = [1, 4];
@@ -653,9 +658,15 @@ class DemoSeeder extends Seeder
     {
         $service = app(SaleService::class);
         $palPay = TransferMethod::query()->where('name', 'PalPay')->firstOrFail();
+        $page = 0;
 
         foreach ($sales as $number => $sale) {
-            $this->at($sale['at'], function () use ($service, $cashier, $sale, $number, $index, $palPay): void {
+            // The internet down: written in the paper book, then entered page after page once it is back.
+            [$down, $back] = [$sale['at']->setTime(...self::OUTAGE['from']), $sale['at']->setTime(...self::OUTAGE['until'])];
+            $onPaper = $cashier === 'cashier' && $index === self::OUTAGE['day'] && $sale['at']->gte($down) && $sale['at']->lt($back);
+            $page += $onPaper ? 1 : 0;
+
+            $this->at($onPaper ? $back->addMinutes(4 + $page) : $sale['at'], function () use ($service, $cashier, $sale, $number, $index, $palPay, $onPaper, $page): void {
                 $byTransfer = $this->random->getInt(1, 10) === 1;
                 // Midweek, a regular buying a lot gets a little off, with the reason.
                 $discounted = $cashier === 'cashier' && $index === 2 && $number === 4;
@@ -669,6 +680,8 @@ class DemoSeeder extends Seeder
                     $byTransfer ? 'PP'.(++$this->transferNumber) : null,
                     discount: $discounted ? '5.00' : null,
                     discountReason: $discounted ? 'زبون دائم اشترى 10 كغ لمناسبة' : null,
+                    soldAt: $onPaper ? $sale['at'] : null,
+                    paperReference: $onPaper ? (string) $page : null,
                 );
             });
         }

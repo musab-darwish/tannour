@@ -119,6 +119,13 @@ class DemoSeederTest extends TestCase
         $this->assertSame(0, Shift::query()->whereRaw('ABS(difference) > 3.5')->count());
 
         $this->assertSame(1, Payment::query()->whereNotNull('order_id')->count());   // the kitchen's payment ahead
+
+        // The morning the internet was down: its sales from the paper book, entered page after page into the shift, each at its own time.
+        $pages = Invoice::query()->whereNotNull('paper_reference')->orderBy('number')->get();
+        $this->assertGreaterThanOrEqual(3, $pages->count());
+        $this->assertSame(range(1, $pages->count()), $pages->map(fn (Invoice $page): int => (int) $page->paper_reference)->all());
+        $this->assertCount(1, $pages->pluck('shift_id')->unique());
+        $pages->each(fn (Invoice $page) => $this->assertTrue($page->issued_at->lt($page->created_at), "Page {$page->paper_reference}"));
         $this->assertTimeOnlyMovesForward(Carbon::parse('2026-11-21 22:30', 'Asia/Gaza'));
 
         // Work ahead: tomorrow's and the day after's orders, one already being prepared.
@@ -245,7 +252,8 @@ class DemoSeederTest extends TestCase
         $this->assertSame(0, Invoice::query()->whereColumn('cancelled_at', '<', 'issued_at')->count());
 
         foreach ([
-            'invoices' => Invoice::query()->orderBy('number')->pluck('issued_at'),
+            // A page of the paper book is issued at its own time but numbered when entered: its entry moves forward.
+            'invoices' => Invoice::query()->orderBy('number')->get()->map(fn (Invoice $invoice): Carbon => $invoice->paper_reference !== null ? $invoice->created_at : $invoice->issued_at),
             'activity log' => Activity::query()->orderBy('id')->pluck('created_at'),
             'batches' => ProductionBatch::query()->orderBy('id')->pluck('produced_at'),
         ] as $what => $moments) {
