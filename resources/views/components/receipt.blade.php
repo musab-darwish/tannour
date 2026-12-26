@@ -39,6 +39,7 @@
 
             .receipt hr { border: 0; border-top: 1px dashed #000; margin: 2.5mm 0; }
             .receipt .row { display: flex; justify-content: space-between; gap: 2mm; }
+            .receipt .amount { white-space: nowrap; }
             .receipt .ltr { direction: ltr; unicode-bidi: isolate; }
             .receipt .copy { border: 2px solid #000; text-align: center; font-weight: 700; font-size: 15px; padding: 1mm; margin-bottom: 2.5mm; }
             .receipt .total { font-size: 18px; font-weight: 700; }

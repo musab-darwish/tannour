@@ -74,7 +74,7 @@
         @foreach ($invoice->payments->where('status', \App\Enums\PaymentStatus::Confirmed) as $paidBy)
             <div class="row">
                 <span>{{ $paidBy->methodLabel() }}@if ($paidBy->reference) <span class="ltr">{{ $paidBy->reference }}</span>@endif</span>
-                <span>{{ $amount($paidBy->pivot->amount) }}</span>
+                <span class="amount">{{ $amount($paidBy->pivot->amount) }}</span>
             </div>
         @endforeach
         @if (bccomp($invoice->balance(), '0', 2) > 0)
