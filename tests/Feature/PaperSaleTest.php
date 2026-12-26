@@ -315,6 +315,7 @@ class PaperSaleTest extends TestCase
         Livewire::test(Counter::class)->assertSeeText('وإن كتبتَ فيها مبيعات في دفتر الانقطاع فأدخلها قبل إغلاقها');
         Livewire::test(PaperBook::class)->assertSeeText('أدخل الدفتر كله فيها، ثم أغلقها بعدّ النقد قبل أي بيع نقدي جديد');
         $this->get(route('shifts.close', $this->shift))->assertSeeText('إن كتبتَ فيها مبيعات في دفتر الانقطاع');
+        $this->actingAs($this->owner)->get(route('shifts.close', $this->shift))->assertSeeText('إن كتب سامي فيها مبيعات في دفتر الانقطاع فليُدخلها أولاً');
 
         // So the count that closes it finds the book's cash recorded.
         $closed = app(ShiftService::class)->close($this->shift, $this->cashier, bcadd($this->shift->opening_cash, '12.00', 2), '0.00');

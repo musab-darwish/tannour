@@ -282,10 +282,10 @@ class PaymentService
      * Take an institution's credit off what it owes, and return what was
      * applied. Run whenever credit or debt appears: an invoice issued on
      * delivery, a payment recorded, a transfer confirmed or rejected, an
-     * order paid ahead cancelled, an invoice's money given back as credit. So credit
-     * that is free never sits beside an unpaid invoice: the institution is
-     * never reminded of a debt it has already paid, nor given back money
-     * while it owes.
+     * order paid ahead cancelled, an invoice's money given back as credit.
+     * So credit that is free never sits beside an unpaid invoice: the
+     * institution is never reminded of a debt it has already paid, nor
+     * given back money while it owes.
      *
      * - Only confirmed money is applied.
      * - A payment made ahead for an order waits for that order: while the
