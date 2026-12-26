@@ -137,6 +137,13 @@ class Index extends Component
             ->orderBy('deliver_at')
             ->get();
 
+        $history = ProductCount::query()
+            ->where('product_id', $product->id ?? 0)
+            ->with('countedBy')
+            ->latest('counted_at')
+            ->latest('id')
+            ->paginate(15);
+
         return view('livewire.product-counts.index', [
             'products' => Product::query()->active()->orderBy('id')->get(),
             'product' => $product,
@@ -149,12 +156,9 @@ class Index extends Component
             'difference' => $difference,
             'overLimit' => $difference !== null && self::overLimit($difference, $limit),
             'limit' => $limit,
-            'history' => ProductCount::query()
-                ->where('product_id', $product->id ?? 0)
-                ->with('countedBy')
-                ->latest('counted_at')
-                ->latest('id')
-                ->paginate(15),
+            'history' => $history,
+            // Sold from the paper book in a count's time, entered after it: why part of its difference is there.
+            'enteredAfter' => $product !== null ? $counts->enteredAfter($product, $history->getCollection()) : [],
         ]);
     }
 

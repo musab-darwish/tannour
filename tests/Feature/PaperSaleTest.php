@@ -6,15 +6,18 @@ use App\Enums\ActivityDescription;
 use App\Enums\DefaultRole;
 use App\Enums\PaymentMethod;
 use App\Enums\PriceType;
+use App\Livewire\ProductCounts\Index as ProductCounts;
 use App\Livewire\Sales\PaperBook;
 use App\Models\Activity;
 use App\Models\Initiative;
 use App\Models\Invoice;
 use App\Models\Price;
 use App\Models\Product;
+use App\Models\ProductCount;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
+use App\Services\CancellationService;
 use App\Services\ProductCountService;
 use App\Services\SaleService;
 use App\Services\ShiftService;
@@ -195,6 +198,47 @@ class PaperSaleTest extends TestCase
 
         // Only the sale after the count comes off what the next count expects.
         $this->assertSame('4.000', $counts->preview($this->bread)['sold']);
+
+        // The opening count weighs only what is on the shelf: nothing sold before it is missing from it.
+        $this->assertSame([], $counts->enteredAfter($this->bread, ProductCount::all()));
+        $this->assertNull($counts->countThatMissed(Invoice::query()->where('paper_reference', '1')->sole()));
+    }
+
+    public function test_bread_a_count_could_not_see_shows_under_it_and_the_cashier_is_told(): void
+    {
+        $counts = app(ProductCountService::class);
+        $this->travelTo(Carbon::parse('2026-11-15 20:00', 'Asia/Gaza'));
+        $counts->record($this->owner, $this->bread, '40', '0', '', (string) Str::uuid());   // the evening before
+        // The internet is back: the bread is counted at 11:00, before the book is entered at noon.
+        $this->travelTo(Carbon::parse('2026-11-16 11:00', 'Asia/Gaza'));
+        $short = $counts->record($this->owner, $this->bread, '37', '0', '', (string) Str::uuid());
+        $this->travelTo(Carbon::parse('2026-11-16 12:00', 'Asia/Gaza'));
+
+        $this->actingAs($this->cashier);
+        $book = Livewire::test(PaperBook::class)
+            ->set('page', '1')
+            ->set('time', '10:30')
+            ->set('quantity', '3')
+            ->call('save');
+        $first = Invoice::query()->where('paper_reference', '1')->sole();
+        $book->assertDispatched('toast', type: 'warning', message: "الورقة 1: فاتورة {$first->number}، ".Money::display('18.00').'. عُدّ الخبز 16 نوفمبر الساعة 11:00 بعد وقتها، فلم تدخل ذلك العدّ، ويظهر وزنها تحته في سجل المطابقات.');
+
+        // A page after the count falls to the next one, as any sale.
+        $book->set('time', '11:30')->set('quantity', '4')->call('save');
+        $second = Invoice::query()->where('paper_reference', '2')->sole();
+        $book->assertDispatched('toast', type: 'success', message: "الورقة 2: فاتورة {$second->number}، ".Money::display('24.00').'.');
+
+        // A page cancelled later explains nothing.
+        $book->set('time', '10:45')->set('quantity', '1')->call('save');
+        app(CancellationService::class)->cancel(Invoice::query()->where('paper_reference', '3')->sole(), $this->owner, 'أُدخلت الورقة خطأ', PaymentMethod::Cash, $this->shift);
+
+        // The count stays as saved, 3 kg short; its history says why.
+        $this->assertSame('-3.000', $short->fresh()->difference_kg);
+        $this->assertSame([$short->id => '3.000'], $counts->enteredAfter($this->bread, ProductCount::all()));
+        $this->assertSame('4.000', $counts->preview($this->bread)['sold']);
+
+        $this->actingAs($this->owner);
+        Livewire::test(ProductCounts::class)->assertSeeText('3 كغ من الدفتر أُدخلت بعد العدّ، والفرق بحسابها 0 كغ');
     }
 
     public function test_the_database_never_changes_a_paper_page(): void

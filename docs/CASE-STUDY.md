@@ -105,6 +105,6 @@ A sponsor may give flour, fuel or money, and wants to know what became of it. Ea
 
 ## What is missing
 
-- **The internet.** If the connection drops, the system stops. The cashier writes sales in a numbered paper book, and once the connection is back each page is entered at the time written on it, so it lands in its shift and its bread count. The system itself still cannot sell offline, on purpose: invoice numbers, duplicate transfers and locks all live on the server.
+- **The internet.** If the connection drops, the system stops. The cashier writes sales in a numbered paper book, and once the connection is back each page is entered at the time written on it, so it lands in its shift and its bread count. A page entered after its bread count was saved cannot change that count, so it shows under it, with what the difference would have been. The system itself still cannot sell offline, on purpose: invoice numbers, duplicate transfers and locks all live on the server.
 - **A live demo.** The project is shown here, and runs on your own machine in a few minutes ([Run it](../README.md#run-it)). The server scripts are ready and rehearsed in CI on an empty Ubuntu, but no server runs them.
 - **A real bakery.** The rules come from my understanding of how such bakeries work, and only daily use will show which of them are wrong.

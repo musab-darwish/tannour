@@ -8,6 +8,7 @@ use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Invoice;
 use App\Models\TransferMethod;
+use App\Services\ProductCountService;
 use App\Services\SaleService;
 use App\Services\ShiftService;
 use App\Support\Money;
@@ -77,7 +78,7 @@ class PaperBook extends Component
         $this->page = $last !== null ? (string) ((int) $last + 1) : '';
     }
 
-    public function save(SaleService $sales): void
+    public function save(SaleService $sales, ProductCountService $counts): void
     {
         $this->resetValidation();
         $this->quantity = Numbers::normalizeDigits(trim($this->quantity));
@@ -102,7 +103,12 @@ class PaperBook extends Component
             throw $this->onThisScreen($exception);
         }
 
-        if ($invoice->wasRecentlyCreated) {
+        $missed = $invoice->wasRecentlyCreated ? $counts->countThatMissed($invoice) : null;
+
+        if ($missed !== null) {
+            // Too late for that count: it stays as saved, and its history shows this bread under it.
+            $this->toast("الورقة {$invoice->paper_reference}: فاتورة {$invoice->number}، ".Money::display($invoice->total).'. عُدّ الخبز '.$missed->counted_at->translatedFormat('j F').' الساعة '.$missed->counted_at->format('H:i').' بعد وقتها، فلم تدخل ذلك العدّ، ويظهر وزنها تحته في سجل المطابقات.', ToastType::Warning);
+        } elseif ($invoice->wasRecentlyCreated) {
             $this->toast("الورقة {$invoice->paper_reference}: فاتورة {$invoice->number}، ".Money::display($invoice->total).'.');
         } else {
             $this->toast("هذه الورقة أُدخلت من قبل في الفاتورة {$invoice->number}، ولم تتكرر.", ToastType::Info);

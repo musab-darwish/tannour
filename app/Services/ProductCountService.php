@@ -11,6 +11,7 @@ use App\Enums\ProductionBatchStatus;
 use App\Models\FlourWithdrawal;
 use App\Models\FlourWithdrawalReversal;
 use App\Models\InitiativeBreadExit;
+use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\ProductCount;
@@ -77,6 +78,69 @@ class ProductCountService
             ...$this->figures($product, $this->last($product), $now),
             'counted_today' => $this->countedOn($product, WorkDay::of($now)),
         ];
+    }
+
+    /**
+     * Bread from the paper book sold within each count's time but entered
+     * after the count was saved. The count never saw it and stays as it
+     * was (counts are final), so this is what explains part of its
+     * difference. For a page of one bread's counts: keyed by count id, only
+     * the counts that have some.
+     *
+     * @param  iterable<ProductCount>  $counts
+     * @return array<int, string>
+     */
+    public function enteredAfter(Product $product, iterable $counts): array
+    {
+        $counts = collect($counts)->sortBy('counted_at')->values();
+
+        if ($counts->isEmpty()) {
+            return [];
+        }
+
+        $since = ProductCount::query()
+            ->where('product_id', $product->id)
+            ->where('counted_at', '<', $counts->first()->counted_at)
+            ->max('counted_at');
+        $late = [];
+
+        InvoiceItem::query()
+            ->with('invoice:id,issued_at,created_at')
+            ->where('product_id', $product->id)
+            ->where('kind', InvoiceItemKind::Product)
+            ->whereHas('invoice', fn (Builder $invoice): Builder => $invoice
+                ->whereNotNull('paper_reference')
+                ->where('status', '!=', InvoiceStatus::Cancelled)
+                ->when($since !== null, fn (Builder $query): Builder => $query->where('issued_at', '>', $since))
+                ->where('issued_at', '<=', $counts->last()->counted_at))
+            ->get(['id', 'invoice_id', 'quantity'])
+            ->each(function (InvoiceItem $item) use ($counts, &$late): void {
+                // The count whose time holds the sale: the first made at or after it.
+                $count = $counts->first(fn (ProductCount $count): bool => $count->counted_at->gte($item->invoice->issued_at));
+
+                if ($count !== null && ! $count->is_opening && $item->invoice->created_at->gt($count->counted_at)) {
+                    $late[$count->id] = bcadd($late[$count->id] ?? '0', $item->quantity, 3);
+                }
+            });
+
+        return $late;
+    }
+
+    /**
+     * The count already saved whose time holds this sale from the paper
+     * book, so it never saw it: what the cashier is told on entering the
+     * page. Null while that time is not counted yet, and for the opening
+     * count, which only weighs what is on the shelf.
+     */
+    public function countThatMissed(Invoice $sale): ?ProductCount
+    {
+        $count = ProductCount::query()
+            ->where('product_id', $sale->items()->where('kind', InvoiceItemKind::Product)->value('product_id'))
+            ->where('counted_at', '>=', $sale->issued_at)
+            ->oldest('counted_at')
+            ->first();
+
+        return $count !== null && ! $count->is_opening && $count->counted_at->lt($sale->created_at) ? $count : null;
     }
 
     public function record(User $by, Product $product, string $actualKg, string $wasteKg, string $wasteReason, string $requestToken): ProductCount

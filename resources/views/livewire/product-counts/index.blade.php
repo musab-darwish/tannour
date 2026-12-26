@@ -194,6 +194,10 @@
                                                 <x-badge tone="danger">فوق الحد</x-badge>
                                             @endif
                                         </span>
+                                        @isset($enteredAfter[$count->id])
+                                            {{-- The count stays as saved; this says what it could not see. --}}
+                                            <span class="mt-1 block text-sm text-ink-muted">{!! $kg($enteredAfter[$count->id]) !!} من الدفتر أُدخلت بعد العدّ، والفرق بحسابها {!! $kg(bcadd($count->difference_kg, $enteredAfter[$count->id], 3)) !!}</span>
+                                        @endisset
                                     @endif
                                 </td>
                                 <td data-label="عدّه">{{ $count->countedBy->name }}</td>
