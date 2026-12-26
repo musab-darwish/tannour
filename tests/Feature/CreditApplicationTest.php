@@ -16,6 +16,7 @@ use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
 use App\Services\CancellationService;
+use App\Services\InstitutionPaymentService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Support\ActivityEntry;
@@ -170,6 +171,24 @@ class CreditApplicationTest extends TestCase
 
         $this->assertSame(['0.00', InvoiceStatus::Unpaid], [$invoice->paid, $invoice->status]);
         $this->assertSame(0, Activity::query()->where('description', ActivityDescription::CreditApplied->value)->count());
+    }
+
+    public function test_a_rejected_transfer_leaves_its_invoice_to_the_credit_held_back_from_it(): void
+    {
+        $bank = TransferMethod::factory()->create();
+        $invoice = $this->deliver($this->order(), '20');   // 220.00
+
+        // The school says it sent a transfer; it is held for the invoice until checked.
+        $transfer = app(InstitutionPaymentService::class)->receive($this->cashier, $this->school, '220.00', PaymentMethod::Transfer, $bank, 'TX9200', null, (string) Str::uuid());
+        // It pays in cash as well: the invoice is held by the transfer, so the cash is credit.
+        app(InstitutionPaymentService::class)->receive($this->cashier, $this->school, '220.00', PaymentMethod::Cash, null, null, null, (string) Str::uuid());
+        $this->assertSame(['0.00', '220.00'], [$invoice->fresh()->paid, $this->payments->credit($this->school)['free']]);
+
+        // The transfer never arrived: the invoice is owed again, and the cash pays it at once.
+        $this->payments->reject($transfer, $this->accountant, 'لا يوجد تحويل بهذا الرقم');
+
+        $this->assertSame([InvoiceStatus::Paid, '220.00'], [$invoice->fresh()->status, $invoice->fresh()->paid]);
+        $this->assertSame('0.00', $this->payments->credit($this->school)['available']);
     }
 
     public function test_only_whoever_handles_institution_invoices_or_transfers_applies_credit(): void

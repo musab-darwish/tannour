@@ -281,8 +281,8 @@ class PaymentService
     /**
      * Take an institution's credit off what it owes, and return what was
      * applied. Run whenever credit or debt appears: an invoice issued on
-     * delivery, a payment recorded or a transfer confirmed, an order paid
-     * ahead cancelled, an invoice's money given back as credit. So credit
+     * delivery, a payment recorded, a transfer confirmed or rejected, an
+     * order paid ahead cancelled, an invoice's money given back as credit. So credit
      * that is free never sits beside an unpaid invoice: the institution is
      * never reminded of a debt it has already paid, nor given back money
      * while it owes.
@@ -549,6 +549,8 @@ class PaymentService
         }
 
         return DB::transaction(function () use ($payment, $rejecter, $reason): Payment {
+            // The customer before the payment, as confirming, applyCredit() and delivery lock them.
+            $customer = $payment->customer_id !== null ? Customer::query()->lockForUpdate()->find($payment->customer_id) : null;
             $payment = Payment::query()->with('transferMethod')->lockForUpdate()->findOrFail($payment->id);
 
             $this->ensurePending($payment);
@@ -572,6 +574,11 @@ class PaymentService
                     'note' => $reason,
                 ],
             ], causer: $rejecter);
+
+            // Its invoices are owed again: credit that could not go to them while the transfer held them goes now.
+            if ($customer !== null) {
+                $this->applyCredit($customer, $rejecter);
+            }
 
             return $payment;
         });
