@@ -39,6 +39,38 @@
                 @endcan
             @endif
 
+            {{-- Opened at the ordinary time by mistake, with sales in the book from before it. --}}
+            @if ($correctingStart)
+                <form wire:submit="correctStart" wire:key="correct-start" class="flex animate-fade-in flex-col gap-4 rounded-md border border-line p-3 sm:p-4" novalidate>
+                    <div>
+                        <h3 class="font-bold">تصحيح بدء الوردية</h3>
+                        <p class="mt-1 text-sm text-ink-muted">بدأتَ البيع من الدفتر قبل أن تفتحها؟ اكتب ساعة بدئك، والنقد الذي كان في الدرج قبل أول بيع.</p>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <x-form.input name="startTime" label="ساعة البدء" type="time" hint="قبل أول ورقة في الدفتر." ltr />
+                        <x-form.input
+                            name="openingCash"
+                            label="النقد قبل أول بيع (شيكل)"
+                            :hint="'كتبتَ عند الفتح '.\App\Support\Money::display($shift->opening_cash).'. إن كان فيها نقد الدفتر، فاكتب المبلغ بدونه.'"
+                            inputmode="decimal"
+                            autocomplete="off"
+                            placeholder="0.00"
+                            ltr
+                        />
+                    </div>
+                    <x-form.input name="startReason" label="السبب" autocomplete="off" maxlength="200" placeholder="مثلاً: انقطع الإنترنت" />
+                    <div class="flex flex-wrap gap-2">
+                        <x-button type="submit" wire:loading.attr="disabled" wire:target="correctStart">حفظ التصحيح</x-button>
+                        <x-button type="button" variant="secondary" wire:click="toggleCorrection">تراجع</x-button>
+                    </div>
+                </form>
+            @else
+                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+                    <p class="text-ink-muted">{{ $shift->wasOpenedLate() ? 'ساعة البدء أو النقد خطأ؟' : 'بعتَ من الدفتر قبل فتح الوردية؟' }}</p>
+                    <x-button type="button" variant="secondary" size="sm" wire:click="toggleCorrection">تصحيح وقت البدء</x-button>
+                </div>
+            @endif
+
             <x-button-link :href="route('shifts.close', $shift)" variant="secondary">إغلاق الوردية</x-button-link>
         </section>
 

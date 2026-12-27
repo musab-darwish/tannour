@@ -30,6 +30,7 @@ enum ActivityDescription: string
     case SequenceStarted = 'sequence.started';
 
     case ShiftOpened = 'shift.opened';
+    case ShiftStartCorrected = 'shift.start_corrected';
     case ShiftClosed = 'shift.closed';
     case DrawerCashMoved = 'shift.cash_moved';
 
@@ -134,6 +135,7 @@ enum ActivityDescription: string
             self::TransferMethodUpdated => 'عدّل طريقة تحويل',
             self::SequenceStarted => 'ضبط رقم بداية الترقيم',
             self::ShiftOpened => 'فتح وردية',
+            self::ShiftStartCorrected => 'صحّح بدء وردية',
             self::ShiftClosed => 'أغلق وردية',
             self::DrawerCashMoved => 'حرّك نقداً في الدرج',
             self::InvoiceIssued => 'أصدر فاتورة',
@@ -220,7 +222,7 @@ enum ActivityDescription: string
             self::SettingsChanged, self::TransferMethodCreated, self::TransferMethodUpdated,
             self::SequenceStarted => ActivityLogName::Settings,
             self::CustomerCreated, self::CustomerUpdated => ActivityLogName::Customers,
-            self::ShiftOpened, self::ShiftClosed, self::DrawerCashMoved => ActivityLogName::Shifts,
+            self::ShiftOpened, self::ShiftStartCorrected, self::ShiftClosed, self::DrawerCashMoved => ActivityLogName::Shifts,
             self::InvoiceIssued, self::InvoiceReprinted, self::DiscountGiven, self::PaperSaleEntered, self::InvoiceCancelled,
             self::PaymentReceived, self::PaymentConfirmed, self::PaymentRejected, self::CreditApplied, self::CreditRefunded => ActivityLogName::Sales,
             self::SignedIn, self::SignedOut, self::SignInFailed, self::LockedOut => ActivityLogName::Auth,

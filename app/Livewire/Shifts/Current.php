@@ -40,6 +40,9 @@ class Current extends Component
 
     public string $startReason = '';
 
+    /** The open shift's start is being put right (it began before it was opened). */
+    public bool $correctingStart = false;
+
     /** Cash moved in or out of the drawer during the shift. */
     public string $drawerDirection = 'out';
 
@@ -76,17 +79,58 @@ class Current extends Component
         try {
             $shift = $shifts->open(auth()->user(), $this->openingCash, $startedAt, $startedAt !== null ? $this->startReason : null);
         } catch (ValidationException $exception) {
-            $fields = ['started_at' => 'startTime', 'reason' => 'startReason'];
-
-            throw ValidationException::withMessages(collect($exception->errors())
-                ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? 'openingCash' => $messages])
-                ->all());
+            throw $this->onOpeningFields($exception);
         }
 
         $this->reset('openingCash', 'startedEarlier', 'startTime', 'startReason');
         $this->toast($startedAt !== null
             ? 'فُتحت الوردية منذ الساعة '.$shift->opened_at->format('H:i').'. أدخل الآن مبيعات الدفتر.'
             : 'فُتحت الوردية، وفي الدرج '.Money::display($shift->opening_cash).'.');
+    }
+
+    /** Show or fold the correction, always empty: old typing never waits in it. */
+    public function toggleCorrection(): void
+    {
+        $this->correctingStart = ! $this->correctingStart;
+        $this->reset('openingCash', 'startTime', 'startReason');
+        $this->resetValidation();
+    }
+
+    /** The shift was opened at the ordinary time by mistake, and the book's first pages are older. */
+    public function correctStart(ShiftService $shifts): void
+    {
+        $shift = $shifts->openShiftOf(auth()->user());
+
+        if ($shift === null) {
+            $this->reset('correctingStart', 'openingCash', 'startTime', 'startReason');
+
+            return;
+        }
+
+        $this->openingCash = Numbers::normalizeDigits(trim($this->openingCash));
+
+        // Counted back from the opening: a shift left open since yesterday began yesterday.
+        $startedAt = TypedTime::latest($this->startTime, $shift->opened_at)
+            ?? throw ValidationException::withMessages(['startTime' => 'اكتب ساعة بدء البيع، مثل 06:00.']);
+
+        try {
+            $shift = $shifts->correctStart($shift, auth()->user(), $startedAt, $this->openingCash, $this->startReason);
+        } catch (ValidationException $exception) {
+            throw $this->onOpeningFields($exception);
+        }
+
+        $this->reset('correctingStart', 'openingCash', 'startTime', 'startReason');
+        $this->toast('صُحّح البدء: الساعة '.$shift->opened_at->format('H:i').'، وفي الدرج '.Money::display($shift->opening_cash).'. أدخل الآن مبيعات الدفتر.');
+    }
+
+    /** The service's messages, under the fields the cashier sees. */
+    private function onOpeningFields(ValidationException $exception): ValidationException
+    {
+        $fields = ['started_at' => 'startTime', 'reason' => 'startReason'];
+
+        return ValidationException::withMessages(collect($exception->errors())
+            ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? 'openingCash' => $messages])
+            ->all());
     }
 
     /**

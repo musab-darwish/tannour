@@ -80,7 +80,7 @@ class ActivityEntry
         'notes' => 'ملاحظات',
         'next_value' => 'الرقم التالي',
         'opening_cash' => 'المبلغ الافتتاحي',
-        'opened_at' => 'وقت البدء (كُتب باليد)',
+        'opened_at' => 'وقت البدء',
         'counted_cash' => 'النقد المعدود',
         'expected_cash' => 'النقد المتوقع',
         'difference' => 'الفرق',

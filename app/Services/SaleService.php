@@ -377,7 +377,7 @@ class SaleService
         }
 
         if ($soldAt->lt($shift->opened_at)) {
-            throw ValidationException::withMessages(['sold_at' => 'ورديتك فُتحت الساعة '.$shift->opened_at->format('H:i').' يوم '.$shift->opened_at->translatedFormat('j F').'، بعد وقت هذا البيع. بيع الدفتر يدخل الوردية التي كانت مفتوحة وقتها.']);
+            throw ValidationException::withMessages(['sold_at' => 'ورديتك فُتحت بعده ('.$shift->opened_at->translatedFormat('j F، H:i').'). إن بدأتَ قبلها، فصحّح وقت البدء في شاشة الوردية.']);
         }
 
         $entered = Invoice::query()->where('shift_id', $shift->id)->where('paper_reference', $page)->first();

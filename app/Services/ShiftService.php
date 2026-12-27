@@ -23,6 +23,8 @@ use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -79,11 +81,7 @@ class ShiftService
 
         $this->ensureValidAmount($openingCash, self::MAX_OPENING_CASH, 'opening_cash');
 
-        $reason = $startedAt !== null ? trim((string) $reason) : null;
-
-        if ($reason !== null && (mb_strlen($reason) < 5 || mb_strlen($reason) > 200)) {
-            throw ValidationException::withMessages(['reason' => 'اكتب لماذا لم تُفتح الوردية في وقتها (من 5 أحرف حتى 200)، مثلاً: انقطع الإنترنت.']);
-        }
+        $reason = $startedAt !== null ? $this->reasonForEarlierStart($reason) : null;
 
         try {
             return DB::transaction(function () use ($cashier, $openingCash, $startedAt, $reason): Shift {
@@ -93,7 +91,7 @@ class ShiftService
                 $this->ensureNoOpenShift($cashier);
 
                 if ($startedAt !== null) {
-                    $this->ensureCouldHaveStarted($startedAt);
+                    $this->ensureCouldHaveStarted($startedAt, now());
                 }
 
                 $shift = Shift::create([
@@ -118,6 +116,61 @@ class ShiftService
 
             throw ValidationException::withMessages(['opening_cash' => 'لديك وردية مفتوحة.']);
         }
+    }
+
+    /**
+     * Put right a shift opened at the ordinary time by mistake, when its
+     * first sales are in the paper book: the time work really began, and
+     * the cash there was before the first sale. Both, because whoever
+     * opened it late counted the book's cash into the opening amount, and
+     * the pages would bring it in a second time.
+     *
+     * Only by its own cashier, while it is open, and only to an earlier
+     * start: nothing already in the shift is left before its opening. The
+     * shifts report marks every shift corrected this way.
+     */
+    public function correctStart(Shift $shift, User $by, CarbonImmutable $startedAt, string $openingCash, string $reason): Shift
+    {
+        Gate::forUser($by)->authorize(Permission::ManageShifts->value);
+
+        if ($shift->user_id !== $by->id) {
+            throw new AuthorizationException('يصحّح بدء الوردية كاشيرها.');
+        }
+
+        $this->ensureValidAmount($openingCash, self::MAX_OPENING_CASH, 'opening_cash');
+        $reason = $this->reasonForEarlierStart($reason);
+
+        return DB::transaction(function () use ($shift, $by, $startedAt, $openingCash, $reason): Shift {
+            // Locked: the shift is not closed, nor corrected twice, meanwhile.
+            $shift = Shift::query()->lockForUpdate()->findOrFail($shift->id);
+
+            if (! $shift->isOpen()) {
+                throw ValidationException::withMessages(['started_at' => 'هذه الوردية أُغلقت، ولا يُصحَّح بدؤها.']);
+            }
+
+            $this->ensureCouldHaveStarted($startedAt, $shift->opened_at);
+
+            $old = ['opened_at' => $shift->opened_at->toIso8601String(), 'opening_cash' => $shift->opening_cash];
+            $shift->fill(['opened_at' => $startedAt, 'opening_cash' => $openingCash]);
+
+            // Without its mark in the report, the opening cash would change unseen.
+            if (! $shift->wasOpenedLate()) {
+                throw ValidationException::withMessages(['started_at' => 'اكتب وقتاً قبل فتح الوردية ('.$shift->created_at?->format('H:i').').']);
+            }
+
+            if (! $shift->isDirty()) {
+                throw ValidationException::withMessages(['started_at' => 'هذه ساعة البدء والمبلغ المسجَّلان الآن، ولا شيء يُصحَّح.']);
+            }
+
+            $shift->save();
+
+            ActivityLog::record(ActivityDescription::ShiftStartCorrected, $shift, [
+                'old' => $old,
+                'attributes' => ['opened_at' => $shift->opened_at->toIso8601String(), 'opening_cash' => $shift->opening_cash, 'note' => $reason],
+            ], causer: $by);
+
+            return $shift;
+        });
     }
 
     /**
@@ -361,22 +414,34 @@ class ShiftService
         }
     }
 
-    /**
-     * A start written by hand: within this working day, not still to come,
-     * and not before the last shift was closed. There is one drawer, and
-     * until that count its cash was the last shift's.
-     */
-    private function ensureCouldHaveStarted(CarbonImmutable $startedAt): void
+    private function reasonForEarlierStart(?string $reason): string
     {
-        $dayStart = WorkDay::start(WorkDay::today());
+        $reason = trim((string) $reason);
 
-        if ($startedAt->gt(now()) || $startedAt->lt($dayStart)) {
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 200) {
+            throw ValidationException::withMessages(['reason' => 'اكتب لماذا لم تُفتح الوردية في وقتها (من 5 أحرف حتى 200)، مثلاً: انقطع الإنترنت.']);
+        }
+
+        return $reason;
+    }
+
+    /**
+     * A start written by hand for a shift opened at $openedAt (now, for a
+     * new one): not after it, within its working day, and not before the
+     * shift that was closed last by then. There is one drawer, and until
+     * that count its cash was the other shift's.
+     */
+    private function ensureCouldHaveStarted(CarbonImmutable $startedAt, CarbonInterface $openedAt): void
+    {
+        $dayStart = WorkDay::start(WorkDay::of($openedAt));
+
+        if ($startedAt->gt($openedAt) || $startedAt->lt($dayStart)) {
             throw ValidationException::withMessages([
-                'started_at' => 'وقت البدء بين بداية يوم العمل ('.$dayStart->format('H:i').') والآن ('.now()->format('H:i').').',
+                'started_at' => 'اكتب وقتاً بين '.$dayStart->format('H:i').' (بداية يوم العمل) و'.$openedAt->format('H:i').'.',
             ]);
         }
 
-        $last = $this->lastClosed();
+        $last = Shift::query()->with('user')->where('closed_at', '<=', $openedAt)->latest('closed_at')->latest('id')->first();
 
         if ($last?->closed_at !== null && $startedAt->lt($last->closed_at)) {
             throw ValidationException::withMessages([

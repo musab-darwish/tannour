@@ -135,7 +135,7 @@ class PaperSaleTest extends TestCase
     public function test_it_belongs_to_the_shift_open_then_and_never_to_the_future(): void
     {
         $this->assertSame(
-            'ورديتك فُتحت الساعة 06:00 يوم 16 نوفمبر، بعد وقت هذا البيع. بيع الدفتر يدخل الوردية التي كانت مفتوحة وقتها.',
+            'ورديتك فُتحت بعده (16 نوفمبر، 06:00). إن بدأتَ قبلها، فصحّح وقت البدء في شاشة الوردية.',
             $this->refusal('sold_at', fn () => $this->fromPaper('05:59', '1')),
         );
         $this->assertSame('وقت البيع لم يأتِ بعد. راجع الساعة.', $this->refusal('sold_at', fn () => $this->fromPaper('12:01', '1')));
