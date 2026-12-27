@@ -13,6 +13,7 @@ use App\Services\SaleService;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
+use App\Support\TypedTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -139,22 +140,11 @@ class PaperBook extends Component
         ]);
     }
 
-    /**
-     * The time on the page, on the latest day it can be: today, or
-     * yesterday when that time has not come yet today (a night shift whose
-     * book is entered after midnight).
-     */
+    /** The time on the page, on the latest day it can be. */
     private function soldAt(): CarbonImmutable
     {
-        $time = Numbers::normalizeDigits(trim($this->time));
-
-        if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) !== 1) {
-            throw ValidationException::withMessages(['time' => 'اكتب ساعة البيع كما في الدفتر، مثل 10:20.']);
-        }
-
-        $at = CarbonImmutable::now()->setTimeFromTimeString($time);
-
-        return $at->gt(CarbonImmutable::now()) ? $at->subDay() : $at;
+        return TypedTime::latest($this->time)
+            ?? throw ValidationException::withMessages(['time' => 'اكتب ساعة البيع كما في الدفتر، مثل 10:20.']);
     }
 
     /** What the page comes to at the price of its time, while typing; null until both are right. */

@@ -5,7 +5,10 @@
 <div class="mx-auto flex max-w-3xl flex-col gap-6">
     @if (! $shift)
         <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-warning-soft px-4 py-3 text-warning-ink">
-            <p class="font-medium">مبيعات الدفتر تدخل ورديتك المفتوحة، ولا وردية مفتوحة لك.</p>
+            <div>
+                <p class="font-medium">مبيعات الدفتر تدخل ورديتك المفتوحة، ولا وردية مفتوحة لك.</p>
+                <p class="mt-1 text-sm">إن بدأتَ البيع والإنترنت مقطوع، فاختر «بدأتُ البيع قبل الآن» عند فتحها، واكتب ساعة بدئك.</p>
+            </div>
             <x-button-link :href="route('shift')" variant="secondary" size="sm">الوردية</x-button-link>
         </div>
     @else

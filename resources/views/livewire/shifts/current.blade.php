@@ -19,12 +19,25 @@
                     <dt class="text-sm text-ink-muted">فُتحت</dt>
                     <dd class="font-medium tabular-nums">{{ $shift->opened_at->translatedFormat('j F، H:i') }}</dd>
                     <dd class="text-sm text-ink-muted">{{ $shift->opened_at->gt(now()->subMinute()) ? 'الآن' : $shift->opened_at->diffForHumans() }}</dd>
+                    @if ($shift->wasOpenedLate())
+                        <dd class="text-sm text-ink-muted">كُتب وقتها باليد، وسُجّلت الساعة <span class="tabular-nums">{{ $shift->created_at->format('H:i') }}</span></dd>
+                    @endif
                 </div>
                 <div class="flex flex-col gap-1">
                     <dt class="text-sm text-ink-muted">النقد عند البدء</dt>
                     <dd class="text-2xl font-bold"><x-money :amount="$shift->opening_cash" /></dd>
                 </div>
             </dl>
+
+            {{-- Opened after an outage: its first sales are still in the paper book. --}}
+            @if ($shift->wasOpenedLate())
+                @can(\App\Enums\Permission::CreateSales->value)
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-wheat-soft px-3 py-2.5 text-sm">
+                        <p>أدخل أوراق الدفتر قبل عدّ الخبز وقبل إغلاق الوردية.</p>
+                        <x-button-link :href="route('sell.paper')" variant="secondary" size="sm">مبيعات الدفتر</x-button-link>
+                    </div>
+                @endcan
+            @endif
 
             <x-button-link :href="route('shifts.close', $shift)" variant="secondary">إغلاق الوردية</x-button-link>
         </section>
@@ -151,11 +164,31 @@
                 </p>
             @endif
 
+            {{-- The internet was down when work began: folded away until needed. --}}
+            <div class="flex flex-col gap-4 rounded-md border border-line p-3 sm:p-4">
+                <label class="flex cursor-pointer items-center justify-between gap-3">
+                    <span>
+                        <span class="block font-medium">بدأتُ البيع قبل الآن</span>
+                        <span class="block text-sm text-ink-muted">انقطع الإنترنت فلم تُفتح الوردية، والمبيعات في الدفتر.</span>
+                    </span>
+                    <input type="checkbox" wire:model.live="startedEarlier" class="size-5 shrink-0 accent-crust">
+                </label>
+
+                @if ($startedEarlier)
+                    <div class="grid animate-fade-in gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]" wire:key="started-earlier">
+                        <x-form.input name="startTime" label="ساعة البدء" type="time" hint="قبل أول ورقة في الدفتر." ltr />
+                        <x-form.input name="startReason" label="السبب" autocomplete="off" maxlength="200" placeholder="مثلاً: انقطع الإنترنت" />
+                    </div>
+                @endif
+            </div>
+
             <div class="flex flex-col gap-2">
                 <x-form.input
                     name="openingCash"
-                    label="النقد في الدرج الآن (شيكل)"
-                    hint="عُدّ النقد الموجود في الدرج قبل البدء، واكتب صفراً إن كان فارغاً."
+                    :label="$startedEarlier ? 'النقد في الدرج قبل أول بيع (شيكل)' : 'النقد في الدرج الآن (شيكل)'"
+                    :hint="$startedEarlier
+                        ? 'لا تعدّ نقد مبيعات الدفتر: يُحسب وحده حين تُدخل أوراقه.'
+                        : 'عُدّ النقد الموجود في الدرج قبل البدء، واكتب صفراً إن كان فارغاً.'"
                     inputmode="decimal"
                     autocomplete="off"
                     placeholder="0.00"

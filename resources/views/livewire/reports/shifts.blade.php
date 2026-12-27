@@ -99,6 +99,9 @@
                         <span>
                             {{ $line['shift']->user->name }}
                             <span class="block text-sm text-ink-muted">فُتحت {{ $line['shift']->opened_at->translatedFormat('l j F، H:i') }}، {{ $line['sales'] === 0 ? 'لا فواتير' : Arabic::count($line['sales'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }} حتى الآن</span>
+                            @if ($line['shift']->wasOpenedLate())
+                                <span class="block text-sm font-medium text-warning-ink">كُتب وقت الفتح باليد، وسُجّلت الساعة {{ $line['shift']->created_at->format('H:i') }}</span>
+                            @endif
                         </span>
                         @if ($line['forgotten'])
                             <x-badge tone="danger">منسية من يوم سابق</x-badge>
@@ -136,6 +139,9 @@
                                         <span dir="ltr">{{ $shift->opened_at->format('H:i') }}–{{ $shift->closed_at->format('H:i') }}</span>،
                                         {{ $line['sales'] === 0 ? 'لا فواتير' : Arabic::count($line['sales'], 'فاتورة واحدة', 'فاتورتان', 'فواتير', 'فاتورة') }}
                                     </span>
+                                    @if ($shift->wasOpenedLate())
+                                        <span class="text-sm font-medium text-warning-ink">كُتب وقت الفتح باليد، وسُجّلت الساعة {{ $shift->created_at->format('H:i') }}</span>
+                                    @endif
                                     @if ($line['closed_by_other'])
                                         <span class="text-sm font-medium text-warning-ink">أغلقها {{ $shift->closedBy?->name }}: {{ $shift->close_note }}</span>
                                     @endif

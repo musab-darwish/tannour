@@ -105,6 +105,15 @@ class Shift extends Model
         return $this->closed_by !== null && $this->closed_by !== $this->user_id;
     }
 
+    /**
+     * Its start was written by hand, after an outage: it says it opened
+     * before the moment it was recorded.
+     */
+    public function wasOpenedLate(): bool
+    {
+        return $this->created_at !== null && $this->created_at->gte($this->opened_at->copy()->addMinute());
+    }
+
     public function isOpen(): bool
     {
         return $this->closed_at === null;

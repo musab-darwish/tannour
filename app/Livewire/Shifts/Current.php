@@ -13,6 +13,7 @@ use App\Models\WorkerAdvance;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
+use App\Support\TypedTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -30,6 +31,14 @@ class Current extends Component
 
     /** Kept as text: an amount never passes through a float. */
     public string $openingCash = '';
+
+    /** The internet was down: the shift began before it could be opened. */
+    public bool $startedEarlier = false;
+
+    /** As the time field sends it: 06:00. */
+    public string $startTime = '';
+
+    public string $startReason = '';
 
     /** Cash moved in or out of the drawer during the shift. */
     public string $drawerDirection = 'out';
@@ -57,14 +66,27 @@ class Current extends Component
             attributes: ['openingCash' => 'المبلغ الافتتاحي'],
         );
 
-        try {
-            $shift = $shifts->open(auth()->user(), $this->openingCash);
-        } catch (ValidationException $exception) {
-            throw ValidationException::withMessages(['openingCash' => $exception->validator->errors()->first()]);
+        $startedAt = null;
+
+        if ($this->startedEarlier) {
+            $startedAt = TypedTime::latest($this->startTime)
+                ?? throw ValidationException::withMessages(['startTime' => 'اكتب ساعة بدء البيع، مثل 06:00.']);
         }
 
-        $this->reset('openingCash');
-        $this->toast('فُتحت الوردية، وفي الدرج '.Money::display($shift->opening_cash).'.');
+        try {
+            $shift = $shifts->open(auth()->user(), $this->openingCash, $startedAt, $startedAt !== null ? $this->startReason : null);
+        } catch (ValidationException $exception) {
+            $fields = ['started_at' => 'startTime', 'reason' => 'startReason'];
+
+            throw ValidationException::withMessages(collect($exception->errors())
+                ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? 'openingCash' => $messages])
+                ->all());
+        }
+
+        $this->reset('openingCash', 'startedEarlier', 'startTime', 'startReason');
+        $this->toast($startedAt !== null
+            ? 'فُتحت الوردية منذ الساعة '.$shift->opened_at->format('H:i').'. أدخل الآن مبيعات الدفتر.'
+            : 'فُتحت الوردية، وفي الدرج '.Money::display($shift->opening_cash).'.');
     }
 
     /**

@@ -21,6 +21,8 @@ use App\Models\User;
 use App\Models\WorkerAdvance;
 use App\Support\ActivityLog;
 use App\Support\Money;
+use App\Support\WorkDay;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -64,28 +66,48 @@ class ShiftService
     /**
      * Open a shift for $cashier with the cash counted into the drawer.
      * Only someone who works shifts opens one (checked here).
+     *
+     * With the internet down at the start of the morning nobody can open
+     * one, and the paper book's first pages are older than any shift. Once
+     * it is back the shift opens at the time work really began: with a
+     * written reason, and the cash there was before the first sale (the
+     * book's own cash comes in with its pages).
      */
-    public function open(User $cashier, string $openingCash): Shift
+    public function open(User $cashier, string $openingCash, ?CarbonImmutable $startedAt = null, ?string $reason = null): Shift
     {
         Gate::forUser($cashier)->authorize(Permission::ManageShifts->value);
 
         $this->ensureValidAmount($openingCash, self::MAX_OPENING_CASH, 'opening_cash');
 
+        $reason = $startedAt !== null ? trim((string) $reason) : null;
+
+        if ($reason !== null && (mb_strlen($reason) < 5 || mb_strlen($reason) > 200)) {
+            throw ValidationException::withMessages(['reason' => 'اكتب لماذا لم تُفتح الوردية في وقتها (من 5 أحرف حتى 200)، مثلاً: انقطع الإنترنت.']);
+        }
+
         try {
-            return DB::transaction(function () use ($cashier, $openingCash): Shift {
+            return DB::transaction(function () use ($cashier, $openingCash, $startedAt, $reason): Shift {
                 // Two requests for the same user wait for each other here.
                 User::query()->whereKey($cashier->id)->lockForUpdate()->first();
 
                 $this->ensureNoOpenShift($cashier);
 
+                if ($startedAt !== null) {
+                    $this->ensureCouldHaveStarted($startedAt);
+                }
+
                 $shift = Shift::create([
                     'user_id' => $cashier->id,
-                    'opened_at' => now(),
+                    'opened_at' => $startedAt ?? now(),
                     'opening_cash' => $openingCash,
                 ]);
 
                 ActivityLog::record(ActivityDescription::ShiftOpened, $shift, [
-                    'attributes' => ['opening_cash' => $shift->opening_cash],
+                    'attributes' => [
+                        'opening_cash' => $shift->opening_cash,
+                        // Only for a start written by hand: otherwise it is the entry's own time.
+                        ...($startedAt !== null ? ['opened_at' => $shift->opened_at->toIso8601String(), 'note' => $reason] : []),
+                    ],
                 ], causer: $cashier);
 
                 return $shift;
@@ -335,6 +357,30 @@ class ShiftService
         if ($open !== null) {
             throw ValidationException::withMessages([
                 'opening_cash' => 'لديك وردية مفتوحة منذ '.$open->opened_at->translatedFormat('j F Y، H:i').'. أغلقها أولاً.',
+            ]);
+        }
+    }
+
+    /**
+     * A start written by hand: within this working day, not still to come,
+     * and not before the last shift was closed. There is one drawer, and
+     * until that count its cash was the last shift's.
+     */
+    private function ensureCouldHaveStarted(CarbonImmutable $startedAt): void
+    {
+        $dayStart = WorkDay::start(WorkDay::today());
+
+        if ($startedAt->gt(now()) || $startedAt->lt($dayStart)) {
+            throw ValidationException::withMessages([
+                'started_at' => 'وقت البدء بين بداية يوم العمل ('.$dayStart->format('H:i').') والآن ('.now()->format('H:i').').',
+            ]);
+        }
+
+        $last = $this->lastClosed();
+
+        if ($last?->closed_at !== null && $startedAt->lt($last->closed_at)) {
+            throw ValidationException::withMessages([
+                'started_at' => 'آخر وردية ('.$last->user->name.') أُغلقت الساعة '.$last->closed_at->format('H:i').'. اكتب وقتاً بعد إغلاقها.',
             ]);
         }
     }

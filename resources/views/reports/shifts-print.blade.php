@@ -60,6 +60,9 @@
                         <tr>
                             <td>
                                 {{ $shift->user->name }}، {{ $shift->opened_at->translatedFormat('j F') }} <span class="ltr">{{ $shift->opened_at->format('H:i') }}–{{ $shift->closed_at->format('H:i') }}</span>
+                                @if ($shift->wasOpenedLate())
+                                    <br><span class="muted">كُتب وقت الفتح باليد، وسُجّلت الساعة {{ $shift->created_at->format('H:i') }}</span>
+                                @endif
                                 @if ($line['closed_by_other'])
                                     <br><span class="muted">أغلقها {{ $shift->closedBy?->name }}: {{ $shift->close_note }}</span>
                                 @endif
@@ -82,7 +85,7 @@
         <section>
             <h2>مفتوحة لم تُعدّ</h2>
             @foreach ($open as $line)
-                <p>{{ $line['shift']->user->name }}، فُتحت {{ $line['shift']->opened_at->translatedFormat('j F، H:i') }}@if ($line['forgotten']) (منسية من يوم سابق)@endif</p>
+                <p>{{ $line['shift']->user->name }}، فُتحت {{ $line['shift']->opened_at->translatedFormat('j F، H:i') }}@if ($line['forgotten']) (منسية من يوم سابق)@endif @if ($line['shift']->wasOpenedLate()) (كُتب وقت الفتح باليد، وسُجّلت الساعة {{ $line['shift']->created_at->format('H:i') }})@endif</p>
             @endforeach
         </section>
     @endif

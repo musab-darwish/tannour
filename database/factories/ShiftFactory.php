@@ -22,6 +22,8 @@ class ShiftFactory extends Factory
             'user_id' => User::factory(),
             'opened_at' => today()->setTime(6, 0),
             'opening_cash' => '200.00',
+            // Recorded as it opened; an outage makes the two differ (Shift::wasOpenedLate()).
+            'created_at' => fn (array $attributes) => $attributes['opened_at'],
         ];
     }
 
