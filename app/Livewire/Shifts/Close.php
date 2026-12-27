@@ -4,10 +4,12 @@ namespace App\Livewire\Shifts;
 
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Livewire\Concerns\WritesPastMoment;
 use App\Models\Shift;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -21,11 +23,16 @@ use Livewire\Component;
  * The count is blind: the expected amount is shown only once the shift is
  * closed. A cashier who saw it first could simply type it in, and a
  * shortage would never show.
+ *
+ * A shift that ended before it could be closed (the internet was down, or
+ * it was forgotten) is closed at the time it ended, with the cash counted
+ * then.
  */
 #[Title('إغلاق الوردية')]
 class Close extends Component
 {
     use ShowsToasts;
+    use WritesPastMoment;
 
     #[Locked]
     public int $shiftId;
@@ -36,6 +43,9 @@ class Close extends Component
     public string $cashLeft = '';
 
     public string $note = '';
+
+    /** The shift ended before now: its time (and day) are written by hand. */
+    public bool $endedEarlier = false;
 
     #[Locked]
     public bool $reviewing = false;
@@ -54,16 +64,24 @@ class Close extends Component
         Gate::authorize('close', $this->shift());
     }
 
+    /** Switched off, nothing typed for it lingers. */
+    public function updatedEndedEarlier(): void
+    {
+        $this->reset('time', 'day');
+        $this->resetValidation();
+    }
+
     /**
      * Step one: check the figures, then say exactly what closing will do.
      */
-    public function review(): void
+    public function review(ShiftService $shifts): void
     {
         if (! $this->shift()->isOpen()) {
             return;
         }
 
         $this->normalizeInput();
+        $endedAt = $this->endedAt();
         $this->validate($this->rules(), attributes: [
             'countedCash' => 'النقد المعدود',
             'cashLeft' => 'المتروك في الدرج',
@@ -72,6 +90,14 @@ class Close extends Component
 
         if (bccomp($this->cashLeft, $this->countedCash, 2) > 0) {
             throw ValidationException::withMessages(['cashLeft' => 'لا يُترك في الدرج أكثر مما عُدّ فيه.']);
+        }
+
+        if ($endedAt !== null) {
+            try {
+                $shifts->ensureCouldHaveEnded($this->shift(), $endedAt);
+            } catch (ValidationException $exception) {
+                throw $this->onThisScreen($exception);
+            }
         }
 
         $this->reviewing = true;
@@ -94,15 +120,11 @@ class Close extends Component
         $this->normalizeInput();
 
         try {
-            $shift = $shifts->close($this->shift(), auth()->user(), $this->countedCash, $this->cashLeft, $this->note);
+            $shift = $shifts->close($this->shift(), auth()->user(), $this->countedCash, $this->cashLeft, $this->note, $this->endedAt());
         } catch (ValidationException $exception) {
             $this->reviewing = false;
 
-            $fields = ['counted_cash' => 'countedCash', 'cash_left' => 'cashLeft'];
-
-            throw ValidationException::withMessages(collect($exception->errors())
-                ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? $field => $messages])
-                ->all());
+            throw $this->onThisScreen($exception);
         }
 
         $this->reviewing = false;
@@ -126,7 +148,27 @@ class Close extends Component
             'isOwn' => $shift->user_id === auth()->id(),
             'summary' => $shift->isOpen() ? null : $shifts->summary($shift),
             'handedOver' => $this->handedOver(),
+            'days' => $this->endedEarlier ? $this->workDays($shift) : [],
+            'endedAt' => $this->endedEarlier ? $this->writtenMoment($shift) : null,
         ]);
+    }
+
+    /** When the shift ended, or null for one that ends now. */
+    private function endedAt(): ?CarbonImmutable
+    {
+        return $this->endedEarlier
+            ? $this->requireWrittenMoment($this->shift(), 'اختر اليوم الذي انتهت فيه الوردية.', 'اكتب ساعة انتهاء الوردية، مثل 14:00.')
+            : null;
+    }
+
+    /** The service's messages, under the fields the screen shows. */
+    private function onThisScreen(ValidationException $exception): ValidationException
+    {
+        $fields = ['counted_cash' => 'countedCash', 'cash_left' => 'cashLeft', 'ended_at' => 'time'];
+
+        return ValidationException::withMessages(collect($exception->errors())
+            ->mapWithKeys(fn (array $messages, string $field): array => [$fields[$field] ?? $field => $messages])
+            ->all());
     }
 
     /**
@@ -139,7 +181,7 @@ class Close extends Component
         return [
             'countedCash' => $amount,
             'cashLeft' => $amount,
-            'note' => $this->shift()->user_id === auth()->id()
+            'note' => $this->shift()->user_id === auth()->id() && ! $this->endedEarlier
                 ? ['nullable', 'string', 'max:500']
                 : ['required', 'string', 'min:5', 'max:500'],
         ];

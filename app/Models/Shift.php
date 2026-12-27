@@ -114,6 +114,16 @@ class Shift extends Model
         return $this->created_at !== null && $this->created_at->gte($this->opened_at->copy()->addMinute());
     }
 
+    /**
+     * Its end was written by hand, after an outage or once remembered: it
+     * says it closed before the moment that was recorded. A closed shift
+     * never changes (a trigger), so its last update is that moment.
+     */
+    public function wasClosedLate(): bool
+    {
+        return $this->closed_at !== null && $this->updated_at !== null && $this->updated_at->gte($this->closed_at->copy()->addMinute());
+    }
+
     public function isOpen(): bool
     {
         return $this->closed_at === null;

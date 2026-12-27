@@ -81,6 +81,7 @@ class ActivityEntry
         'next_value' => 'الرقم التالي',
         'opening_cash' => 'المبلغ الافتتاحي',
         'opened_at' => 'وقت البدء',
+        'closed_at' => 'وقت الإغلاق',
         'counted_cash' => 'النقد المعدود',
         'expected_cash' => 'النقد المتوقع',
         'difference' => 'الفرق',
@@ -425,7 +426,7 @@ class ActivityEntry
             'pay_frequency' => PayFrequency::tryFrom((string) $value)?->label() ?? (string) $value,
             'status' => OrderStatus::tryFrom((string) $value)?->label() ?? (string) $value,
             // Stored by the model in UTC (ISO 8601); shown in the bakery's time.
-            'deliver_at', 'sold_at', 'opened_at' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y، H:i'),
+            'deliver_at', 'sold_at', 'opened_at', 'closed_at' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y، H:i'),
             'starts_on', 'ends_on' => Carbon::parse((string) $value)->timezone(config('app.timezone'))->translatedFormat('j F Y'),
             'distribution' => InitiativeDistribution::tryFrom((string) $value)?->label() ?? (string) $value,
             'discount_percent' => $value.'%',

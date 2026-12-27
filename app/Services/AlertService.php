@@ -132,7 +132,8 @@ class AlertService
 
     /**
      * Shifts closed yesterday or today short by more than the setting (zero:
-     * any shortage).
+     * any shortage). By when the closing was recorded: an end written by
+     * hand for an earlier day must not keep its shortage quiet.
      *
      * @return list<array{key: string, tone: string, title: string, detail: string, url: string}>
      */
@@ -143,7 +144,8 @@ class AlertService
 
         $short = Shift::query()
             ->with('user')
-            ->where('closed_at', '>=', WorkDay::start($yesterday))
+            ->whereNotNull('closed_at')
+            ->where('updated_at', '>=', WorkDay::start($yesterday))
             ->where('difference', '<', 0)
             ->whereRaw('-difference > ?', [$limit])
             ->orderBy('difference')
@@ -163,7 +165,11 @@ class AlertService
             $detail .= ' في وردية '.$largest->user->name;
         }
 
-        return [$this->alert('shift_shortage', 'danger', 'عجز في إغلاق الورديات', $detail, route('reports.shifts', $this->yesterdayToToday()))];
+        return [$this->alert('shift_shortage', 'danger', 'عجز في إغلاق الورديات', $detail, route('reports.shifts', [
+            ...$this->yesterdayToToday(),
+            // The report lists a shift on the day it opened, which may be earlier.
+            'from' => WorkDay::of($short->min('opened_at'))->min($yesterday)->toDateString(),
+        ]))];
     }
 
     /** @return list<array{key: string, tone: string, title: string, detail: string, url: string}> */

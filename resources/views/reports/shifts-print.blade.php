@@ -63,6 +63,9 @@
                                 @if ($shift->wasOpenedLate())
                                     <br><span class="muted">كُتب وقت الفتح باليد، وسُجّلت الساعة {{ $shift->created_at->format('H:i') }}</span>
                                 @endif
+                                @if ($shift->wasClosedLate())
+                                    <br><span class="muted">كُتب وقت الإغلاق باليد، وسُجّل {{ $shift->updated_at->translatedFormat('j F، H:i') }}{{ $line['closed_by_other'] ? '' : ': '.$shift->close_note }}</span>
+                                @endif
                                 @if ($line['closed_by_other'])
                                     <br><span class="muted">أغلقها {{ $shift->closedBy?->name }}: {{ $shift->close_note }}</span>
                                 @endif

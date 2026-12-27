@@ -6,16 +6,14 @@ use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
+use App\Livewire\Concerns\WritesPastMoment;
 use App\Models\Invoice;
-use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Services\ProductCountService;
 use App\Services\SaleService;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
-use App\Support\TypedTime;
-use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -35,7 +33,8 @@ use Livewire\Component;
  * number is filled in, and the way to pay stays as it was.
  *
  * In a shift left open from an earlier working day, 07:00 may have come
- * more than once, so the cashier also says which day the page is from.
+ * more than once, so the cashier also says which day the page is from,
+ * once: the day stays from page to page.
  *
  * The screen only proposes; SaleService decides.
  */
@@ -43,6 +42,7 @@ use Livewire\Component;
 class PaperBook extends Component
 {
     use ShowsToasts;
+    use WritesPastMoment;
 
     /** One per page entered: the same page sent twice is entered once. */
     #[Locked]
@@ -50,16 +50,6 @@ class PaperBook extends Component
 
     /** The page number in the book. */
     public string $page = '';
-
-    /** As the time field sends it: 10:20. */
-    public string $time = '';
-
-    /**
-     * The working day the page was written on (2026-11-16), asked only in a
-     * shift left open from an earlier one. It starts empty, never guessed,
-     * and stays from page to page.
-     */
-    public string $day = '';
 
     /** Kilos, kept as text: a weight never passes through a float. */
     public string $quantity = '';
@@ -92,12 +82,6 @@ class PaperBook extends Component
         $this->page = $last !== null ? (string) ((int) $last + 1) : '';
     }
 
-    /** The day chosen answers what was asked for it, and may settle a time refused on the other day. */
-    public function updatedDay(): void
-    {
-        $this->resetValidation(['day', 'time']);
-    }
-
     public function save(SaleService $sales, ProductCountService $counts, ShiftService $shifts): void
     {
         $this->resetValidation();
@@ -116,7 +100,11 @@ class PaperBook extends Component
                 method: $method,
                 transferMethod: $transferMethod,
                 reference: $method === PaymentMethod::Transfer ? trim($this->reference) : null,
-                soldAt: $this->soldAt($shifts->openShiftOf(auth()->user())),
+                soldAt: $this->requireWrittenMoment(
+                    $shifts->openShiftOf(auth()->user()),
+                    'اختر اليوم الذي كُتبت فيه الورقة.',
+                    'اكتب ساعة البيع كما في الدفتر، مثل 10:20.',
+                ),
                 paperReference: $this->page,
             );
         } catch (ValidationException $exception) {
@@ -149,8 +137,8 @@ class PaperBook extends Component
             ->whereNotNull('paper_reference')
             ->orderByRaw('CAST(paper_reference AS UNSIGNED)')
             ->get();
-        $days = $this->days($shift);
-        $moment = $this->moment($shift);
+        $days = $this->workDays($shift);
+        $moment = $this->writtenMoment($shift);
 
         return view('livewire.sales.paper-book', [
             'shift' => $shift,
@@ -162,64 +150,6 @@ class PaperBook extends Component
             'quote' => $this->quote($sales, $moment),
             'transferMethods' => TransferMethod::query()->active()->orderBy('name')->get(),
         ]);
-    }
-
-    /**
-     * The working days a page may be from, the latest first; none to choose
-     * from while the shift is in its own working day, where each hour comes
-     * once.
-     *
-     * @return array<string, string>
-     */
-    private function days(?Shift $shift): array
-    {
-        if ($shift === null || ! $shift->isLeftOver()) {
-            return [];
-        }
-
-        $today = WorkDay::today();
-        $first = WorkDay::of($shift->opened_at);
-        $days = [];
-
-        for ($day = $today; $day->gte($first); $day = $day->subDay()) {
-            $days[$day->format('Y-m-d')] = match (true) {
-                $day->equalTo($today) => 'اليوم، ',
-                $day->equalTo($today->subDay()) => 'أمس، ',
-                default => '',
-            }.$day->translatedFormat('l j F');
-        }
-
-        return $days;
-    }
-
-    /** When the page was written; null until its time, and its day where asked, are right. */
-    private function moment(?Shift $shift): ?CarbonImmutable
-    {
-        $days = $this->days($shift);
-
-        if ($days === []) {
-            return TypedTime::latest($this->time);
-        }
-
-        return isset($days[$this->day])
-            ? TypedTime::onWorkDay($this->time, CarbonImmutable::parse($this->day, config('app.timezone')))
-            : null;
-    }
-
-    private function soldAt(?Shift $shift): CarbonImmutable
-    {
-        $days = $this->days($shift);
-        $errors = [];
-
-        if ($days !== [] && ! isset($days[$this->day])) {
-            $errors['day'] = 'اختر اليوم الذي كُتبت فيه الورقة.';
-        }
-
-        if (TypedTime::latest($this->time) === null) {
-            $errors['time'] = 'اكتب ساعة البيع كما في الدفتر، مثل 10:20.';
-        }
-
-        return $errors === [] ? $this->moment($shift) : throw ValidationException::withMessages($errors);
     }
 
     /**

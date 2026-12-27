@@ -38,6 +38,8 @@ class ShiftFactory extends Factory
             'difference' => '0.00',
             'cash_left' => fn (array $attributes) => $attributes['counted_cash'],
             'closed_by' => fn (array $attributes) => $attributes['user_id'],
+            // Recorded as it closed (Shift::wasClosedLate()).
+            'updated_at' => fn (array $attributes) => $attributes['closed_at'],
         ]);
     }
 

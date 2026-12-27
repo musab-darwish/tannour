@@ -25,6 +25,7 @@ use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -294,8 +295,14 @@ class ShiftService
      * The cashier closes their own shift. Closing a colleague's (one left
      * open by a power cut, or forgotten) needs the "close another's shift"
      * permission and a written reason.
+     *
+     * A shift that ended while the internet was down, or was forgotten, is
+     * closed at $endedAt, the time it really ended, with the cash counted
+     * then: otherwise the next cashier, who took the drawer at that time,
+     * could not open theirs before this one closed. It needs a reason, and
+     * the shifts report marks it (Shift::wasClosedLate()).
      */
-    public function close(Shift $shift, User $closer, string $countedCash, string $cashLeft, ?string $note = null): Shift
+    public function close(Shift $shift, User $closer, string $countedCash, string $cashLeft, ?string $note = null, ?CarbonImmutable $endedAt = null): Shift
     {
         $ownShift = $shift->user_id === $closer->id;
         $note = $note !== null && trim($note) !== '' ? trim($note) : null;
@@ -313,7 +320,11 @@ class ShiftService
             throw ValidationException::withMessages(['note' => 'اكتب سبب إغلاق وردية موظف آخر.']);
         }
 
-        return DB::transaction(function () use ($shift, $closer, $countedCash, $cashLeft, $note, $ownShift): Shift {
+        if ($endedAt !== null && ($note === null || mb_strlen($note) < 5)) {
+            throw ValidationException::withMessages(['note' => 'اكتب لماذا لم تُغلق الوردية في وقتها (من 5 أحرف)، مثلاً: انقطع الإنترنت.']);
+        }
+
+        return DB::transaction(function () use ($shift, $closer, $countedCash, $cashLeft, $note, $ownShift, $endedAt): Shift {
             // Locked: a cash sale arriving now waits, then finds the shift closed.
             $shift = Shift::query()->with('user')->lockForUpdate()->findOrFail($shift->id);
 
@@ -321,10 +332,14 @@ class ShiftService
                 throw ValidationException::withMessages(['counted_cash' => 'هذه الوردية أُغلقت من قبل.']);
             }
 
+            if ($endedAt !== null) {
+                $this->ensureCouldHaveEnded($shift, $endedAt);
+            }
+
             $expected = $this->expectedCash($shift);
 
             $shift->update([
-                'closed_at' => now(),
+                'closed_at' => $endedAt ?? now(),
                 'counted_cash' => $countedCash,
                 'expected_cash' => $expected,
                 'difference' => bcsub($countedCash, $expected, 2),
@@ -340,12 +355,43 @@ class ShiftService
                     'difference' => $shift->difference,
                     'cash_left' => $shift->cash_left,
                     'cashier' => $ownShift ? null : $shift->user->name,
+                    // Only for an end written by hand: otherwise it is the entry's own time.
+                    ...($endedAt !== null ? ['closed_at' => $endedAt->toIso8601String()] : []),
                     'note' => $note,
                 ],
             ], causer: $closer);
 
             return $shift;
         });
+    }
+
+    /**
+     * An end written by hand: after the shift opened, not in the future,
+     * and not before its last sale. Only sales say when the shift was still
+     * working. An expense of the outage entered once the internet is back
+     * carries the time it was entered, belongs to the count all the same,
+     * and does not hold the end back; nor does a mistyped paper page that
+     * was cancelled.
+     */
+    public function ensureCouldHaveEnded(Shift $shift, CarbonImmutable $endedAt): void
+    {
+        if ($endedAt->lt($shift->opened_at) || $endedAt->gt(now())) {
+            throw ValidationException::withMessages([
+                'ended_at' => 'اكتب وقتاً بين فتح الوردية ('.$shift->opened_at->translatedFormat('j F، H:i').') والآن.',
+            ]);
+        }
+
+        $lastSale = Invoice::query()
+            ->where('shift_id', $shift->id)
+            ->where(fn (Builder $query) => $query->where('status', '!=', InvoiceStatus::Cancelled)->orWhereNull('paper_reference'))
+            ->latest('issued_at')
+            ->first();
+
+        if ($lastSale !== null && $endedAt->lt($lastSale->issued_at)) {
+            throw ValidationException::withMessages([
+                'ended_at' => "الفاتورة {$lastSale->number} في هذه الوردية صدرت ".$lastSale->issued_at->translatedFormat('j F، H:i').'. اكتب وقتاً بعدها.',
+            ]);
+        }
     }
 
     /**

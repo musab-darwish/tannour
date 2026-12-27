@@ -59,9 +59,15 @@
             </dl>
 
             <p class="text-sm text-ink-muted">
-                فُتحت {{ $shift->opened_at->translatedFormat('j F، H:i') }}، وأُغلقت {{ $shift->closed_at->translatedFormat('j F، H:i') }}
+                فُتحت {{ $shift->opened_at->translatedFormat('j F، H:i') }}، وأُغلقت {{ $shift->closed_at->translatedFormat('j F، H:i') }}{{ $shift->wasClosedLate() && ! $shift->wasClosedByAnother() ? '.' : '' }}
                 @if ($shift->wasClosedByAnother())
-                    بيد {{ $shift->closedBy->name }}. السبب: {{ $shift->close_note }}
+                    بيد {{ $shift->closedBy->name }}.
+                @endif
+                @if ($shift->wasClosedLate())
+                    كُتب وقت الإغلاق باليد، وسُجّل {{ $shift->updated_at->translatedFormat('j F، H:i') }}.
+                @endif
+                @if ($shift->wasClosedByAnother() || $shift->wasClosedLate())
+                    السبب: {{ $shift->close_note }}
                 @endif
             </p>
 
@@ -73,7 +79,7 @@
                 <h2 class="text-lg font-bold">إغلاق وردية #{{ $shift->id }}@unless ($isOwn) — {{ $shift->user->name }}@endunless</h2>
                 <p class="mt-1 text-ink-muted">
                     فُتحت {{ $shift->opened_at->translatedFormat('l j F، H:i') }}.
-                    عُدّ النقد الموجود في الدرج كله واكتبه كما هو؛ يظهر المتوقع والفرق بعد الإغلاق.
+                    {{ $endedEarlier ? 'اكتب النقد كما عُدّ عند انتهائها' : 'عُدّ النقد الموجود في الدرج كله واكتبه كما هو' }}؛ يظهر المتوقع والفرق بعد الإغلاق.
                 </p>
             </div>
 
@@ -83,15 +89,15 @@
                 </p>
             @endunless
 
-            @if ($shift->isLeftOver())
+            @if ($shift->isLeftOver() || $endedEarlier)
                 {{-- Left open, maybe by an outage: its paper book goes in only while it is open. --}}
                 <p role="note" class="rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
                     @if ($isOwn)
-                        ورديتك مفتوحة منذ يوم سابق. إن كتبتَ فيها مبيعات في دفتر الانقطاع
+                        {{ $shift->isLeftOver() ? 'ورديتك مفتوحة منذ يوم سابق. ' : '' }}إن كتبتَ فيها مبيعات في دفتر الانقطاع
                         <a href="{{ route('sell.paper') }}" wire:navigate class="font-medium underline underline-offset-4">فأدخلها أولاً</a>:
                         بعد الإغلاق لا تدخلها، ويظهر نقدها زيادة.
                     @else
-                        الوردية مفتوحة منذ يوم سابق. إن كتب {{ $shift->user->name }} فيها مبيعات في دفتر الانقطاع فليُدخلها أولاً: بعد الإغلاق لا تدخلها، ويظهر نقدها زيادة.
+                        {{ $shift->isLeftOver() ? 'الوردية مفتوحة منذ يوم سابق. ' : '' }}إن كتب {{ $shift->user->name }} فيها مبيعات في دفتر الانقطاع فليُدخلها أولاً: بعد الإغلاق لا تدخلها، ويظهر نقدها زيادة.
                     @endif
                 </p>
             @endif
@@ -100,7 +106,11 @@
                 {{-- Step two: say exactly what will happen, before it becomes final. --}}
                 <div class="flex animate-fade-in flex-col gap-3 rounded-md bg-wheat-soft p-4">
                     <p class="leading-relaxed">
-                        ستُغلق الوردية بنقد معدود <x-money :amount="$countedCash" class="font-bold" />،
+                        ستُغلق الوردية
+                        @if ($endedAt)
+                            بوقت <span class="font-bold tabular-nums">{{ $endedAt->translatedFormat('l j F، H:i') }}</span>،
+                        @endif
+                        بنقد معدود <x-money :amount="$countedCash" class="font-bold" />،
                         يُترك منه في الدرج <x-money :amount="$cashLeft" class="font-bold" />
                         ويُسلَّم <x-money :amount="$handedOver" class="font-bold" />.
                     </p>
@@ -112,11 +122,36 @@
                     </div>
                 </div>
             @else
-                <x-form.input name="countedCash" label="النقد المعدود في الدرج (شيكل)" inputmode="decimal" autocomplete="off" placeholder="0.00" autofocus live ltr />
+                {{-- The internet was down when it ended, or it was forgotten: folded away until needed. --}}
+                <div class="flex flex-col gap-4 rounded-md border border-line p-3 sm:p-4">
+                    <label class="flex cursor-pointer items-center justify-between gap-3">
+                        <span>
+                            <span class="block font-medium">انتهت الوردية قبل الآن</span>
+                            <span class="block text-sm text-ink-muted">انقطع الإنترنت فلم تُغلق في وقتها، أو نُسي إغلاقها.</span>
+                        </span>
+                        <input type="checkbox" wire:model.live="endedEarlier" class="size-5 shrink-0 accent-crust">
+                    </label>
+
+                    @if ($endedEarlier)
+                        <div @class(['grid animate-fade-in gap-4', 'sm:grid-cols-2' => $days === []]) wire:key="ended-earlier">
+                            @if ($days !== [])
+                                <x-form.select name="day" label="يوم الانتهاء" wire:model.live="day" :hint="$endedAt ? 'تُغلق بتاريخ '.$endedAt->translatedFormat('l j F، H:i').'.' : 'ما بعد منتصف الليل يتبع اليوم الذي بدأ قبله.'">
+                                    <option value="">اختر...</option>
+                                    @foreach ($days as $value => $label)
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endforeach
+                                </x-form.select>
+                            @endif
+                            <x-form.input name="time" label="ساعة الانتهاء" type="time" hint="حين سُلّم الدرج، بعد آخر بيع." blur ltr />
+                        </div>
+                    @endif
+                </div>
+
+                <x-form.input name="countedCash" :label="$endedEarlier ? 'النقد الذي عُدّ عند انتهائها (شيكل)' : 'النقد المعدود في الدرج (شيكل)'" :hint="$endedEarlier ? 'ما كان في الدرج في تلك الساعة، لا ما بيع بعدها.' : null" inputmode="decimal" autocomplete="off" placeholder="0.00" autofocus live ltr />
 
                 <x-form.input
                     name="cashLeft"
-                    label="المتروك في الدرج للوردية التالية (شيكل)"
+                    :label="$endedEarlier ? 'المتروك في الدرج وقتها للوردية التالية (شيكل)' : 'المتروك في الدرج للوردية التالية (شيكل)'"
                     hint="الفكّة التي تبقى في الدرج بعد تسليم الإيراد. صفر إن سُلّم كله."
                     inputmode="decimal"
                     autocomplete="off"
@@ -131,8 +166,8 @@
 
                 <x-form.input
                     name="note"
-                    :label="$isOwn ? 'ملاحظة (اختياري)' : 'سبب إغلاق وردية موظف آخر'"
-                    :placeholder="$isOwn ? '' : 'مثلاً: نسي الإغلاق قبل الخروج'"
+                    :label="match (true) { ! $isOwn => 'سبب إغلاق وردية موظف آخر', $endedEarlier => 'سبب الإغلاق المتأخر', default => 'ملاحظة (اختياري)' }"
+                    :placeholder="match (true) { $endedEarlier => 'مثلاً: انقطع الإنترنت', ! $isOwn => 'مثلاً: نسي الإغلاق قبل الخروج', default => '' }"
                     autocomplete="off"
                 />
 
