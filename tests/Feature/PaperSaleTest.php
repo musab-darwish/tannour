@@ -313,13 +313,99 @@ class PaperSaleTest extends TestCase
         // Each screen says the book goes in first: after the close it cannot.
         $this->actingAs($this->cashier);
         Livewire::test(Counter::class)->assertSeeText('وإن كتبتَ فيها مبيعات في دفتر الانقطاع فأدخلها قبل إغلاقها');
-        Livewire::test(PaperBook::class)->assertSeeText('أدخل الدفتر كله فيها، ثم أغلقها بعدّ النقد قبل أي بيع نقدي جديد');
+        Livewire::test(PaperBook::class)->assertSeeText('أدخل الدفتر كله فيها، كل ورقة بيومها، ثم أغلقها بعدّ النقد قبل أي بيع نقدي جديد');
         $this->get(route('shifts.close', $this->shift))->assertSeeText('إن كتبتَ فيها مبيعات في دفتر الانقطاع');
         $this->actingAs($this->owner)->get(route('shifts.close', $this->shift))->assertSeeText('إن كتب سامي فيها مبيعات في دفتر الانقطاع فليُدخلها أولاً');
 
         // So the count that closes it finds the book's cash recorded.
         $closed = app(ShiftService::class)->close($this->shift, $this->cashier, bcadd($this->shift->opening_cash, '12.00', 2), '0.00');
         $this->assertSame('0.00', $closed->difference);
+    }
+
+    public function test_in_a_shift_left_open_from_an_earlier_day_the_cashier_says_which_day_a_page_is_from(): void
+    {
+        // Open since 06:00 yesterday: 07:00 has come twice.
+        $this->travelTo(Carbon::parse('2026-11-17 09:00', 'Asia/Gaza'));
+        $this->actingAs($this->cashier);
+
+        $book = Livewire::test(PaperBook::class)
+            ->assertSeeText('اليوم، الثلاثاء 17 نوفمبر')
+            ->assertSeeText('أمس، الاثنين 16 نوفمبر')
+            ->assertDontSeeText('الأحد 15 نوفمبر')
+            ->assertSet('day', '')
+            ->set('page', '1')
+            ->set('time', '07:00')
+            ->set('quantity', '2')
+            // Never guessed, and never a day that was not offered.
+            ->call('save')
+            ->assertHasErrors('day')
+            ->set('day', '2026-11-15')
+            ->call('save')
+            ->assertHasErrors('day');
+        $this->assertSame(0, Invoice::query()->count());
+
+        $book->set('day', '2026-11-16')
+            ->assertHasNoErrors('day')
+            ->assertSeeText('تُسجَّل بتاريخ الاثنين 16 نوفمبر، 07:00')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('day', '2026-11-16')
+            // The same night runs past midnight without touching the day.
+            ->set('time', '23:50')->set('quantity', '1')->call('save')->assertHasNoErrors()
+            ->set('time', '00:10')->set('quantity', '1')->call('save')->assertHasNoErrors()
+            // This morning's page, with the day left on yesterday: the book says it is out of order.
+            ->set('time', '07:00')
+            ->assertSeeText('هذه الورقة أقدم من الورقة 3 التي قبلها (الثلاثاء 17 نوفمبر، 00:10)')
+            ->set('day', '2026-11-17')
+            ->assertDontSeeText('راجع اليوم والساعة')
+            ->set('quantity', '1')->call('save')->assertHasNoErrors();
+
+        $this->assertSame(
+            ['2026-11-16 07:00', '2026-11-16 23:50', '2026-11-17 00:10', '2026-11-17 07:00'],
+            Invoice::query()->orderBy('number')->get()->map(fn (Invoice $invoice): string => $invoice->issued_at->timezone('Asia/Gaza')->format('Y-m-d H:i'))->all(),
+        );
+    }
+
+    public function test_a_page_from_the_earlier_day_is_quoted_and_sold_at_that_days_price(): void
+    {
+        $this->price('6.50', '2026-11-17 04:00');
+        $this->travelTo(Carbon::parse('2026-11-17 09:00', 'Asia/Gaza'));
+        $this->actingAs($this->cashier);
+
+        Livewire::test(PaperBook::class)
+            ->set('page', '1')->set('time', '07:00')->set('quantity', '2')
+            ->assertDontSeeText(Money::display('13.00'))
+            ->set('day', '2026-11-17')->assertSeeText(Money::display('13.00'))
+            ->set('day', '2026-11-16')->assertSeeText(Money::display('12.00'))
+            ->call('save')->assertHasNoErrors();
+
+        $this->assertSame('12.00', Invoice::query()->sole()->total);
+    }
+
+    public function test_a_day_the_shift_was_not_open_at_that_hour_is_refused_under_the_time(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-17 09:00', 'Asia/Gaza'));
+        $this->actingAs($this->cashier);
+
+        // Yesterday before the shift opened, and today before it has come.
+        $book = Livewire::test(PaperBook::class)->set('page', '1')->set('quantity', '1');
+        $book->set('day', '2026-11-16')->set('time', '05:00')->call('save')->assertHasErrors('time');
+        $book->set('day', '2026-11-17')->set('time', '10:00')->call('save')->assertHasErrors('time');
+        $this->assertSame(0, Invoice::query()->count());
+    }
+
+    public function test_a_shift_in_its_own_working_day_is_never_asked_for_the_day(): void
+    {
+        $this->actingAs($this->cashier);
+
+        // Past midnight too: the working day began at 4 yesterday.
+        foreach (['2026-11-16 12:00', '2026-11-17 03:59'] as $now) {
+            $this->travelTo(Carbon::parse($now, 'Asia/Gaza'));
+            Livewire::test(PaperBook::class)->assertDontSeeText('يوم الورقة');
+        }
+
+        $this->travelTo(Carbon::parse('2026-11-17 04:00', 'Asia/Gaza'));
+        Livewire::test(PaperBook::class)->assertSeeText('يوم الورقة');
     }
 
     public function test_a_time_not_come_yet_today_is_yesterdays(): void

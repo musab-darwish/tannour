@@ -21,13 +21,29 @@
         @if ($shift->isLeftOver())
             {{-- Its cash is in this drawer already, so the book goes in; new cash waits for the close. --}}
             <p role="note" class="rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
-                ورديتك مفتوحة منذ يوم سابق. أدخل الدفتر كله فيها، ثم أغلقها بعدّ النقد قبل أي بيع نقدي جديد: بعد إغلاقها لا يدخلها الدفتر.
+                ورديتك مفتوحة منذ يوم سابق. أدخل الدفتر كله فيها، كل ورقة بيومها، ثم أغلقها بعدّ النقد قبل أي بيع نقدي جديد: بعد إغلاقها لا يدخلها الدفتر.
             </p>
         @endif
 
         <form wire:submit="save" class="flex flex-col gap-6" novalidate>
             <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="page-title">
                 <h2 id="page-title" class="text-lg font-bold">ورقة من الدفتر</h2>
+
+                @if ($days !== [])
+                    {{-- The same hour has come more than once since the shift opened. --}}
+                    <x-form.select name="day" label="يوم الورقة" wire:model.live="day" :hint="$moment ? 'تُسجَّل بتاريخ '.$moment->translatedFormat('l j F، H:i').'.' : 'يبقى للأوراق التالية حتى تغيّره. وما بيع بعد منتصف الليل يتبع اليوم الذي بدأ قبله.'">
+                        <option value="">اختر...</option>
+                        @foreach ($days as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
+                    </x-form.select>
+                @endif
+
+                @if ($laterPage)
+                    <p role="status" class="animate-fade-in rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
+                        هذه الورقة أقدم من الورقة {{ $laterPage->paper_reference }} التي قبلها ({{ $laterPage->issued_at->translatedFormat('l j F، H:i') }}). راجع اليوم والساعة.
+                    </p>
+                @endif
 
                 <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
                     <x-form.input name="page" label="رقم الورقة" inputmode="numeric" autocomplete="off" ltr />
@@ -105,7 +121,7 @@
                         @foreach ($entered as $invoice)
                             <tr wire:key="paper-{{ $invoice->id }}" @class(['animate-fade-in' => $invoice->wasRecentlyCreated])>
                                 <td class="cell-title" data-label="الورقة"><span class="tabular-nums">{{ $invoice->paper_reference }}</span></td>
-                                <td data-label="الساعة"><span class="tabular-nums">{{ $invoice->issued_at->format('H:i') }}</span></td>
+                                <td data-label="الساعة"><span class="tabular-nums">{{ $days !== [] ? $invoice->issued_at->translatedFormat('l j F، H:i') : $invoice->issued_at->format('H:i') }}</span></td>
                                 <td data-label="الوزن"><span><span dir="ltr" class="tabular-nums">{{ \App\Support\Numbers::trimDecimal((string) $invoice->items->first()?->quantity) }}</span> كغ</span></td>
                                 <td data-label="المبلغ"><x-money :amount="$invoice->total" /></td>
                                 <td data-label="الدفع">{{ $invoice->payments->first()?->methodLabel() }}</td>

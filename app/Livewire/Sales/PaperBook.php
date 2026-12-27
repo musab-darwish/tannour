@@ -7,6 +7,7 @@ use App\Enums\Permission;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Invoice;
+use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Services\ProductCountService;
 use App\Services\SaleService;
@@ -14,8 +15,10 @@ use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
 use App\Support\TypedTime;
+use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -30,6 +33,9 @@ use Livewire\Component;
  * each page is entered at the time written on it, into the cashier's open
  * shift, at the price of that time. One page after another: the next page
  * number is filled in, and the way to pay stays as it was.
+ *
+ * In a shift left open from an earlier working day, 07:00 may have come
+ * more than once, so the cashier also says which day the page is from.
  *
  * The screen only proposes; SaleService decides.
  */
@@ -47,6 +53,13 @@ class PaperBook extends Component
 
     /** As the time field sends it: 10:20. */
     public string $time = '';
+
+    /**
+     * The working day the page was written on (2026-11-16), asked only in a
+     * shift left open from an earlier one. It starts empty, never guessed,
+     * and stays from page to page.
+     */
+    public string $day = '';
 
     /** Kilos, kept as text: a weight never passes through a float. */
     public string $quantity = '';
@@ -79,7 +92,13 @@ class PaperBook extends Component
         $this->page = $last !== null ? (string) ((int) $last + 1) : '';
     }
 
-    public function save(SaleService $sales, ProductCountService $counts): void
+    /** The day chosen answers what was asked for it, and may settle a time refused on the other day. */
+    public function updatedDay(): void
+    {
+        $this->resetValidation(['day', 'time']);
+    }
+
+    public function save(SaleService $sales, ProductCountService $counts, ShiftService $shifts): void
     {
         $this->resetValidation();
         $this->quantity = Numbers::normalizeDigits(trim($this->quantity));
@@ -97,7 +116,7 @@ class PaperBook extends Component
                 method: $method,
                 transferMethod: $transferMethod,
                 reference: $method === PaymentMethod::Transfer ? trim($this->reference) : null,
-                soldAt: $this->soldAt(),
+                soldAt: $this->soldAt($shifts->openShiftOf(auth()->user())),
                 paperReference: $this->page,
             );
         } catch (ValidationException $exception) {
@@ -130,34 +149,104 @@ class PaperBook extends Component
             ->whereNotNull('paper_reference')
             ->orderByRaw('CAST(paper_reference AS UNSIGNED)')
             ->get();
+        $days = $this->days($shift);
+        $moment = $this->moment($shift);
 
         return view('livewire.sales.paper-book', [
             'shift' => $shift,
             'entered' => $entered,
             'enteredTotal' => $entered->reduce(fn (string $sum, Invoice $invoice): string => bcadd($sum, $invoice->total, 2), '0.00'),
-            'quote' => $this->quote($sales),
+            'days' => $days,
+            'moment' => $days !== [] ? $moment : null,
+            'laterPage' => $days !== [] ? $this->laterPage($entered, $moment) : null,
+            'quote' => $this->quote($sales, $moment),
             'transferMethods' => TransferMethod::query()->active()->orderBy('name')->get(),
         ]);
     }
 
-    /** The time on the page, on the latest day it can be. */
-    private function soldAt(): CarbonImmutable
+    /**
+     * The working days a page may be from, the latest first; none to choose
+     * from while the shift is in its own working day, where each hour comes
+     * once.
+     *
+     * @return array<string, string>
+     */
+    private function days(?Shift $shift): array
     {
-        return TypedTime::latest($this->time)
-            ?? throw ValidationException::withMessages(['time' => 'اكتب ساعة البيع كما في الدفتر، مثل 10:20.']);
+        if ($shift === null || ! $shift->isLeftOver()) {
+            return [];
+        }
+
+        $today = WorkDay::today();
+        $first = WorkDay::of($shift->opened_at);
+        $days = [];
+
+        for ($day = $today; $day->gte($first); $day = $day->subDay()) {
+            $days[$day->format('Y-m-d')] = match (true) {
+                $day->equalTo($today) => 'اليوم، ',
+                $day->equalTo($today->subDay()) => 'أمس، ',
+                default => '',
+            }.$day->translatedFormat('l j F');
+        }
+
+        return $days;
+    }
+
+    /** When the page was written; null until its time, and its day where asked, are right. */
+    private function moment(?Shift $shift): ?CarbonImmutable
+    {
+        $days = $this->days($shift);
+
+        if ($days === []) {
+            return TypedTime::latest($this->time);
+        }
+
+        return isset($days[$this->day])
+            ? TypedTime::onWorkDay($this->time, CarbonImmutable::parse($this->day, config('app.timezone')))
+            : null;
+    }
+
+    private function soldAt(?Shift $shift): CarbonImmutable
+    {
+        $days = $this->days($shift);
+        $errors = [];
+
+        if ($days !== [] && ! isset($days[$this->day])) {
+            $errors['day'] = 'اختر اليوم الذي كُتبت فيه الورقة.';
+        }
+
+        if (TypedTime::latest($this->time) === null) {
+            $errors['time'] = 'اكتب ساعة البيع كما في الدفتر، مثل 10:20.';
+        }
+
+        return $errors === [] ? $this->moment($shift) : throw ValidationException::withMessages($errors);
+    }
+
+    /**
+     * The page before this one, when it was sold after it: the book is
+     * written in order, so the day was likely left on the wrong one.
+     *
+     * @param  Collection<int, Invoice>  $entered
+     */
+    private function laterPage(Collection $entered, ?CarbonImmutable $moment): ?Invoice
+    {
+        $page = (int) Numbers::normalizeDigits(trim($this->page));
+        $before = $entered->last(fn (Invoice $invoice): bool => ! $invoice->isCancelled() && (int) $invoice->paper_reference < $page);
+
+        return $moment !== null && $before?->issued_at->gt($moment) ? $before : null;
     }
 
     /** What the page comes to at the price of its time, while typing; null until both are right. */
-    private function quote(SaleService $sales): ?string
+    private function quote(SaleService $sales, ?CarbonImmutable $moment): ?string
     {
         $quantity = Numbers::normalizeDigits(trim($this->quantity));
 
-        if ($quantity === '') {
+        if ($quantity === '' || $moment === null) {
             return null;
         }
 
         try {
-            return $sales->quote($quantity, at: $this->soldAt())['total'];
+            return $sales->quote($quantity, at: $moment)['total'];
         } catch (ValidationException) {
             return null;
         }
