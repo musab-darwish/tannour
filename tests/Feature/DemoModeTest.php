@@ -65,6 +65,10 @@ class DemoModeTest extends TestCase
         Livewire::test(Login::class)->call('enterAs', $stranger->username)->assertNotFound();
         $this->assertGuest();
 
+        // The cards are inside the component the browser starts, or a tap would do nothing.
+        $html = $this->get(route('login'))->getContent();
+        $this->assertLessThan(strpos($html, "wire:click=\"enterAs('owner')\""), strpos($html, 'wire:snapshot'));
+
         Livewire::test(Login::class)->assertSee('صاحب المخبز')->assertDontSee('كلمة المرور')->call('enterAs', 'owner')->assertRedirect();
         $this->assertAuthenticatedAs($this->owner);
     }

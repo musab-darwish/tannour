@@ -29,6 +29,21 @@ class LoginTest extends TestCase
             ->assertSee('اسم المستخدم');
     }
 
+    public function test_the_form_is_inside_the_component_the_browser_starts(): void
+    {
+        // Livewire binds wire:submit only inside its root element. A form
+        // outside it is sent by the browser itself, and nobody signs in.
+        $html = $this->get(route('login'))->getContent();
+
+        $root = strpos($html, 'wire:snapshot');
+        $form = strpos($html, '<form wire:submit="login"');
+
+        $this->assertNotFalse($form);
+        $this->assertNotFalse($root);
+        $this->assertLessThan($form, $root, 'The login form is outside the Livewire component.');
+        $this->assertSame(1, substr_count($html, 'wire:snapshot'));
+    }
+
     public function test_user_can_sign_in_with_username_and_password(): void
     {
         $user = User::factory()->create(['username' => 'sami']);
