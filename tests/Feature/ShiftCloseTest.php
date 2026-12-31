@@ -211,6 +211,11 @@ class ShiftCloseTest extends TestCase
             $this->assertArrayHasKey('note', $exception->errors());
         }
 
+        // Whoever closes it is told the cashier's paper book goes in first.
+        $this->actingAs($this->owner)->get(route('shifts.close', $this->shift))
+            ->assertSeeText('هذه وردية سامي. إغلاقها يُسجَّل باسمك مع السبب. وإن كتب فيها مبيعات في دفتر الانقطاع فليُدخلها قبل الإغلاق');
+        $this->actingAs($this->cashier)->get(route('shifts.close', $this->shift))->assertDontSeeText('دفتر الانقطاع');
+
         $shift = $this->shifts->close($this->shift, $this->owner, '100.00', '0', 'نسي الإغلاق قبل الخروج');
 
         $this->assertTrue($shift->wasClosedByAnother());

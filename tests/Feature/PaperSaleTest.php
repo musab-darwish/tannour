@@ -18,6 +18,7 @@ use App\Models\ProductCount;
 use App\Models\Shift;
 use App\Models\TransferMethod;
 use App\Models\User;
+use App\Services\AlertService;
 use App\Services\CancellationService;
 use App\Services\ProductCountService;
 use App\Services\SaleService;
@@ -214,6 +215,8 @@ class PaperSaleTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-16 11:00', 'Asia/Gaza'));
         $short = $counts->record($this->owner, $this->bread, '37', '0', '', (string) Str::uuid());
         $this->travelTo(Carbon::parse('2026-11-16 12:00', 'Asia/Gaza'));
+        $alert = fn (): array => collect(app(AlertService::class)->for($this->owner))->firstWhere('key', 'bread_count');
+        $this->assertSame(['danger', "مطابقة واحدة أمس واليوم بفرق أكبر من \u{2066}2\u{2069} كغ"], [$alert()['tone'], $alert()['detail']]);
 
         $this->actingAs($this->cashier);
         $book = Livewire::test(PaperBook::class)
@@ -240,6 +243,9 @@ class PaperSaleTest extends TestCase
 
         $this->actingAs($this->owner);
         Livewire::test(ProductCounts::class)->assertSeeText('3 كغ من الدفتر أُدخلت بعد العدّ، والفرق بحسابها 0 كغ');
+
+        // The alert stays, as the count does, but says the book accounts for it.
+        $this->assertSame(['warning', "مطابقة واحدة أمس واليوم بفرق أكبر من \u{2066}2\u{2069} كغ، يفسّرها خبز من الدفتر أُدخل بعد العدّ"], [$alert()['tone'], $alert()['detail']]);
     }
 
     public function test_the_database_never_changes_a_paper_page(): void

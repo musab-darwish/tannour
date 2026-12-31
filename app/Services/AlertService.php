@@ -17,6 +17,7 @@ use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\ProductCount;
 use App\Models\ProductionBatch;
 use App\Models\Shift;
@@ -27,6 +28,7 @@ use App\Support\Numbers;
 use App\Support\WorkDay;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -46,6 +48,7 @@ class AlertService
         private readonly SettingsService $settings,
         private readonly StockService $stock,
         private readonly DashboardService $dashboard,
+        private readonly ProductCountService $counts,
     ) {}
 
     /**
@@ -188,11 +191,36 @@ class AlertService
             return [];
         }
 
+        // A count stays as it was saved; but paper-book bread entered after
+        // it may account for its difference (ProductCountService::enteredAfter()).
+        $explained = $over->groupBy('product_id')
+            ->flatMap(function (Collection $counts): array {
+                $late = $this->counts->enteredAfter(Product::query()->findOrFail($counts->first()->product_id), $counts);
+
+                return $counts->filter(fn (ProductCount $count): bool => isset($late[$count->id]))
+                    ->map(fn (ProductCount $count): string => bcadd($count->difference_kg, $late[$count->id], 3))
+                    ->all();
+            })
+            ->filter(fn (string $difference): bool => ! BreadCounts::overLimit($difference, $limit))
+            ->count();
+
+        $detail = Arabic::count($over->count(), 'مطابقة واحدة', 'مطابقتان', 'مطابقات', 'مطابقة').' أمس واليوم بفرق أكبر من '.Numbers::ltr(Numbers::trimDecimal($limit)).' كغ';
+
+        if ($explained > 0) {
+            $detail .= $explained === $over->count()
+                ? ($explained === 1 ? '، يفسّرها' : '، يفسّرها كلها').' خبز من الدفتر أُدخل بعد العدّ'
+                : '، '.match ($explained) {
+                    1 => 'واحدة',
+                    2 => 'اثنتان',
+                    default => (string) $explained,
+                }.' منها يفسّرها خبز من الدفتر أُدخل بعد العدّ';
+        }
+
         return [$this->alert(
             'bread_count',
-            'danger',
+            $explained === $over->count() ? 'warning' : 'danger',
             'فرق في مطابقة الخبز فوق الحد',
-            Arabic::count($over->count(), 'مطابقة واحدة', 'مطابقتان', 'مطابقات', 'مطابقة').' أمس واليوم بفرق أكبر من '.Numbers::ltr(Numbers::trimDecimal($limit)).' كغ',
+            $detail,
             route('reports.production', $this->yesterdayToToday()),
         )];
     }

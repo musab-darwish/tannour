@@ -86,6 +86,10 @@
             @unless ($isOwn)
                 <p role="note" class="rounded-md bg-warning-soft px-3 py-2.5 text-sm text-warning-ink">
                     هذه وردية {{ $shift->user->name }}. إغلاقها يُسجَّل باسمك مع السبب.
+                    {{-- A shift that outlived an outage is covered by the note below. --}}
+                    @unless ($shift->isLeftOver())
+                        وإن كتب فيها مبيعات في دفتر الانقطاع فليُدخلها قبل الإغلاق: بعده لا تدخلها، ويظهر نقدها زيادة.
+                    @endunless
                 </p>
             @endunless
 
