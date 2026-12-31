@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\Numbers;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -226,8 +227,12 @@ class PurchaseService
                 )).'. استُهلك في الإنتاج، فلا تُلغى.']);
             }
 
+            // One moment for the whole cancellation: the refund is part of it,
+            // so the supplier's statement never shows money back before it.
+            $now = now();
+
             $refund = bccomp($purchase->paid, '0', 2) > 0
-                ? $this->refund($by, $purchase, $refundMethod, $refundShift, $reference)
+                ? $this->refund($by, $purchase, $refundMethod, $refundShift, $reference, $now)
                 : null;
 
             foreach ($purchase->items->sortBy('material_id') as $item) {
@@ -236,7 +241,7 @@ class PurchaseService
 
             $purchase->update([
                 'status' => InvoiceStatus::Cancelled,
-                'cancelled_at' => now(),
+                'cancelled_at' => $now,
                 'cancelled_by' => $by->id,
                 'cancelled_reason' => $reason,
             ]);
@@ -279,7 +284,7 @@ class PurchaseService
      * Record what the supplier gives back for a paid purchase being
      * cancelled: all of it, and where it went.
      */
-    private function refund(User $by, Purchase $purchase, ?SupplierPaymentMethod $method, ?Shift $shift, ?string $reference): SupplierRefund
+    private function refund(User $by, Purchase $purchase, ?SupplierPaymentMethod $method, ?Shift $shift, ?string $reference, CarbonInterface $at): SupplierRefund
     {
         if ($method === null) {
             throw ValidationException::withMessages(['refund_method' => 'الفاتورة مدفوعة: اختر كيف ردّ المورد المبلغ.']);
@@ -306,7 +311,7 @@ class PurchaseService
             'method' => $method,
             'shift_id' => $method === SupplierPaymentMethod::DrawerCash ? $shift->id : null,
             'reference' => $reference,
-            'received_at' => now(),
+            'received_at' => $at,
             'recorded_by' => $by->id,
         ]);
     }

@@ -27,6 +27,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -202,6 +203,24 @@ class PurchaseCancellationTest extends TestCase
         // Newest first: bought 335, paid 100, cancelled, 100 back.
         $this->assertSame([['refund', '0.00'], ['cancellation', '-100.00'], ['payment', '235.00'], ['purchase', '335.00']], $rows);
         $this->assertSame('IN5', SupplierRefund::query()->sole()->reference);
+    }
+
+    public function test_the_refund_and_the_cancellation_are_one_moment_however_slow_the_request(): void
+    {
+        $purchase = $this->buy();
+        $this->pay($purchase, '100');
+
+        // A clock a second further on at each look: the two used to fall either side of a second.
+        $moment = now()->startOfSecond();
+        Carbon::setTestNow(function () use (&$moment): Carbon {
+            return ($moment = $moment->copy()->addSecond())->copy();
+        });
+
+        $cancelled = $this->purchases->cancel($this->accountant, $purchase, 'رجعت البضاعة', SupplierPaymentMethod::Transfer, reference: 'IN6');
+        Carbon::setTestNow();
+
+        $this->assertTrue(SupplierRefund::query()->sole()->received_at->eq($cancelled->cancelled_at));
+        $this->assertSame(['refund', 'cancellation'], app(SupplierPaymentService::class)->statement($this->mill)->limit(2)->pluck('kind')->all());
     }
 
     public function test_the_purchase_page_reviews_then_cancels(): void
