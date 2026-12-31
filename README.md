@@ -93,6 +93,8 @@ You need PHP 8.5 with the `bcmath`, `pdo_mysql` and `zip` extensions, Composer, 
 
 Choose who you are in the bakery and walk in; there is no password. The brand font is not in the repository because [its license](resources/fonts/thmanyah-sans/README.md) does not allow it, so you will see your system's font instead.
 
+The screenshots on this page are retaken with `npm run screenshots`, in the daytime (so a cashier has a shift open), with the brand font installed and `DEMO_MODE` off; the steps are at the top of [the script](scripts/screenshots.mjs).
+
 ## Status
 
 All nine planned phases are done. It has not been used in a real bakery yet.
