@@ -41,7 +41,13 @@
             @media screen {
                 html { background: #e5e5e5; }
                 body { padding: 16px; }
-                .sheet { background: #fff; padding: 12mm; box-shadow: 0 1px 3px rgb(0 0 0 / 0.15); }
+                .sheet { background: #fff; padding: 12mm; box-shadow: 0 1px 3px rgb(0 0 0 / 0.15); overflow-x: auto; }
+            }
+
+            {{-- Read on a phone before printing: a wide table scrolls inside the sheet, not the page. --}}
+            @media screen and (max-width: 640px) {
+                body { padding: 8px; }
+                .sheet { padding: 4mm; }
             }
         </style>
     </head>
