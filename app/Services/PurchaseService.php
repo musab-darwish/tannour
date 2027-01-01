@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Support\ActivityLog;
 use App\Support\Money;
 use App\Support\Numbers;
+use App\Support\WorkDay;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -162,7 +163,8 @@ class PurchaseService
             throw ValidationException::withMessages(['shift' => 'ورديتك مفتوحة منذ يوم سابق. أغلقها بعدّ النقد أولاً.']);
         }
 
-        $prepared = $this->prepare($supplier, today()->toDateString(), $lines, $supplierReference);
+        // Its day is the drawer's: the working day, which runs past midnight until 04:00.
+        $prepared = $this->prepare($supplier, WorkDay::today()->toDateString(), $lines, $supplierReference);
         $limit = $this->settings->get(SettingKey::MaxCashierPurchase);
 
         if (bccomp($prepared['total'], '0', 2) <= 0) {

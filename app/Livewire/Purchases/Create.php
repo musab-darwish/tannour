@@ -8,6 +8,7 @@ use App\Livewire\Concerns\ShowsToasts;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
 use App\Support\Money;
+use App\Support\WorkDay;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -52,7 +53,8 @@ class Create extends Component
 
     public function mount(): void
     {
-        $this->purchasedOn = today()->toDateString();
+        // The working day by default (past midnight it is still yesterday's); the supplier's paper may say otherwise.
+        $this->purchasedOn = WorkDay::today()->toDateString();
         $this->lines = [self::emptyLine()];
         $this->requestToken = (string) Str::uuid();
     }

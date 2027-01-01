@@ -6,6 +6,7 @@ use App\Enums\DefaultRole;
 use App\Enums\InvoiceStatus;
 use App\Enums\SettingKey;
 use App\Enums\SupplierPaymentMethod;
+use App\Livewire\Purchases\Create;
 use App\Livewire\Purchases\Daily;
 use App\Livewire\Purchases\Index;
 use App\Models\Material;
@@ -25,6 +26,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -79,6 +81,21 @@ class DailyPurchaseTest extends TestCase
         $settings = app(SettingsService::class);
         $values = collect(SettingKey::editable())->mapWithKeys(fn (SettingKey $key): array => [$key->value => $settings->get($key)])->all();
         $settings->save([...$values, ...$changes], User::factory()->create()->assignRole(DefaultRole::Owner));
+    }
+
+    public function test_past_midnight_a_daily_purchase_is_dated_by_the_working_day_of_its_drawer(): void
+    {
+        // An evening shift still open at half past midnight: its working day is the 10th until 04:00.
+        $this->travelTo(Carbon::parse('2026-12-10 20:00', 'Asia/Gaza'));
+        $evening = User::factory()->create(['name' => 'رنا'])->assignRole(DefaultRole::Cashier);
+        Shift::factory()->for($evening)->create(['opened_at' => now()]);
+        $this->travelTo(Carbon::parse('2026-12-11 00:30', 'Asia/Gaza'));
+
+        $this->assertSame('2026-12-10', $this->buy(by: $evening)->purchased_on->toDateString());
+
+        // A supplier's paper is entered on the same working day by default.
+        Livewire::actingAs(User::factory()->create()->assignRole(DefaultRole::Owner))->test(Create::class)
+            ->assertSet('purchasedOn', '2026-12-10');
     }
 
     public function test_a_daily_purchase_is_bought_paid_from_the_drawer_and_stocked_at_once(): void
