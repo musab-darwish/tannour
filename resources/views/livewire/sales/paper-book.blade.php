@@ -91,6 +91,19 @@
                 </p>
             </section>
 
+            @if ($confirmingWeight)
+                <div role="alertdialog" aria-labelledby="unusual-weight" class="flex animate-fade-in flex-col gap-3 rounded-md bg-warning-soft p-3 text-warning-ink">
+                    <p id="unusual-weight" class="font-medium">
+                        الوزن <span dir="ltr" class="font-bold">{{ \App\Support\Numbers::trimDecimal($quantity) }}</span> كغ أكبر من المعتاد
+                        (<span dir="ltr">{{ \App\Support\Numbers::trimDecimal($unusualWeight) }}</span> كغ). هل هو كذلك في الورقة؟
+                    </p>
+                    <div class="flex gap-2 *:flex-1">
+                        <x-button wire:click="confirmWeight">نعم، أدخلها</x-button>
+                        <x-button variant="secondary" wire:click="cancelWeight">تعديل الوزن</x-button>
+                    </div>
+                </div>
+            @endif
+
             <x-form.actions>
                 <x-button type="submit" wire:loading.attr="disabled" wire:target="save">إدخال الورقة</x-button>
                 <x-button-link :href="route('sell')" variant="secondary">رجوع إلى البيع</x-button-link>

@@ -4,6 +4,7 @@ namespace App\Livewire\Sales;
 
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
+use App\Enums\SettingKey;
 use App\Enums\ToastType;
 use App\Livewire\Concerns\ShowsToasts;
 use App\Livewire\Concerns\WritesPastMoment;
@@ -11,6 +12,7 @@ use App\Models\Invoice;
 use App\Models\TransferMethod;
 use App\Services\ProductCountService;
 use App\Services\SaleService;
+use App\Services\SettingsService;
 use App\Services\ShiftService;
 use App\Support\Money;
 use App\Support\Numbers;
@@ -60,6 +62,10 @@ class PaperBook extends Component
 
     public string $reference = '';
 
+    /** Set by the server when the weight is unusually large and needs a second look, as at the counter. */
+    #[Locked]
+    public bool $confirmingWeight = false;
+
     /**
      * Runs on every request, so a permission removed while the page is
      * open takes effect at once.
@@ -82,9 +88,45 @@ class PaperBook extends Component
         $this->page = $last !== null ? (string) ((int) $last + 1) : '';
     }
 
-    public function save(SaleService $sales, ProductCountService $counts, ShiftService $shifts): void
+    public function save(SaleService $sales, ProductCountService $counts, ShiftService $shifts, SettingsService $settings): void
     {
+        // The unusual-weight question is open: only its own buttons answer it.
+        if ($this->confirmingWeight) {
+            return;
+        }
+
         $this->resetValidation();
+        $this->quantity = Numbers::normalizeDigits(trim($this->quantity));
+
+        // Pages are entered one after another from the book: 25 for 2.5 is an easy slip.
+        if (preg_match('/^\d{1,3}(\.\d{1,3})?$/', $this->quantity) === 1
+            && bccomp($this->quantity, (string) $settings->get(SettingKey::UnusualWeightKg), 3) > 0) {
+            $this->confirmingWeight = true;
+
+            return;
+        }
+
+        $this->enter($sales, $counts, $shifts);
+    }
+
+    /** The page was looked at again and the large weight is right. */
+    public function confirmWeight(SaleService $sales, ProductCountService $counts, ShiftService $shifts): void
+    {
+        if (! $this->confirmingWeight) {
+            return;
+        }
+
+        $this->confirmingWeight = false;
+        $this->enter($sales, $counts, $shifts);
+    }
+
+    public function cancelWeight(): void
+    {
+        $this->confirmingWeight = false;
+    }
+
+    private function enter(SaleService $sales, ProductCountService $counts, ShiftService $shifts): void
+    {
         $this->quantity = Numbers::normalizeDigits(trim($this->quantity));
 
         $method = PaymentMethod::tryFrom($this->method) ?? PaymentMethod::Cash;
@@ -128,7 +170,7 @@ class PaperBook extends Component
         $this->page = (string) ((int) $invoice->paper_reference + 1);
     }
 
-    public function render(SaleService $sales, ShiftService $shifts): View
+    public function render(SaleService $sales, ShiftService $shifts, SettingsService $settings): View
     {
         $shift = $shifts->openShiftOf(auth()->user());
         $entered = $shift === null ? collect() : Invoice::query()
@@ -149,6 +191,7 @@ class PaperBook extends Component
             'laterPage' => $days !== [] ? $this->laterPage($entered, $moment) : null,
             'quote' => $this->quote($sales, $moment),
             'transferMethods' => TransferMethod::query()->active()->orderBy('name')->get(),
+            'unusualWeight' => $settings->get(SettingKey::UnusualWeightKg),
         ]);
     }
 

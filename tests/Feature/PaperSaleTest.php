@@ -262,6 +262,35 @@ class PaperSaleTest extends TestCase
 
     // ---- The screen -------------------------------------------------------------
 
+    public function test_an_unusually_large_weight_from_the_book_is_looked_at_again(): void
+    {
+        $this->actingAs($this->cashier);
+
+        // 25 for 2.5: above the setting (10 kg), it waits for a second look, and Enter again does not skip it.
+        $book = Livewire::test(PaperBook::class)
+            ->set('page', '1')
+            ->set('time', '10:20')
+            ->set('quantity', '٢٥')
+            ->call('save')
+            ->assertSet('confirmingWeight', true)
+            ->assertSeeText(['أكبر من المعتاد', 'هل هو كذلك في الورقة؟'])
+            ->assertSeeHtml('<span dir="ltr" class="font-bold">25</span>')
+            ->call('save');
+        $this->assertSame(0, Invoice::query()->count());
+
+        // It was 2.5 after all.
+        $book->call('cancelWeight')
+            ->set('quantity', '2.5')
+            ->call('save')
+            ->assertSet('confirmingWeight', false)
+            ->assertHasNoErrors();
+        $this->assertSame('2.500', Invoice::query()->sole()->items()->sole()->quantity);
+
+        // A real 25 goes in once it is confirmed.
+        $book->set('time', '10:40')->set('quantity', '25')->call('save')->call('confirmWeight')->assertHasNoErrors();
+        $this->assertSame('150.00', Invoice::query()->where('paper_reference', '2')->sole()->total);
+    }
+
     public function test_the_cashier_enters_the_book_page_after_page(): void
     {
         $this->actingAs($this->cashier);
