@@ -65,7 +65,8 @@ class Verify extends Component
         $batch = ProductionBatch::query()->findOrFail($batchId);
 
         if ($this->attempt(fn () => $production->verify(auth()->user(), $batch, $rating))) {
-            $this->toast("أُكّدت دفعة الإنتاج #{$batch->id}، وجودتها {$rating->label()}.");
+            // "جودتها" is feminine: جيدة، مقبولة (the rating's own label is the masculine word on its button).
+            $this->toast("أُكّدت دفعة الإنتاج #{$batch->id}، وجودتها ".($rating === QualityRating::Good ? 'جيدة' : 'مقبولة').'.');
         }
     }
 

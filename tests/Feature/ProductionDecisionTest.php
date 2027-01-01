@@ -340,6 +340,7 @@ class ProductionDecisionTest extends TestCase
             ->assertSee("دفعة #{$first->id}")
             ->assertSee('مسؤول الإنتاج')
             ->call('verify', $first->id, 'good')
+            ->assertDispatched('toast', message: "أُكّدت دفعة الإنتاج #{$first->id}، وجودتها جيدة.")
             ->call('startRejecting', $second->id)
             ->assertSet('rejectingId', $second->id)
             ->set('rejectReason', 'قصير')
