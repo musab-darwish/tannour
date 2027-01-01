@@ -27,8 +27,9 @@ const CASHIERS = ['cashier', 'cashier2'];
 const desk = { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 };
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
-const day = (date) => date.toISOString().slice(0, 10);
-const daysAgo = (days) => day(new Date(Date.now() - days * 86_400_000));
+// The bakery's working day, as the app counts it: in Gaza, from 04:00 to 04:00.
+const gazaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Gaza', year: 'numeric', month: '2-digit', day: '2-digit' });
+const daysAgo = (days) => gazaDate.format(new Date(Date.now() - 4 * 3_600_000 - days * 86_400_000));
 
 /** A box around one or more elements, with room around them, on the whole page (shot with fullPage). */
 async function around(page, locators, margin = 16) {
@@ -88,10 +89,11 @@ const shots = {
         device: desk,
         // A month so far: from its first day to yesterday (the previous month in its first week).
         go: () => {
-            const yesterday = new Date(Date.now() - 86_400_000);
-            const from = new Date(yesterday.getFullYear(), yesterday.getMonth() - (yesterday.getDate() < 7 ? 1 : 0), 1, 12);
+            const yesterday = daysAgo(1);
+            const [year, month, date] = yesterday.split('-').map(Number);
+            const first = Number(date) < 7 ? new Date(Date.UTC(year, month - 2, 1)) : new Date(Date.UTC(year, month - 1, 1));
 
-            return `/reports/cost?from=${day(from)}&to=${day(yesterday)}`;
+            return `/reports/cost?from=${first.toISOString().slice(0, 10)}&to=${yesterday}`;
         },
     },
     payroll: {
