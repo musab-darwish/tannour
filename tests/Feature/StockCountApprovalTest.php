@@ -184,6 +184,28 @@ class StockCountApprovalTest extends TestCase
             ->assertSee(route('stock-counts.show', $count));
     }
 
+    public function test_a_difference_of_more_than_half_the_record_is_flagged_before_it_is_approved(): void
+    {
+        // Half is still believable, and nothing was recorded for the salt to be half of.
+        $believable = $this->submitted(yeast: '5');
+        Livewire::actingAs($this->owner)->test(Show::class, ['count' => $believable])
+            ->assertDontSeeText('خطأ كتابة');
+        $this->counts->reject($this->owner, $believable, 'نعدّ من جديد');
+
+        // 1 where 10 were recorded: a slip of the keys, as likely as a loss.
+        $slip = $this->submitted(yeast: '1');
+        $item = $slip->items()->where('material_id', $this->yeast->id)->sole();
+        $this->assertTrue($item->isLarge());
+
+        Livewire::actingAs($this->owner)->test(Show::class, ['count' => $slip])
+            ->assertSeeText('أكثر من نصف المسجّل: خطأ كتابة؟')
+            ->assertSeeText('الفرق أكبر من نصف المسجّل عند: خميرة. قد يكون خطأ كتابة')
+            ->assertSeeHtml('الفرق أكبر من نصف المسجّل عند: خميرة. تُسجَّل حركات التسوية')
+            ->assertDontSeeHtml('". الفرق')
+            ->call('approve')
+            ->assertSee('معتمد');
+    }
+
     public function test_the_owner_rejects_from_the_count_page_with_a_reason(): void
     {
         $count = $this->submitted();

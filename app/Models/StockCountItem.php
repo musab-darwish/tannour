@@ -75,4 +75,18 @@ class StockCountItem extends Model
     {
         return $this->isCounted() ? bcsub($this->actual_qty, $this->system_qty, 3) : null;
     }
+
+    /**
+     * A difference of more than half of what was recorded: rarely true of
+     * a store, often a slip of the keys (12.5 for 1250). Shown to be
+     * checked before it is approved, never refused: the count is the truth.
+     */
+    public function isLarge(): bool
+    {
+        $difference = $this->difference();
+
+        return $difference !== null
+            && bccomp($this->system_qty, '0', 3) > 0
+            && bccomp(bcmul(ltrim($difference, '-'), '2', 3), $this->system_qty, 3) > 0;
+    }
 }

@@ -130,6 +130,9 @@
                             <span @class(['font-bold', 'text-danger-ink' => bccomp($difference, '0', 3) < 0, 'text-success-ink' => bccomp($difference, '0', 3) > 0])>
                                 <span dir="ltr" class="tabular-nums">{{ bccomp($difference, '0', 3) > 0 ? '+' : '' }}{{ $trim($difference) }}</span> {{ $unit }}
                             </span>
+                            @if ($item->isLarge())
+                                <span class="block text-xs font-medium text-warning-ink">أكثر من نصف المسجّل: خطأ كتابة؟</span>
+                            @endif
                         @endif
                     </td>
                     @if ($seesCosts)
@@ -186,11 +189,26 @@
                     </div>
                 </form>
             @else
+                @if ($large->isNotEmpty())
+                    <p role="note" class="rounded-md bg-warning-soft px-4 py-3 text-sm font-medium text-warning-ink">
+                        الفرق أكبر من نصف المسجّل عند: {{ $large->implode('، ') }}. قد يكون خطأ كتابة (12.5 بدل 1250)، والتسوية لا يُتراجع عنها: إن لم تكن متأكداً فارفضه ليُعاد العدّ.
+                    </p>
+                @endif
+
+                @php
+                    // What the adjustments are worth, the parts that are not nothing; only for whoever sees costs.
+                    $worth = $seesCosts ? collect([
+                        bccomp($shortValue, '0', 2) !== 0 ? 'نقص بقيمة '.\App\Support\Money::display(ltrim($shortValue, '-')) : null,
+                        bccomp($overValue, '0', 2) !== 0 ? 'زيادة بقيمة '.\App\Support\Money::display($overValue) : null,
+                    ])->filter()->implode('، و') : '';
+                    $valuesNote = $worth !== '' ? $worth.'. ' : '';
+                @endphp
+
                 {{-- A grid, not flex-1: the confirm's wrapper is display:contents, so its button is the grid item. --}}
                 <div class="grid grid-cols-2 gap-2 sm:flex">
                     <x-confirm
                         title="اعتماد الجرد؟"
-                        :message="$adjusted->isEmpty() ? 'لا فروقات: لن يتغير شيء في المخزن.' : 'تُسجَّل حركات التسوية في المخزن، ولا يُتراجع عنها؛ الخطأ يُصحَّح بجرد جديد.'"
+                        :message="$adjusted->isEmpty() ? 'لا فروقات: لن يتغير شيء في المخزن.' : $valuesNote.($large->isNotEmpty() ? 'الفرق أكبر من نصف المسجّل عند: '.$large->implode('، ').'. ' : '').'تُسجَّل حركات التسوية في المخزن، ولا يُتراجع عنها؛ الخطأ يُصحَّح بجرد جديد.'"
                         confirm-label="اعتماد"
                         tone="neutral"
                         wire:click="approve"

@@ -146,6 +146,7 @@ class Show extends Component
             'canCount' => $count->isDraft() && auth()->user()->can(Permission::PerformStockCount->value),
             'canDecide' => $count->status === StockCountStatus::Submitted && auth()->user()->can(Permission::ApproveStockCount->value),
             'adjusted' => $count->items->filter(fn (StockCountItem $item): bool => $item->isCounted() && bccomp($item->difference(), '0', 3) !== 0),
+            'large' => $count->items->filter->isLarge()->map(fn (StockCountItem $item): string => $item->material->name)->values(),
         ])->title("الجرد #{$count->id}");
     }
 
