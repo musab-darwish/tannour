@@ -182,7 +182,13 @@ class HomePageTest extends TestCase
             ->assertSee('دفعة تنتظر التأكيد')
             ->assertSee('في الأدراج الآن')
             ->assertSee('على المؤسسات')
-            ->assertSee('href="'.route('invoices.index', ['day' => '2026-11-17']).'"', escape: false);
+            ->assertSee('href="'.route('invoices.index', ['day' => '2026-11-17']).'"', escape: false)
+            ->assertSeeText('(يوم عمل الثلاثاء 17 نوفمبر، حتى 04:00)');
+
+        // After 04:00 "today" is the day itself, and needs no words.
+        $this->travelTo('2026-11-18 09:00');
+        $this->actingAs($owner)->get(route('home'))->assertDontSeeText('(يوم عمل');
+        $this->travelTo('2026-11-18 03:00');
 
         // Cancelling invoices without seeing reports: no debts.
         $clerk = User::factory()->create();

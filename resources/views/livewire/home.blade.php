@@ -86,7 +86,13 @@
     @if ($seesFigures)
         <section class="flex flex-col gap-3" aria-labelledby="today-title">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="today-title" class="text-lg font-bold">اليوم</h2>
+                <h2 id="today-title" class="text-lg font-bold">
+                    اليوم
+                    {{-- Past midnight the figures are still the working day that began yesterday. --}}
+                    @unless (\App\Support\WorkDay::today()->isSameDay(now()))
+                        <span class="text-sm font-normal text-ink-muted">(يوم عمل {{ \App\Support\WorkDay::today()->translatedFormat('l j F') }}، حتى {{ sprintf('%02d:00', \App\Support\WorkDay::startHour()) }})</span>
+                    @endunless
+                </h2>
                 <a href="{{ route('invoices.index', ['day' => \App\Support\WorkDay::today()->toDateString()]) }}" wire:navigate class="text-sm text-crust underline-offset-4 hover:underline">فواتير اليوم</a>
             </div>
 
