@@ -222,7 +222,14 @@ class UserManagementTest extends TestCase
 
     public function test_nobody_can_deactivate_their_own_account(): void
     {
-        User::factory()->create()->assignRole(DefaultRole::Owner);
+        $other = User::factory()->create(['name' => 'مالك ثانٍ']);
+        $other->assignRole(DefaultRole::Owner);
+
+        // Their own row offers no "deactivate" that could only fail; the others' rows do.
+        Livewire::actingAs($this->owner)->test(Index::class)
+            ->assertSeeHtml('wire:click="setActive('.$other->id.', false)"')
+            ->assertDontSeeHtml('wire:click="setActive('.$this->owner->id.', false)"')
+            ->assertSeeText('(حسابك)');
 
         Livewire::actingAs($this->owner)->test(Index::class)
             ->call('setActive', $this->owner->id, false)

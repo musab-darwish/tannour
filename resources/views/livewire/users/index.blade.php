@@ -20,7 +20,12 @@
             @foreach ($users as $user)
                 {{-- `wire:transition`: when the list changes, each row animates on its own. --}}
                 <tr wire:key="user-{{ $user->id }}" wire:transition class="transition-colors md:hover:bg-dough/60">
-                    <td class="cell-title">{{ $user->name }}</td>
+                    <td class="cell-title">
+                        {{ $user->name }}
+                        @if ($user->is(auth()->user()))
+                            <span class="ms-1.5 text-sm font-normal text-ink-muted">(حسابك)</span>
+                        @endif
+                    </td>
                     <td data-label="اسم المستخدم"><span dir="ltr">{{ $user->username }}</span></td>
                     <td data-label="الجوال"><span dir="ltr" class="tabular-nums">{{ $user->phone ?? '—' }}</span></td>
                     <td data-label="الأدوار">
@@ -43,7 +48,9 @@
                         <div class="flex gap-2 md:justify-end">
                             <x-button-link :href="route('users.edit', $user)" variant="secondary" size="sm">تعديل</x-button-link>
 
-                            @if ($user->is_active)
+                            @if ($user->is(auth()->user()))
+                                {{-- Nobody deactivates their own account (the service refuses it): no button that always fails. --}}
+                            @elseif ($user->is_active)
                                 <x-confirm
                                     :title="'إيقاف حساب '.$user->name.'؟'"
                                     message="لن يستطيع الدخول حتى تعيد تفعيله، وتبقى سجلاته كما هي."
