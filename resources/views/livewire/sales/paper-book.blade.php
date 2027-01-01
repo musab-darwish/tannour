@@ -25,7 +25,8 @@
             </p>
         @endif
 
-        <form wire:submit="save" class="flex flex-col gap-6" novalidate>
+        {{-- Escape withdraws the unusual-weight question, as at the counter. --}}
+        <form wire:submit="save" x-on:keydown.escape="$wire.confirmingWeight && $wire.cancelWeight()" class="flex flex-col gap-6" novalidate>
             <section class="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5" aria-labelledby="page-title">
                 <h2 id="page-title" class="text-lg font-bold">ورقة من الدفتر</h2>
 
