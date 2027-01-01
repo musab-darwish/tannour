@@ -63,6 +63,11 @@
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3">
                 @if ($notEnded)
                     <p class="text-sm text-ink-muted">يُعتمد المسير بعد آخر يوم في الفترة.</p>
+                @elseif ($todayUnrecorded !== [])
+                    <p class="text-sm text-ink-muted">اليوم آخر يوم في الفترة: يُعتمد المسير بعد تسجيل حضوره عند {{ implode('، ', $todayUnrecorded) }}، أو غداً.</p>
+                    @can(\App\Enums\Permission::RecordAttendance->value)
+                        <x-button-link :href="route('attendance')" variant="secondary" size="sm">الحضور</x-button-link>
+                    @endcan
                 @elseif ($hasNegative)
                     <p class="text-sm font-medium text-danger-ink">لا يُعتمد: عند أحد العمال خصومات أكبر من أجره.</p>
                 @else

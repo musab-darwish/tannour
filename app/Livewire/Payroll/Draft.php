@@ -110,7 +110,7 @@ class Draft extends Component
         $this->redirectRoute('payroll.show', $payroll, navigate: true);
     }
 
-    public function render(PayrollCalculator $calculator): View
+    public function render(PayrollCalculator $calculator, PayrollService $payrolls): View
     {
         $from = TypedDate::parse($this->from);
         $to = TypedDate::parse($this->to);
@@ -145,6 +145,7 @@ class Draft extends Component
             'error' => $error,
             'totals' => ['wage' => $total('wage'), 'net' => $total('net'), 'advances' => $total('advancesTaken')],
             'notEnded' => $to !== null && $to->isAfter(WorkDay::today()),
+            'todayUnrecorded' => $to !== null ? $payrolls->todayUnrecorded($lines, $to) : [],
             'warnings' => count(array_filter($lines, fn (PayrollLine $line): bool => $line->warnings !== [] || $line->unrecorded !== [])),
             'covering' => $covering,
             'canApprove' => auth()->user()->can(Permission::ApprovePayroll->value),

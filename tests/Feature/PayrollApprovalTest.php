@@ -181,6 +181,39 @@ class PayrollApprovalTest extends TestCase
         $this->assertSame(1, Payroll::query()->count());
     }
 
+    public function test_on_its_last_day_a_payroll_waits_for_that_day_s_attendance(): void
+    {
+        // Friday evening, the week's last day: a daily wage is paid at the end of its day.
+        $this->travelTo('2026-12-11 19:00');
+        $this->present($this->worker, ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']);
+        $stopped = $this->worker('خالد', '80');
+        $this->present($stopped, ['2026-12-05']);
+        $stopped->update(['is_active' => false]);
+
+        try {
+            $this->approve();
+            $this->fail('Approved before the last day\'s attendance');
+        } catch (ValidationException $exception) {
+            // Only who can still be recorded holds it: a stopped worker is not on the sheet.
+            $this->assertSame(['اليوم آخر يوم في الفترة، ولم يُسجَّل حضوره بعد عند: أبو محمد. سجّله أولاً، أو اعتمد المسير غداً.'], $exception->errors()['period']);
+        }
+
+        $this->assertSame(0, Payroll::query()->count());
+
+        Livewire::actingAs($this->owner)->test(Draft::class)
+            ->assertSet('to', '2026-12-11')
+            ->assertSeeText('اليوم آخر يوم في الفترة: يُعتمد المسير بعد تسجيل حضوره عند أبو محمد، أو غداً.')
+            ->assertSeeHtml('href="'.route('attendance').'"')
+            ->assertDontSeeHtml('wire:click="approve"');
+
+        $this->present($this->worker, ['2026-12-11']);
+
+        Livewire::actingAs($this->owner)->test(Draft::class)
+            ->assertSeeHtml('wire:click="approve"');
+
+        $this->assertSame('700.00', $this->approve()->items()->where('worker_id', $this->worker->id)->sole()->net);
+    }
+
     public function test_only_who_may_approve_approves_and_the_same_request_approves_once(): void
     {
         $this->present($this->worker, ['2026-12-05']);

@@ -20,6 +20,7 @@ use App\Support\PayrollLine;
 use App\Support\TypedDate;
 use App\Support\WorkDay;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,32 @@ class PayrollService
         private readonly ShiftService $shifts,
     ) {}
 
+    /**
+     * A period that ends today is over once today's attendance is in: a
+     * daily wage is paid at the end of its day. Before that, approving it
+     * would leave today unpaid on a daily or hourly wage and lock its
+     * attendance, so it waits. The names of the active workers with no
+     * attendance today, when the period ends today (a stopped worker is
+     * not on the sheet, and is owed nothing for a day not worked).
+     *
+     * @param  list<PayrollLine>  $lines
+     * @return list<string>
+     */
+    public function todayUnrecorded(array $lines, CarbonInterface $to): array
+    {
+        $today = WorkDay::today();
+
+        if (! $to->isSameDay($today)) {
+            return [];
+        }
+
+        return array_values(array_map(
+            fn (PayrollLine $line): string => $line->worker->name,
+            array_filter($lines, fn (PayrollLine $line): bool => $line->worker->is_active
+                && array_filter($line->unrecorded, fn (CarbonInterface $day): bool => $day->isSameDay($today)) !== []),
+        ));
+    }
+
     public function approve(User $by, string $frequency, string $from, string $to, string $requestToken): Payroll
     {
         Gate::forUser($by)->authorize(Permission::ApprovePayroll->value);
@@ -93,6 +120,12 @@ class PayrollService
 
                 if ($lines === []) {
                     throw ValidationException::withMessages(['period' => 'لا عمال بهذه الدورية في هذه الفترة.']);
+                }
+
+                $unrecorded = $this->todayUnrecorded($lines, $toDay);
+
+                if ($unrecorded !== []) {
+                    throw ValidationException::withMessages(['period' => 'اليوم آخر يوم في الفترة، ولم يُسجَّل حضوره بعد عند: '.implode('، ', $unrecorded).'. سجّله أولاً، أو اعتمد المسير غداً.']);
                 }
 
                 $negative = array_filter($lines, fn (PayrollLine $line): bool => $line->isNegative());
