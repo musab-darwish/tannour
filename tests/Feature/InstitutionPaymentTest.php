@@ -212,6 +212,21 @@ class InstitutionPaymentTest extends TestCase
         $this->assertSame([InvoiceStatus::Paid, '70.00'], [$invoice->fresh()->status, $older->fresh()->paid]);
     }
 
+    public function test_a_payment_opened_without_an_invoice_returns_to_the_statement(): void
+    {
+        $invoice = $this->invoice('30');
+
+        Livewire::actingAs($this->cashier)
+            ->test(PaymentPage::class, ['customer' => $this->school])
+            ->set('amount', '330')
+            ->call('review')
+            ->call('record')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('institutions.statement', $this->school));
+
+        $this->assertSame(InvoiceStatus::Paid, $invoice->fresh()->status);
+    }
+
     public function test_the_payment_page_says_what_is_wrong_under_its_field(): void
     {
         $this->invoice('20');

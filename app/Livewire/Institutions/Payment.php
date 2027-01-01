@@ -133,9 +133,11 @@ class Payment extends Component
             throw $exception;
         }
 
+        // Back to where it shows: the invoice it was opened from, or the institution's statement
+        // (whoever records payments may read it).
         $this->firstInvoiceId() !== null
             ? $this->redirectRoute('invoices.show', $this->firstInvoiceId(), navigate: true)
-            : $this->redirectRoute('customers.index', navigate: true);
+            : $this->redirectRoute('institutions.statement', $this->customerId, navigate: true);
     }
 
     /** Credit was refunded below: render again, so the figures above show it. */
